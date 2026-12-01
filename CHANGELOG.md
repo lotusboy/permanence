@@ -37,7 +37,12 @@ folders included.
   and never opened. A binary file is searched as raw bytes and named.
 - `find`, a separate program, counts the files on disk. The "On disk" line shows where each went.
   A WARNING line lists any file the two counts disagree on.
-- A folder that cannot be read is named, with a WARNING: the files inside it are not counted.
+- A folder that cannot be read, or can be listed but not entered, is named, with a WARNING: `find`
+  does not count the files inside it.
+- A loose-object file git cannot read is searched as raw bytes. A store with a FIFO or another special
+  file among its objects is not given to git, which would block; the store is named.
+- `--people` reads a PEOPLE.md link at its target if that is inside Permanence. A link leading outside
+  or to nothing is named, not read.
 - A worktree inside Permanence is a nested repository. Its store is the main repository's.
 - An object that git's folder listings refer to but that is missing is not reported.
 

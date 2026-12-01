@@ -624,7 +624,7 @@ class Find(Base):
                 out = self.find("Zed Quorra")
             finally:
                 locked.chmod(0o755)
-            self.assertIn("  Folders that could not be read (the files inside are not counted): 1\n    acme/locked\n", out)
+            self.assertIn("  Folders that could not be read or entered (find does not count the files inside): 1\n    acme/locked\n", out)
             self.assertIn("WARNING: 1 folder could not be read; the files inside are neither searched nor counted: "
                           "acme/locked", out)
 
@@ -665,6 +665,65 @@ class Find(Base):
         self.assertIn("    wt (a worktree; its store is .git)", self.section(out, "For the erasure tool"))
         self.assertNotIn("outside Permanence", out)
         self.assertRegex(out, r"Searched: \d+ files in 2 working trees, ")
+
+
+    # -- fix round 3 --
+
+    def run_with_timeout(self, *args):
+        p = subprocess.run(["bash", str(FIND), *args], capture_output=True, text=True, env=self.env, timeout=60)
+        self.assertEqual((p.returncode, p.stderr), (0, ""))
+        return p.stdout
+
+    def test_people_reads_a_link_inside_and_names_one_outside(self):
+        self.write("acme/PROJECT.md", "# p\n")
+        self.write("shared/acme-people.md", "# PEOPLE\n\n## Zed Quorra — fitter\n")
+        os.symlink("../shared/acme-people.md", self.perma / "acme/PEOPLE.md")
+        self.write("beta/PROJECT.md", "# p\n")
+        outside = self.base / "outside-people.md"
+        outside.write_text("## Out Side — x\n")
+        (self.perma / "beta/PEOPLE.md").symlink_to(outside)
+        self.commit()
+        out = self.find("--people")
+        self.assertIn("  acme · PEOPLE.md:3 · Zed Quorra — fitter\n", out)
+        self.assertIn("PEOPLE.md files named, not read: 1\n  beta/PEOPLE.md → %s (leads outside Permanence)" % outside, out)
+        self.assertNotIn("Out Side", out)
+
+    def test_a_fifo_among_a_stores_objects_is_named_and_never_opened(self):
+        self.write("acme/PROJECT.md", "Zed Quorra\n")
+        self.commit()
+        (self.perma / ".git/objects/ab").mkdir(exist_ok=True)
+        os.mkfifo(self.perma / ".git/objects/ab" / ("c" * 38))
+        out = self.run_with_timeout("--history", "Zed Quorra")  # git cat-file would block on the FIFO
+        self.assertIn("  Not regular files (FIFOs, sockets, devices), never opened: 1\n    .git/objects/ab/" + "c" * 38, out)
+        self.assertIn("  Git stores not read: something other than a regular file sits among the objects: 1\n"
+                      "    Permanence\n", out)
+        self.assertNotIn("WARNING", out)
+
+    def test_a_loose_object_git_cannot_read_is_searched_as_bytes(self):
+        self.write("acme/PROJECT.md", "# p\n")
+        self.commit()
+        (self.perma / ".git/objects/ab").mkdir(exist_ok=True)
+        (self.perma / ".git/objects/ab" / ("d" * 38)).write_text("Zed Quorra\n")  # not zlib: git cannot read it
+        out = self.find("--history", "Zed Quorra")
+        self.assertIn("    .git/objects/ab/%s: 1 match" % ("d" * 38), self.section(out, "In git history:"))
+        self.assertIn("  Git stores only partly read: 1\n    Permanence: ab%s missing" % ("d" * 38), out)
+
+    @unittest.skipIf(os.geteuid() == 0, "root enters any folder")
+    def test_a_folder_that_can_be_listed_but_not_entered_is_named(self):
+        self.write("acme/PROJECT.md", "# p\n")
+        self.commit()
+        folder = self.perma / "acme/rfolder"
+        folder.mkdir()
+        (folder / "s.md").write_text("Zed Quorra\n")
+        folder.chmod(0o444)
+        try:
+            out = self.find("Zed Quorra")
+        finally:
+            folder.chmod(0o755)
+        self.assertIn("  Folders that could not be read or entered (find does not count the files inside): 1\n"
+                      "    acme/rfolder\n", out)
+        self.assertIn("WARNING: 1 folder could not be read; the files inside are neither searched nor counted: "
+                      "acme/rfolder", out)
 
 
 class Check(Base):
