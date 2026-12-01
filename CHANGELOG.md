@@ -16,33 +16,7 @@ streams, never applied without your say-so (SPEC.md invariant 5).
 
 ## [Unreleased]
 
-## [1.16.0] — data protection: find a person, check the basics
-
-**New: `/perma-find` — where does a person appear?** Data protection asks what you hold about someone
-and where, and you cannot erase what you cannot find. `runtime/perma-find.sh "<name>" "<initials>"
-"<email>"` searches every alias, case-insensitive and as whole words (`--partial` matches inside
-words). It searches:
-
-- every file git tracks in Permanence, and new files not yet committed (a nested git repository's
-  files too, committed as a gitlink or not), grouped by stream (a file in no stream, such as `_personal/`, is listed apart);
-- every local file git ignores (the `/perma-emit` outbox, consolidation reports, `CONTENTS.md` indexes,
-  `runtime/logs/`, `.claude/` and the rest), except machinery caches (`__pycache__/`, `*.pyc`,
-  `.pytest_cache/`, the search index and its `.venv`, `*.lock`, `.DS_Store`);
-- file and folder names;
-- with `--history`, git history, the reflog and merge commits included, in Permanence and in each
-  nested repository: the commits that changed how often it appears, and commit messages that name it
-  (both match inside words). The newest 10 are shown.
-
-A subject's words match across a line break or a non-breaking space; a straight apostrophe matches a
-curly one; text is compared in one Unicode form. A UTF-16 file is read; a file that is not valid
-UTF-8 is read both as UTF-8 and as Windows-1252, and a match in either counts. A linked file is searched,
-and named if it lives outside Permanence. A binary file, a file that cannot be read, and a link to a
-folder outside Permanence are named under "Not searched". Each file shows its count and first 2 lines, at most 15 files per place; `--all` lists
-every match. `--people` lists everyone named in a PEOPLE.md.
-
-What it cannot find: someone it was not told about; a description that identifies a person without
-naming them; anything outside `~/permanence` (a link out is named, not followed); in history, a name that
-was only ever in an old file name, or an edit that leaves its count unchanged.
+## [1.16.0] — data protection: check the basics
 
 **New: `/perma-dp-check` — are the basics in place?** Eight checks of this machine, each ✅ fine,
 ⚠️ look at it, ❌ a real gap, or ❓ can't tell, with a fix for each non-pass. A check prints ✅ only for
@@ -70,7 +44,10 @@ personal data.` or `Data protection: client personal data; authorised YYYY-MM-DD
 <contract>.` The PROJECT template carries a placeholder, and both example streams carry a line.
 It counts when written as its own line, bold, quoted or as a list item; not inside a code block (in a
 block quote too) or an HTML comment, and not without the colon. `/perma-dp-check` lists streams without one. `/perma-help`
-shows both new commands under "Data protection".
+shows the new command under "Data protection".
+
+**Coming in v1.17.0:** `/perma-find` (where a person appears in Permanence) and `/perma-forget` (erase
+or correct a person's data, history included), released and reviewed together.
 
 No migration notes: nothing in your streams has to change. Run `/perma-dp-check` after upgrading to see
 where you stand. It will list every stream without a record, including the two example streams if your
