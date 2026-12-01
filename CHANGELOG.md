@@ -23,13 +23,14 @@ streams, never applied without your say-so (SPEC.md invariant 5).
 what it checked where Permanence itself lives; anything else is ❓ or ⚠️.
 
 1. disk encryption of the volume that holds Permanence (FileVault on macOS, LUKS on Linux, BitLocker on
-   Windows); still encrypting is ⚠️, not ✅;
+   Windows); still encrypting is ⚠️, not ✅, on Windows and on a Mac's startup disk (for another Mac
+   volume, the check reads only whether FileVault protects it);
 2. not inside a cloud-synced folder it knows by name (iCloud, Dropbox, OneDrive, Google Drive, Box,
    Nextcloud, ownCloud, pCloud, MEGA, Sync.com, Syncthing, Seafile, Tresorit, Proton Drive);
 3. folder permissions: only the owner can open `~/permanence`, by its mode and its access-control list;
 4. no remote can receive pushes, in Permanence's repository or any repository inside it: every push
-   address of every remote, and branch settings that name an address; only the exact disabled address
-   the template sets on `_machinery` passes;
+   address of every remote, and branch settings that name an address; a push address passes only when
+   it is exactly the disabled value the template sets on `_machinery`;
 5. no link inside Permanence leads outside it (the other checks look at `~/permanence` itself);
 6. an age-encrypted backup in `~/Backups` at most 7 days old, and no unencrypted one beside it (Time
    Machine and other copies are not checked);

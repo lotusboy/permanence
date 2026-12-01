@@ -337,6 +337,9 @@ class TemplatesAndHelp(unittest.TestCase):
         self.assertFalse((RUNTIME / "perma-find.sh").exists())
         self.assertFalse((RUNTIME / "commands" / "perma-find.md").exists())
         self.assertNotIn("perma-find", (RUNTIME / "perma-help.sh").read_text())
+        for doc in ("README.md", "SPEC.md", "docs/TOOLS.md"):
+            self.assertNotIn("perma-find", (ROOT / doc).read_text(), doc)
+        self.assertNotIn("upgrade, find, dp-check", (ROOT / "README.md").read_text())  # the commands list
 
     def test_help_lists_the_data_protection_commands(self):
         with tempfile.TemporaryDirectory() as t:
