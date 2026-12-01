@@ -2,6 +2,8 @@
 
 > Last updated 2026-05-30. The small bathroom refresh. **Example stream — fictional, shipped with the template to show the shape.** Delete `example/` once your own streams are going.
 
+Data protection: no third-party personal data (a fictional example).
+
 ## Current phase
 
 **DONE (2026-05-30).** Painted terracotta; chuffed with it. Snagging only.

@@ -2,6 +2,8 @@
 
 > Last updated 2026-06-10. The kitchen refresh — bigger than the bathroom, partly hired. Example stream (fictional).
 
+Data protection: no third-party personal data (a fictional example).
+
 ## Current phase
 
 **In progress.** Cabinets repainted (DIY); worktop + splashback need a fitter (booked).

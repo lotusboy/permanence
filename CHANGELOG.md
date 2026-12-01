@@ -16,6 +16,46 @@ streams, never applied without your say-so (SPEC.md invariant 5).
 
 ## [Unreleased]
 
+## [1.16.0] — data protection: find a person, check the basics
+
+**New: `/perma-find` — where does a person appear?** Data protection asks what you hold about someone
+and where, and you cannot erase what you cannot find. `runtime/perma-find.sh "<name>" "<initials>"
+"<email>"` searches every alias, case-insensitive and as whole words (`--partial` matches inside
+words). It searches:
+
+- every file git tracks in Permanence, and new files not yet committed, grouped by stream (a file in no
+  stream, such as `_personal/`, is listed apart);
+- the local files git ignores that can still hold notes: the `/perma-emit` outbox, consolidation
+  reports, `CONTENTS.md` indexes, `runtime/logs/` and `_meta/reminders.txt`;
+- with `--history`, git history: the commits that added or removed it, and commit messages that name it.
+
+Each file shows its count and first 2 lines, at most 15 files per place; `--all` lists every match.
+`--people` lists everyone named in a PEOPLE.md. It finds the identifiers you give it, exhaustively; it
+cannot find someone it was not told about, or a description that identifies a person without naming them.
+
+**New: `/perma-dp-check` — are the basics in place?** Seven checks of this machine, each ✅ fine,
+⚠️ look at it, ❌ a real gap, or ❓ can't tell, with a fix for each non-pass:
+
+1. disk encryption (FileVault on macOS, a LUKS volume on Linux, BitLocker on Windows);
+2. not inside a cloud-synced folder (iCloud, Dropbox, OneDrive, Google Drive);
+3. folder permissions: only the owner can open `~/permanence`;
+4. no remote can receive pushes (the template's disabled `_machinery` remote is fine);
+5. an encrypted backup at most 7 days old, and no unencrypted one beside it;
+6. each stream's `Data protection:` record (below);
+7. `git filter-repo` installed, which erasing a person's data from git history needs.
+
+It changes nothing. It is not legal advice: whether a stream's personal data belongs in Permanence at
+all is for whoever owns data protection for that work.
+
+**New, optional: a `Data protection:` line in PROJECT.md.** For example `Data protection: no third-party
+personal data.` or `Data protection: client personal data; authorised YYYY-MM-DD by <role>; basis:
+<contract>.` The PROJECT template carries a placeholder, and both example streams carry a line.
+`/perma-dp-check` lists streams without one. `/perma-help` shows both new commands under "Data
+protection".
+
+No migration notes: nothing for your streams to do. Run `/perma-dp-check` after upgrading to see where
+you stand.
+
 ## [1.15.0] — stale open loops come back in the morning brief
 
 **New: `/perma-brief` has a "Stale loops" section.** Permanence wrote loose ends down accurately, but

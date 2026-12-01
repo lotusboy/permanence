@@ -98,6 +98,10 @@ printf '\n\033[1mFinding and talking\033[0m\n'
 show perma-list   "every registered stream — name, what it is, when it moved, its path"
 show perma-emit   "send a note to another project's Claude"
 
+printf '\n\033[1mData protection\033[0m\n'
+show perma-find     "where a person appears: every stream, ignored local files, git history"
+show perma-dp-check "disk encryption, synced folders, permissions, remotes, backups, records"
+
 # anything installed that no group above claimed
 for f in "$CMDS"/perma-*.md; do
   [ -f "$f" ] || continue
