@@ -1,17 +1,22 @@
-"""v1.16.0 data protection: runtime/perma-dp-check.sh (the technical measures on this machine) and the
-optional "Data protection:" line in PROJECT.md. The script is read-only. (perma-find moved to v1.17.0.) Standard library only; a scratch Permanence in its own git repo. The
+"""Data protection: runtime/perma-find.sh (v1.17.0, where a person appears), runtime/perma-dp-check.sh
+(v1.16.0, the technical measures on this machine) and the optional "Data protection:" line in
+PROJECT.md. Both scripts are read-only. Standard library only; a scratch Permanence in its own git repo. The
 dp-check tests run with a minimal PATH and stub commands (fdesetup, lsblk, findmnt, manage-bde,
 git-filter-repo), so they behave the same on every machine."""
+import gzip
 import os
+import re
 import shutil
 import subprocess
 import tempfile
 import time
+import unicodedata
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNTIME = ROOT / "runtime"
+FIND = RUNTIME / "perma-find.sh"
 CHECK = RUNTIME / "perma-dp-check.sh"
 TOOLS = ("bash", "python3", "git", "find", "sed", "grep", "sort", "dirname", "cat", "head", "tr", "uname",
          "mkdir", "env", "wc", "ls")
@@ -54,6 +59,432 @@ class Base(unittest.TestCase):
     def run_script(self, script, *args, env=None, cwd=None):
         p = subprocess.run(["bash", str(script), *args], capture_output=True, text=True, env=env or self.env, cwd=cwd)
         return p.returncode, p.stdout, p.stderr
+
+
+GIT_ID = ["-c", "user.name=CI", "-c", "user.email=ci@example.com", "-c", "commit.gpgsign=false"]
+
+
+class Find(Base):
+    def find(self, *args, env=None):
+        code, out, err = self.run_script(FIND, *args, env=env)
+        self.assertEqual((code, err), (0, ""))
+        return out
+
+    def section(self, out, title):
+        """One output section: from its title line to the next blank line."""
+        start = out.find("\n" + title)
+        self.assertNotEqual(start, -1, out)
+        end = out.find("\n\n", start + 1)
+        return out[start + 1:end if end != -1 else len(out)]
+
+    def nested(self, rel, commit=True):
+        d = self.perma / rel
+        d.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["git", "init", "-q", str(d)], check=True)
+        if commit:
+            subprocess.run(["git", "-C", str(d), "add", "-A"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(d), *GIT_ID, "commit", "-q", "--allow-empty", "-m", "s"], check=True,
+                           capture_output=True)
+
+    # -- restored from the v1.16.0 draft (61e1b9e), unchanged --
+
+    def test_every_file_type_grouped_by_stream(self):
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        self.write("acme/shop/LOG.md", "## 2026-06-01\n\nMet Alice Smith about the order.\n")
+        self.write("acme/shop/PEOPLE.md", "## Alice Smith — supplier lead\n")
+        self.write("acme/shop/design/notes.md", "AS agreed the price.\n")
+        self.write("solo/PROJECT.md", "# p\n")
+        self.write("solo/QUESTIONS.md", "- Ask alice smith about delivery\n")
+        self.write("LOG.md", "## 2026-06-02\n\nA note about Alice Smith.\n")
+        self.write("_personal/words.txt", "Alice Smith\n")
+        self.commit()
+        out = self.find("Alice Smith", "AS")
+        self.assertIn("In Permanence's files: 6 matches in 6 files, 4 places", out)
+        self.assertIn("  acme/shop — 3 matches in 3 files", out)
+        self.assertIn("    acme/shop/design/notes.md: 1 match\n      1  AS agreed the price.", out)
+        self.assertIn("  perma-meta — 1 match in 1 file\n    LOG.md: 1 match", out)
+        self.assertIn("  solo — 1 match in 1 file", out)
+        self.assertTrue(out.index("  solo —") < out.index("  not in a stream — 1 match in 1 file"))
+
+    def test_whole_words_case_and_partial(self):
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        self.write("acme/shop/LOG.md", "Al met someone\nalice was here\nAlso noted\nALICE again\n")
+        self.commit()
+        self.assertIn("2 matches", self.find("alice").split("\n")[2])
+        self.assertIn("acme/shop/LOG.md: 1 match\n      1  Al met someone", self.find("Al"))
+        self.assertIn("acme/shop/LOG.md: 4 matches", self.find("--partial", "Al"))
+
+    def test_local_files_git_ignores(self):
+        self.write(".gitignore", "_meta/events.jsonl\n.consolidation/\nCONTENTS.md\n")
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        self.commit()
+        self.write("_meta/events.jsonl", '{"message": "ask Alice about it"}\n')
+        self.write(".consolidation/REPORT-1.md", "Alice is mentioned here.\n")
+        self.write("acme/shop/CONTENTS.md", "- notes on Alice\n")
+        out = self.find("Alice")
+        self.assertIn("In Permanence's files: no matches.", out)
+        self.assertIn("In local files git ignores (never in history, but on this disk): 3 matches in 3 files", out)
+        self.assertIn("_meta/events.jsonl: 1 match", out)
+
+    def test_an_uncommitted_new_file_is_found(self):
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        self.commit()
+        self.write("acme/shop/LOG.md", "Alice, not committed yet.\n")
+        self.assertIn("acme/shop/LOG.md: 1 match", self.find("Alice"))
+
+    def test_people(self):
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        self.write("acme/shop/PEOPLE.md", "# PEOPLE\n\n## <Name> — <role>\n\n## Alice Smith — supplier lead\n\n## Bob\n")
+        self.commit()
+        out = self.find("--people")
+        self.assertIn("People named in PEOPLE.md files: 2", out)
+        self.assertIn("  acme/shop · PEOPLE.md:5 · Alice Smith — supplier lead", out)
+        self.assertIn("  acme/shop · PEOPLE.md:7 · Bob", out)
+
+    def test_no_match_and_read_only(self):
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        self.write("acme/shop/LOG.md", "Nothing personal.\n")
+        self.commit()
+        before = (self.perma / "acme/shop/LOG.md").stat().st_mtime_ns
+        out = self.find("--history", "Nobody")
+        self.assertIn("In Permanence's files: no matches.", out)
+        self.assertIn("Total: 0 matches in files", out)
+        status = subprocess.run(["git", "-C", str(self.perma), "status", "--porcelain"], capture_output=True,
+                                text=True).stdout
+        self.assertEqual(status, "")
+        self.assertEqual((self.perma / "acme/shop/LOG.md").stat().st_mtime_ns, before)
+
+    def test_the_cap_and_all(self):
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        self.write("acme/shop/LOG.md", "".join("Alice line %d\n" % i for i in range(20)))
+        for i in range(20):
+            self.write("acme/shop/notes/n%02d.md" % i, "Alice\n")
+        self.commit()
+        out = self.find("Alice")
+        self.assertIn("acme/shop/LOG.md: 20 matches\n      1  Alice line 0\n      2  Alice line 1\n      …", out)
+        self.assertIn("… and 6 more files (--all lists every match)", out)
+        full = self.find("--all", "Alice")
+        self.assertNotIn("more files", full)
+        self.assertIn("      20  Alice line 19", full)
+        self.assertIn("acme/shop/notes/n19.md: 1 match", full)
+
+    def test_usage_and_missing_permanence(self):
+        code, out, err = self.run_script(FIND)
+        self.assertEqual(code, 2)
+        self.assertIn("usage: perma-find.sh", err)
+        code, out, err = self.run_script(FIND, "--bogus", "x")
+        self.assertEqual(code, 2)
+        env = dict(self.env, PERMA_DIR=str(self.base / "missing"))
+        code, out, err = self.run_script(FIND, "Alice", env=env)
+        self.assertEqual((code, out), (0, "No Permanence at %s.\n" % (self.base / "missing")))
+
+    def test_names_split_or_spelled_another_way(self):
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        self.write("acme/shop/LOG.md", "Met Alice\nSmith today.\nAlso Alice Smith.\nSaw Pat O’Brien.\n")
+        self.write("acme/shop/WIP.md", unicodedata.normalize("NFD", "Renée called.\n"))
+        self.commit()
+        out = self.find("Alice Smith")
+        self.assertIn("acme/shop/LOG.md: 2 matches\n      1  Met Alice Smith today.\n      3  Also Alice", out)
+        self.assertIn("acme/shop/LOG.md: 1 match\n      4  Saw Pat O’Brien.", self.find("O'Brien"))
+        self.assertIn("acme/shop/WIP.md: 1 match", self.find("Renée"))
+
+    def test_nested_repo_file_names_and_ignored_folders(self):
+        self.write(".gitignore", ".claude/\n__pycache__/\n")
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        self.write("acme/shop/people/alice-smith.md", "No name in here.\n")
+        self.commit()
+        self.write("acme/shop/clone/README.md", "Alice Smith owns this.\n")
+        subprocess.run(["git", "init", "-q", str(self.perma / "acme/shop/clone")], check=True)
+        self.write(".claude/settings.local.json", '{"note": "Alice Smith"}\n')
+        self.write("runtime/__pycache__/x.pyc", "Alice Smith\n")
+        out = self.find("Alice Smith")
+        self.assertIn("acme/shop/clone/README.md: 1 match", out)
+        self.assertIn("In local files git ignores (never in history, but on this disk): 1 match in 1 file\n"
+                      "    .claude/settings.local.json: 1 match", out)
+        self.assertNotIn("x.pyc", out)
+        self.assertIn("File names that match: 1\n    acme/shop/people/alice-smith.md", out)
+
+    # -- restored from 61e1b9e, changed on purpose in v1.17.0 (each says what changed) --
+
+    def test_a_word_edge_is_anything_but_an_ascii_letter_or_digit(self):
+        # 61e1b9e: "Anné" did not match "Ann" (é counted as a letter). Now it does: an added match.
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        self.write("acme/shop/LOG.md", "Anné called.\n")
+        self.commit()
+        self.assertIn("acme/shop/LOG.md: 1 match", self.find("Ann"))
+
+    def test_utf16_and_files_with_nul_bytes_are_searched(self):
+        # 61e1b9e named scan.bin "binary" and did not search it. Now it is searched and flagged.
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        (self.perma / "acme/shop/notes.txt").write_bytes("Alice wrote this.\n".encode("utf-16"))
+        (self.perma / "acme/shop/scan.bin").write_bytes(b"\0\0Alice")
+        self.commit()
+        out = self.find("Alice")
+        self.assertIn("acme/shop/notes.txt: 1 match\n      1  Alice wrote this.", out)
+        self.assertIn("acme/shop/scan.bin: 1 match", out)
+        self.assertIn("Matched files with NUL bytes (whole-file removal): 2\n    acme/shop/notes.txt\n"
+                      "    acme/shop/scan.bin", out)
+
+    def test_latin1_unreadable_and_links_are_named(self):
+        # 61e1b9e: "1 link to folders outside Permanence, not followed". Now every list has a count.
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        (self.perma / "acme/shop/old.txt").write_bytes("Zoë called.\n".encode("latin-1"))
+        outside = self.base / "elsewhere"
+        outside.mkdir()
+        (self.perma / "acme/shop/archive").symlink_to(outside)
+        self.commit()
+        locked = self.perma / "acme/shop/locked.md"
+        locked.write_text("Zoë\n")
+        locked.chmod(0)
+        try:
+            out = self.find("Zoë")
+        finally:
+            locked.chmod(0o644)
+        self.assertIn("acme/shop/old.txt: 1 match", out)
+        if os.geteuid() != 0:  # root reads any file
+            self.assertIn("  Files that could not be read: 1\n    acme/shop/locked.md", out)
+        self.assertIn("  Links that lead outside Permanence: 1\n    acme/shop/archive → %s" % outside, out)
+
+    def test_a_link_to_a_file_outside_is_named_not_searched(self):
+        # 61e1b9e searched a linked file outside Permanence. The owner chose (2026-12-01): every link
+        # follows one rule. It is never followed; one that leads outside is named.
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        outside = self.base / "elsewhere.md"
+        outside.write_text("Call Yolanda Brisk.\n")
+        self.write("acme/shop/target.md", "Yolanda Brisk, inside.\n")
+        (self.perma / "acme/shop/notes.md").symlink_to(outside)
+        (self.perma / "acme/shop/inside.md").symlink_to(self.perma / "acme/shop/target.md")
+        (self.perma / "acme/shop/gone.md").symlink_to(self.base / "missing.md")
+        self.commit()
+        out = self.find("Yolanda Brisk")
+        self.assertIn("In Permanence's files: 1 match in 1 file", out)
+        self.assertIn("acme/shop/target.md: 1 match", out)  # an inside target is searched where it sits
+        self.assertIn("  Links that lead outside Permanence: 1\n    acme/shop/notes.md → %s" % outside, out)
+        self.assertIn("  Links to nothing: 1\n    acme/shop/gone.md", out)
+
+    # -- new in v1.17.0 --
+
+    def test_guard_working_tree_every_shape_in_every_place(self):
+        """The rule for perma-find: a change may add matches, never lose one. One subject per shape and
+        per place any round has handled, so a change that replaces a working path names the row here.
+        Add a row whenever perma-find learns a new case."""
+        outside = self.base / "elsewhere"
+        outside.mkdir()
+        (outside / "linked.md").write_text("Ulla Linkfile\n")
+        table = [  # (shape or place, file, bytes, subject); committed unless the place says otherwise
+            ("plain", "acme/shop/LOG.md", b"Met Aaron Abbot.\n", "Aaron Abbot"),
+            ("capitals", "acme/shop/case.md", b"ADA BYRON called.\n", "Ada Byron"),
+            ("an email", "acme/shop/email.md", b"Mail ci@example.com today.\n", "ci@example.com"),
+            ("a line break", "acme/shop/wrap.md", b"Met Bea\nBroken today.\n", "Bea Broken"),
+            ("a non-breaking space", "acme/shop/nbsp.md", "Cy Nbsp".encode() + b"\n", "Cy Nbsp"),
+            ("a curly apostrophe", "acme/shop/curly.md", "Dee O’Curly".encode() + b"\n", "Dee O'Curly"),
+            ("decomposed (NFD)", "acme/shop/nfd.md", unicodedata.normalize("NFD", "René Nfd").encode() + b"\n",
+             "René Nfd"),
+            ("UTF-8 accent", "acme/shop/utf8.md", "Zoë Utf\n".encode(), "Zoë Utf"),
+            ("UTF-16", "acme/shop/utf16.txt", "Eve Sixteen\n".encode("utf-16"), "Eve Sixteen"),
+            ("Latin-1", "acme/shop/latin1.txt", "Flo Lätin\n".encode("latin-1"), "Flo Lätin"),
+            ("UTF-8 with one bad byte", "acme/shop/mixed.md", "Gil Mïxed\n".encode() + b"cut: caf\xc3\n",
+             "Gil Mïxed"),
+            ("a hidden folder", "acme/shop/.hidden/notes.md", b"Hal Hidden\n", "Hal Hidden"),
+            ("no stream", "_personal/notes.md", b"Ida Personal\n", "Ida Personal"),
+            ("an untracked repository", "acme/shop/clone/README.md", b"Jo Untracked\n", "Jo Untracked"),
+            ("a gitlink", "acme/shop/sub/README.md", b"Kim Gitlink\n", "Kim Gitlink"),
+            ("uncommitted", "acme/shop/new.md", b"Lu Uncommitted\n", "Lu Uncommitted"),
+            ("ignored: the outbox", "_meta/events.jsonl", b'{"message": "Mo Outbox"}\n', "Mo Outbox"),
+            ("ignored: CONTENTS.md", "acme/shop/CONTENTS.md", b"- Ned Contents\n", "Ned Contents"),
+            ("ignored: .claude/", ".claude/settings.local.json", b'{"note": "Oli Claude"}\n', "Oli Claude"),
+        ]
+        late = {"acme/shop/new.md", "_meta/events.jsonl", "acme/shop/CONTENTS.md", ".claude/settings.local.json"}
+        self.write(".gitignore", "_meta/events.jsonl\nCONTENTS.md\n.claude/\n")
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        for _, rel, data, _ in table:
+            if rel not in late:
+                (self.perma / rel).parent.mkdir(parents=True, exist_ok=True)
+                (self.perma / rel).write_bytes(data)
+        (self.perma / "acme/shop/linked.md").symlink_to(outside / "linked.md")
+        self.nested("acme/shop/sub")
+        self.git("add", "acme/shop/sub")
+        self.commit("tracked rows")  # acme/shop/sub is now a gitlink; clone/ is not yet a repo
+        subprocess.run(["git", "init", "-q", str(self.perma / "acme/shop/clone")], check=True)
+        for _, rel, data, _ in table:
+            if rel in late:
+                (self.perma / rel).parent.mkdir(parents=True, exist_ok=True)
+                (self.perma / rel).write_bytes(data)
+        self.write("acme/shop/people/pia-filename.md", "nothing\n")
+        out = self.find("--all", *[row[3] for row in table], "Ulla Linkfile", "Pia Filename")
+        missed = [(shape, rel) for shape, rel, _, _ in table if not re.search(r"^ +%s: \d+ match" % re.escape(rel), out, re.M)]
+        self.assertEqual(missed, [], out)
+        self.assertIn("File names that match: 1\n    acme/shop/people/pia-filename.md", out)
+        # a link to a file outside: named, not searched (the owner's choice, 2026-12-01)
+        self.assertIn("  Links that lead outside Permanence: 1\n    acme/shop/linked.md → ", out)
+        self.assertNotIn("Ulla", out.replace('"Ulla Linkfile"', ""))
+
+    def test_guard_history_every_shape_kept_only_in_history(self):
+        """13 shapes that live only in git history. 61e1b9e's history search found 5 and missed 8 silently.
+        Each row: (shape, subject, what the history list must show)."""
+        g = self.git
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        self.commit("start")
+        shapes = [  # committed, then deleted from the working tree
+            ("a line break", "wrap.md", b"Met Hana\nHistwrap today.\n"),
+            ("a non-breaking space", "nbsp.md", "Ivo Histnbsp\n".encode()),
+            ("decomposed (NFD)", "nfd.md", unicodedata.normalize("NFD", "Józef Histnfd\n").encode()),
+            ("UTF-16", "utf16.txt", "Kai Histsixteen\n".encode("utf-16")),
+            ("Latin-1", "latin1.txt", "Lea Histlätin\n".encode("latin-1")),
+            ("binary (NUL bytes)", "scan.bin", b"\0\0Max Histbinary\0"),
+            ("plain", "plain.md", b"Tia Histplain\n"),
+        ]
+        for _, name, data in shapes:
+            (self.perma / "acme/shop" / name).write_bytes(data)
+        self.write("acme/shop/people/rex-histname.md", "nothing\n")
+        self.write("acme/shop/sam-histold.md", "nothing either\n")
+        self.commit("add")
+        g("mv", "acme/shop/sam-histold.md", "acme/shop/renamed.md")
+        for _, name, _ in shapes:
+            (self.perma / "acme/shop" / name).unlink()
+        (self.perma / "acme/shop/people/rex-histname.md").unlink()
+        self.commit("remove")
+        self.write("acme/shop/staged.md", "Nia Histstaged\n")  # staged, never committed
+        g("add", "acme/shop/staged.md")
+        g("rm", "-q", "--cached", "acme/shop/staged.md")
+        (self.perma / "acme/shop/staged.md").unlink()
+        subprocess.run(["git", "-C", str(self.perma), "hash-object", "-w", "--stdin"], input=b"Oda Histdangling\n",
+                       check=True, capture_output=True)
+        self.write("acme/shop/PROJECT.md", "# p\nPat Histstash\n")
+        g("stash", "-q")
+        g("commit", "-q", "--allow-empty", "-m", "A note on Quin Histreset")
+        g("reset", "-q", "--hard", "HEAD~1")
+        table = [  # (shape, subject, what the history list shows)
+            ("a line break", "Hana Histwrap", "blob"), ("a non-breaking space", "Ivo Histnbsp", "blob"),
+            ("decomposed (NFD)", "Józef Histnfd", "blob"), ("UTF-16", "Kai Histsixteen", "has NUL bytes"),
+            ("Latin-1", "Lea Histlätin", "blob"), ("binary (NUL bytes)", "Max Histbinary", "has NUL bytes"),
+            ("uncommitted (staged only)", "Nia Histstaged", "(in no folder listing)"),
+            ("a dangling blob", "Oda Histdangling", "(in no folder listing)"),
+            ("stash", "Pat Histstash", "blob"),
+            ("a commit message only in the reflog", "Quin Histreset", "commit"),
+            ("a file name", "Rex Histname", "holds the name rex-histname.md"),
+            ("an old file name after a rename", "Sam Histold", "holds the name sam-histold.md"),
+            ("plain", "Tia Histplain", "blob"),
+        ]
+        now = self.find("--all", *[row[1] for row in table])
+        self.assertIn("In Permanence's files: no matches.", now)
+        self.assertNotIn("File names that match", now)
+        missed = []
+        for shape, subject, shows in table:
+            out = self.find("--history", "--all", subject)
+            if shows not in self.section(out, "In git history:"):
+                missed.append((shape, out))
+        self.assertEqual(missed, [])
+        self.assertIn(".git/logs/HEAD", self.find("--history", "Quin Histreset"))
+
+    def test_the_pre_check_never_loses_a_match(self):
+        """The pre-check runs the full pattern only around a short piece of the subject. This compares
+        both ways over every shape here, history too: the output must be the same."""
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        greek, cjk = "Ζωή Ξενάκη", "王小明"
+        files = {
+            "greek.md": ("Met %s today.\n" % greek).encode(),
+            "greek-upper.md": ("%s\n" % greek.upper()).encode(),
+            "greek-nfd.md": unicodedata.normalize("NFD", greek).encode(),
+            "greek16be.txt": ("x %s y" % greek).encode("utf-16-be"),  # no byte-order mark
+            "cjk.md": ("Call %s now.\n" % cjk).encode(),
+            "cjk16.txt": cjk.encode("utf-16-le"),
+            "far.md": b"Met Bea" + b" \n" * 300 + b"Broken, after a long gap.\n",
+            "far2.md": b"Broken" + b" \n" * 300 + b"Bea, the piece first.\n",
+            "jo.md": b"join major Jo\n\nQx jojo Jo  Qx\n" * 50,
+            "edge.md": b"\0Ann\0 xAnn Ann_ (ANN)\n",
+        }
+        for name, data in files.items():
+            (self.perma / "acme/shop" / name).write_bytes(data)
+        self.commit("add")
+        for name in files:
+            (self.perma / "acme/shop" / name).unlink()
+        self.commit("remove " + greek)
+        self.write("acme/shop/LOG.md", "Still here: %s, %s, Bea\n\n\nBroken, Jo Qx, Ann.\n" % (greek, cjk))
+        subjects = ["--history", "--all", greek, cjk, "Bea Broken", "Broken Bea", "Jo Qx", "Ann"]
+        fast = self.find(*subjects)
+        full = self.find(*subjects, env=dict(self.env, PERMA_FIND_NO_PRECHECK="1"))
+        self.assertEqual(fast, full)
+        self.assertIn("acme/shop/LOG.md: 2 matches", fast)
+        history = self.section(fast, "In git history:")
+        self.assertEqual(history.count("blob "), len(files), history)
+        self.assertIn("commit ", history)  # the commit message names the Greek subject
+
+    def test_word_edges_on_raw_bytes_both_ways(self):
+        """A word edge is anything but an ASCII letter or digit ("_" and non-ASCII letters included)."""
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        lines = ["Al_x", "caféAl", "(Al)", "also", "Al2", "xAl"]
+        self.write("acme/shop/LOG.md", "\n".join(lines) + "\n")
+        (self.perma / "acme/shop/wide.txt").write_bytes("\n".join(lines).encode("utf-16"))
+        self.commit()
+        out = self.find("--all", "Al")
+        for rel in ("acme/shop/LOG.md", "acme/shop/wide.txt"):
+            self.assertIn("%s: 3 matches\n      1  Al_x\n      2  caféAl\n      3  (Al)\n" % rel, out)
+        self.assertIn("acme/shop/LOG.md: 6 matches", self.find("--partial", "Al"))
+        self.assertIn("In Permanence's files: no matches.", self.find("Al Al2"))
+
+    def test_named_not_searched_and_the_ledger(self):
+        self.write(".gitignore", "__pycache__/\n")
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        (self.perma / "acme/shop/scan.pdf").write_bytes(b"%PDF-1.4 Una Packed\n")
+        (self.perma / "acme/shop/notes.gz").write_bytes(gzip.compress(b"Una Packed"))
+        (self.perma / "acme/shop/gone.md").symlink_to(self.base / "missing.md")
+        self.commit()
+        self.write("runtime/__pycache__/x.pyc", "Una Packed\n")
+        self.write("runtime/__pycache__/y.pyc", "\n")
+        out = self.find("Una Packed")
+        self.assertIn("acme/shop/scan.pdf: 1 match", out)  # its raw bytes are searched
+        self.assertIn("Named, not searched: 3\n"
+                      "  Compressed or packed files (raw bytes searched, not what is inside): 2\n"
+                      "    acme/shop/notes.gz\n    acme/shop/scan.pdf\n"
+                      "  Links to nothing: 1\n    acme/shop/gone.md\n", out)
+        self.assertIn("\nSearched: 5 files in 1 repository (not git history); 3 items named, not searched; "
+                      "2 machinery cache files skipped.\n", out)
+        self.assertIn("\nSearched: 5 files in 1 repository, ", self.find("--history", "Una Packed"))
+
+    def test_flags_for_the_erasure_tool(self):
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        (self.perma / "acme/shop/scan.bin").write_bytes(b"\0Vic Flag\0")
+        self.write("acme/shop/people/vic-flag.md", "x\n")
+        self.write("work/inner/README.md", "x\n")
+        self.nested("work/sub")
+        self.git("add", "work/sub")
+        self.commit()
+        subprocess.run(["git", "init", "-q", str(self.perma / "work/inner")], check=True)  # inside a tracked folder
+        self.nested("work/clone")  # untracked
+        out = self.find("--history", "Vic Flag")
+        flags = self.section(out, "For the erasure tool")
+        self.assertIn("Matched files with NUL bytes (whole-file removal): 2\n    acme/shop/scan.bin\n"
+                      "    Permanence: blob ", flags)
+        self.assertIn("Names that match (a path rename): 2\n    acme/shop/people/vic-flag.md\n"
+                      "    Permanence: tree ", flags)
+        self.assertIn("Nested repositories (each has its own history): 3\n"
+                      "    work/clone (an untracked repository)\n"
+                      "    work/inner (a repository inside a tracked folder)\n"
+                      "    work/sub (a gitlink)", flags)
+        self.assertIn("in 4 repositories", out)
+
+    def test_history_lists_are_complete_and_counted(self):
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        self.commit("start")
+        for i in range(20):
+            env = dict(self.env, GIT_COMMITTER_DATE="2026-06-%02dT12:00:00" % (i + 1),
+                       GIT_AUTHOR_DATE="2026-06-%02dT12:00:00" % (i + 1))
+            subprocess.run(["git", "-C", str(self.perma), "commit", "-q", "--allow-empty", "-m",
+                            "note %02d about Wes Count" % i], check=True, env=env)
+        nested = self.perma / "work/beta"
+        nested.mkdir(parents=True)
+        (nested / "PROJECT.md").write_text("Met Wes Count today.\n")
+        self.nested("work/beta")
+        out = self.find("--history", "Wes Count")
+        self.assertIn("In git history: 24 items\n  Permanence — 23 items\n", out)
+        self.assertLess(out.index("note 19 about"), out.index("note 18 about"))  # newest first
+        self.assertIn("    … and 8 more (--all lists them all)\n  work/beta — 1 item\n", out)
+        full = self.find("--history", "--all", "Wes Count")
+        self.assertNotIn("more (--all", full)
+        self.assertTrue(all("note %02d about Wes Count" % i in full for i in range(20)))
+        self.assertIn("    .git/COMMIT_EDITMSG: 1 match\n    .git/logs/HEAD: 20 matches\n", full)
+        self.assertIn("Total: 1 match in files, 24 items in git history.", full)
 
 
 class Check(Base):
@@ -336,25 +767,26 @@ class TemplatesAndHelp(unittest.TestCase):
         kitchen = (ROOT / "example/home/kitchen/PROJECT.md").read_text()
         self.assertIn("Data protection: a fictional example. A real stream like this holds third-party personal data", kitchen)
 
-    def test_perma_find_is_not_in_this_release(self):
-        # moved to v1.17.0, beside perma-forget, after its boundary is designed
-        self.assertFalse((RUNTIME / "perma-find.sh").exists())
-        self.assertFalse((RUNTIME / "commands" / "perma-find.md").exists())
-        self.assertNotIn("perma-find", (RUNTIME / "perma-help.sh").read_text())
+    def test_perma_find_is_in_this_release(self):
+        # v1.16.0 shipped without it; v1.17.0 brings it back with its boundary designed (option A)
+        self.assertTrue((RUNTIME / "perma-find.sh").exists())
+        self.assertTrue((RUNTIME / "commands" / "perma-find.md").exists())
+        self.assertIn("show perma-find", (RUNTIME / "perma-help.sh").read_text())
         for doc in ("README.md", "SPEC.md", "docs/TOOLS.md"):
-            self.assertNotIn("perma-find", (ROOT / doc).read_text(), doc)
-        self.assertNotIn("upgrade, find, dp-check", (ROOT / "README.md").read_text())  # the commands list
+            self.assertIn("perma-find", (ROOT / doc).read_text(), doc)
+        self.assertIn("upgrade, find, dp-check", (ROOT / "README.md").read_text())  # the commands list
 
     def test_help_lists_the_data_protection_commands(self):
         with tempfile.TemporaryDirectory() as t:
             home = Path(t)
             cmds = home / ".claude" / "commands"
             cmds.mkdir(parents=True)
-            for c in ("perma-dp-check",):
+            for c in ("perma-find", "perma-dp-check"):
                 shutil.copy(RUNTIME / "commands" / ("%s.md" % c), cmds)
             out = subprocess.run(["bash", str(RUNTIME / "perma-help.sh")], capture_output=True, text=True,
                                  env={"HOME": str(home), "PATH": os.environ["PATH"], "PERMA_DIR": str(home / "p")}).stdout
             self.assertIn("Data protection", out)
+            self.assertIn("/perma-find", out)
             self.assertIn("/perma-dp-check", out)
             self.assertNotIn("Other", out)
 
