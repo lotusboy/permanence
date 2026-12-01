@@ -410,6 +410,16 @@ jobs:
           git config --global user.email "ci@example.com"
           git config --global user.name "CI"
           python3 -m unittest discover -s runtime/tests
+      - name: Run runtime/tests inside a copy with no example/ (a real install, as owners are told to delete it)
+        shell: bash
+        run: |
+          set -e
+          # The suite also runs inside real installs (in place, after an upgrade). A test that needs
+          # example/ broke there twice (v1.13.4, v1.16.1) while CI, running in the template, passed.
+          COPY="$RUNNER_TEMP/no-example"
+          cp -R . "$COPY"
+          rm -rf "$COPY/example"
+          cd "$COPY" && python3 -m unittest discover -s runtime/tests
 
   lint:
     runs-on: ubuntu-latest
