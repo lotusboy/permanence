@@ -42,7 +42,7 @@ comment is its full reference.
 | `resolve-stream.sh`, `resolve-path.sh` | Look up a folder's stream, or a stream's folder, in `_meta/REGISTRY.md`. |
 | `stale-loops.sh` | The brief's "Stale loops" section: open questions and board rows more than 14 days old or past their `by:` date, and LOG lines with a marker phrase. `stale-loops.sh <stream>` gives one line for one stream. `runtime/.stale-loops` changes the 14 days, or says `off`. |
 | `perma-find.sh` | Where a person (or any string) appears: every stream's files, the local files git ignores (except machinery caches), file names, and with `--history` git history (the reflog too). `--people` lists the people named in PEOPLE.md files. Read-only. |
-| `perma-dp-check.sh` | Data-protection check: disk encryption, cloud-synced folders, folder permissions, remotes, encrypted backups, each stream's `Data protection:` record, and whether `git filter-repo` is installed. Read-only. |
+| `perma-dp-check.sh` | Data-protection check: disk encryption, cloud-synced folders, folder permissions, remotes (nested repositories too), links out of Permanence, encrypted backups, each stream's `Data protection:` record, and whether `git filter-repo` is installed. Read-only. |
 | `list-streams.sh` | The one list of streams: every folder with a `PROJECT.md`, `perma-meta` first. `--count` counts them; `--check` names a registered stream with no `PROJECT.md`. |
 | `generate-contents.sh` | Rebuilds the `CONTENTS.md` inventories. |
 | `perma-help.sh` | What `/perma-help` prints. |

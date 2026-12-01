@@ -1,5 +1,5 @@
 ---
-description: "Data-protection check of this machine's Permanence — disk encryption, cloud-synced folders, folder permissions, remotes, encrypted backups, each stream's data-protection record, and whether erasure is possible. Read-only. Trigger phrases: \"data protection check\", \"is my Permanence secure\", \"GDPR check\"."
+description: "Data-protection check of this machine's Permanence — disk encryption, cloud-synced folders, folder permissions, remotes, links out, encrypted backups, each stream's data-protection record, and whether erasure is possible. Read-only. Trigger phrases: \"data protection check\", \"is my Permanence secure\", \"GDPR check\"."
 ---
 
 # /perma-dp-check — are the basics in place?

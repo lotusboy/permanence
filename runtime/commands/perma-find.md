@@ -20,8 +20,9 @@ everything before erasing or correcting it.
 4. **Say what it cannot find**, once, plainly, after the output. It finds the identifiers given, also
    across a line break or spelled with a curly apostrophe. It cannot find: a person it wasn't told
    about; a description that identifies someone without naming them; anything outside `~/permanence`;
-   files behind a symlinked folder; binary files (it names them); in history, a name that was only ever
-   in an old file name.
+   folders behind a link that leads outside it; binary files; in history, a name that was only ever
+   in an old file name. Whatever it skipped (binary or unreadable files, links to folders outside
+   Permanence) is named under "Not searched"; repeat that part.
 
 ## Guardrails
 

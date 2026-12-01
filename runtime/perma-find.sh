@@ -21,18 +21,20 @@
 #
 # What is searched:
 #   - Every file git tracks in Permanence, and every new file not yet committed, including the files of
-#     a git repository nested inside Permanence. Results are grouped by stream; perma-meta's log is the
+#     a git repository nested inside Permanence (committed as a gitlink or not). Results are grouped by stream; perma-meta's log is the
 #     root LOG.md; a file in no stream (for example _personal/) is listed under "not in a stream".
 #   - Every local file git ignores (the /perma-emit outbox, consolidation reports, CONTENTS.md indexes,
 #     runtime/logs/, .claude/ and the rest), except machinery caches that hold no notes: __pycache__/,
 #     *.pyc, .pytest_cache/, runtime/search/.venv/, runtime/search/.index/, *.lock and .DS_Store. They
 #     are listed apart, because they never reach git history but do sit on this disk.
-#   - A UTF-16 file (with its byte-order mark) is read. Any other file with a NUL byte is binary: it is
-#     not searched, and it is counted and named in the output.
+#   - A UTF-16 file (with its byte-order mark) is read; a file that is not UTF-8 is read as Windows-1252
+#     (Latin-1). Any other file with a NUL byte is binary. A binary file, a file that cannot be read, and
+#     a link to a folder outside Permanence are not searched, and are named under "Not searched".
+#   - --history covers Permanence's own history and each nested repository's, merge commits included.
 #
 # What it cannot find: a person it was not told about; a description that identifies someone without
 # naming them; anything outside ~/permanence (backups in ~/Backups are encrypted, and other copies are
-# the owner's to find); files behind a symlinked folder; a name split by anything but whitespace (a
+# the owner's to find; a link out is named, not followed); a name split by anything but whitespace (a
 # hyphen at a line break, a markdown quote marker); in history, a subject that appears only in a file's
 # old name, or an edit that leaves its count unchanged.
 #
@@ -125,7 +127,10 @@ def read(path):
     elif b"\0" in data:
         return False
     else:
-        text = data.decode("utf-8", errors="replace")
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            text = data.decode("cp1252", errors="replace")  # an older Windows or Latin-1 file: "Zoë" still matches
     return nfc(text.replace("\r\n", "\n").replace("\r", "\n"))
 
 
@@ -165,8 +170,8 @@ def pattern(word, sep):
     return re.compile("|".join(alts), re.I)
 
 
-TEXT = pattern(r"\w", r"[\s ]+")            # \w is Unicode: "Ann" does not match inside "Anné"
-NAME = pattern(r"[^\W_]", r"[\s _.-]+")     # in a path, "_", "." and "-" separate words
+TEXT = pattern(r"\w", r"[\s\u00a0]+")            # \w is Unicode: "Ann" does not match inside "Anné"
+NAME = pattern(r"[^\W_]", r"[\s\u00a0_.-]+")     # in a path, "_", "." and "-" separate words
 
 
 def snippet(seg, pos, width=110):
@@ -179,7 +184,7 @@ def snippet(seg, pos, width=110):
     return ("…" if start else "") + s + ("…" if start + width < len(line) else "")
 
 
-skipped = []
+skipped, unreadable, links, repos = [], [], [], []
 
 
 def search(rels):
@@ -188,6 +193,9 @@ def search(rels):
         text = read(os.path.join(PERMA, rel))
         if text is False:
             skipped.append(rel)
+            continue
+        if text is None:
+            unreadable.append(rel)
             continue
         if not text:
             continue
@@ -206,17 +214,35 @@ def search(rels):
     return hits
 
 
+TOP = os.path.realpath(PERMA)
+
+
+def link_out(rel):
+    """A link to a folder outside Permanence is not followed; it is named in the output."""
+    target = os.path.realpath(os.path.join(PERMA, rel))
+    if os.path.isdir(target) and target != TOP and not target.startswith(TOP + os.sep):
+        links.append("%s → %s" % (rel.rstrip("/"), target))
+
+
 def listed(*opts):
-    """Files from `git ls-files`; a folder it names (a nested git repository) is walked."""
+    """Files from `git ls-files`. A folder it names is a nested git repository, untracked ("x/") or
+    committed as a gitlink ("x"): its files are walked, and it is remembered for --history."""
     out = []
     for rel in (git("ls-files", "-z", *opts) or "").split("\0"):
         if not rel:
             continue
         full = os.path.join(PERMA, rel)
-        if rel.endswith("/") and os.path.isdir(full):
+        if os.path.islink(full.rstrip("/")):
+            link_out(rel)
+        elif os.path.isdir(full):
             for root, dirs, files in os.walk(full):
-                dirs[:] = [d for d in dirs if d != ".git"]
-                out.extend(os.path.relpath(os.path.join(root, f), PERMA).replace(os.sep, "/") for f in files)
+                if ".git" in dirs or ".git" in files:
+                    repos.append(root)
+                for d in [d for d in dirs if os.path.islink(os.path.join(root, d))]:
+                    link_out(os.path.relpath(os.path.join(root, d), PERMA))
+                dirs[:] = [d for d in dirs if d != ".git" and not os.path.islink(os.path.join(root, d))]
+                out.extend(os.path.relpath(os.path.join(root, f), PERMA).replace(os.sep, "/") for f in files
+                           if f != ".git")
         elif os.path.isfile(full):
             out.append(rel)
     return out
@@ -289,25 +315,43 @@ if names:
     if not show_all and len(names) > FILES_SHOWN:
         print("    … and %d more (--all lists them all)" % (len(names) - FILES_SHOWN))
 
-if skipped:
-    print("\nNot searched: %s (binary)%s" % (plural(len(skipped), "file"), ": " + ", ".join(skipped[:5])
-                                             + (", …" if len(skipped) > 5 else "")))
+
+def few(items):
+    return ", ".join(items[:5]) + (", …" if len(items) > 5 else "")
+
+
+if skipped or unreadable or links:
+    print("\nNot searched:")
+    if skipped:
+        print("    %s (binary): %s" % (plural(len(skipped), "file"), few(skipped)))
+    if unreadable:
+        print("    %s that could not be read: %s" % (plural(len(unreadable), "file"), few(unreadable)))
+    if links:
+        print("    %s to folders outside Permanence, not followed: %s" % (plural(len(links), "link"), few(links)))
 
 if history:
+    # Permanence's own history and each nested repository's. -m looks inside merge commits too (a
+    # merge resolution, a stash). A key is (repository, commit).
     changed, named = {}, {}
-    for t in terms:
-        for found, opt in ((changed, "-S" + t), (named, "--grep=" + t)):
-            for ln in (git("log", "--all", "--reflog", "-i", "-F", opt, "--format=%ct %H") or "").splitlines():
-                ct, _, h = ln.partition(" ")
-                found[h] = int(ct)
+    for repo in [PERMA] + sorted(set(repos)):
+        for t in terms:
+            for found, opt in ((changed, "-S" + t), (named, "--grep=" + t)):
+                out = subprocess.run(["git", "-C", repo, "log", "--all", "--reflog", "-m", "-i", "-F", opt,
+                                      "--format=%ct %H"], capture_output=True, encoding="utf-8", errors="replace")
+                for ln in (out.stdout if out.returncode == 0 else "").splitlines():
+                    ct, _, h = ln.partition(" ")
+                    found[(repo, h)] = int(ct)
     print("\nIn git history: %d commit%s added or removed it; %d commit message%s name%s it." % (
         len(changed), "" if len(changed) == 1 else "s", len(named),
         "" if len(named) == 1 else "s", "s" if len(named) == 1 else ""))
     both = {**changed, **named}
-    newest = sorted(both, key=lambda h: (-both[h], h))[:10]
-    if newest:
-        for ln in (git("show", "-s", "--format=%h %ad %s", "--date=short", *newest) or "").splitlines():
-            print("    " + ln)
+    newest = sorted(both, key=lambda k: (-both[k], k))[:10]
+    for repo, h in newest:
+        where = "" if repo == PERMA else "(%s) " % os.path.relpath(repo, PERMA)
+        out = subprocess.run(["git", "-C", repo, "show", "-s", "--format=%h %ad %s", "--date=short", h],
+                             capture_output=True, encoding="utf-8", errors="replace").stdout.strip()
+        if out:
+            print("    " + where + out)
         if len(both) > 10:
             print("    … and %d more (older)" % (len(both) - 10))
 

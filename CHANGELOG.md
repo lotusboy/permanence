@@ -24,37 +24,42 @@ and where, and you cannot erase what you cannot find. `runtime/perma-find.sh "<n
 words). It searches:
 
 - every file git tracks in Permanence, and new files not yet committed (a nested git repository's
-  files too), grouped by stream (a file in no stream, such as `_personal/`, is listed apart);
+  files too, committed as a gitlink or not), grouped by stream (a file in no stream, such as `_personal/`, is listed apart);
 - every local file git ignores (the `/perma-emit` outbox, consolidation reports, `CONTENTS.md` indexes,
   `runtime/logs/`, `.claude/` and the rest), except machinery caches (`__pycache__/`, `*.pyc`,
   `.pytest_cache/`, the search index and its `.venv`, `*.lock`, `.DS_Store`);
 - file and folder names;
-- with `--history`, git history, the reflog included: the commits that changed how often it appears,
-  and commit messages that name it (both match inside words). The newest 10 are shown.
+- with `--history`, git history, the reflog and merge commits included, in Permanence and in each
+  nested repository: the commits that changed how often it appears, and commit messages that name it
+  (both match inside words). The newest 10 are shown.
 
 A subject's words match across a line break or a non-breaking space; a straight apostrophe matches a
-curly one; text is compared in one Unicode form. A UTF-16 file is read; other binary files are named
-as not searched. Each file shows its count and first 2 lines, at most 15 files per place; `--all` lists
+curly one; text is compared in one Unicode form. A UTF-16 file is read, and a file that is not UTF-8
+is read as Windows-1252. A binary file, a file that cannot be read, and a link to a folder outside
+Permanence are named under "Not searched". Each file shows its count and first 2 lines, at most 15 files per place; `--all` lists
 every match. `--people` lists everyone named in a PEOPLE.md.
 
 What it cannot find: someone it was not told about; a description that identifies a person without
-naming them; anything outside `~/permanence`; files behind a symlinked folder; in history, a name that
+naming them; anything outside `~/permanence` (a link out is named, not followed); in history, a name that
 was only ever in an old file name, or an edit that leaves its count unchanged.
 
-**New: `/perma-dp-check` — are the basics in place?** Seven checks of this machine, each ✅ fine,
-⚠️ look at it, ❌ a real gap, or ❓ can't tell, with a fix for each non-pass:
+**New: `/perma-dp-check` — are the basics in place?** Eight checks of this machine, each ✅ fine,
+⚠️ look at it, ❌ a real gap, or ❓ can't tell, with a fix for each non-pass. A check prints ✅ only for
+what it checked where Permanence itself lives; anything else is ❓ or ⚠️.
 
-1. disk encryption (FileVault on macOS, a LUKS volume on Linux, BitLocker on Windows for the drive that
-   holds Permanence); still encrypting is ⚠️, not ✅;
+1. disk encryption of the volume that holds Permanence (FileVault on macOS, LUKS on Linux, BitLocker on
+   Windows); still encrypting is ⚠️, not ✅;
 2. not inside a cloud-synced folder it knows by name (iCloud, Dropbox, OneDrive, Google Drive, Box,
    Nextcloud, ownCloud, pCloud, MEGA, Sync.com, Syncthing, Seafile, Tresorit, Proton Drive);
-3. folder permissions: only the owner can open `~/permanence`;
-4. no remote can receive pushes: every push address of every remote is checked, and only the exact
-   disabled address the template sets on `_machinery` passes;
-5. an encrypted backup in `~/Backups` at most 7 days old, and no unencrypted one beside it (Time Machine
-   and other copies are not checked);
-6. each stream's `Data protection:` record (below), for every stream that has a PROJECT.md;
-7. `git filter-repo` installed, which erasing a person's data from git history needs.
+3. folder permissions: only the owner can open `~/permanence`, by its mode and its access-control list;
+4. no remote can receive pushes, in Permanence's repository or any repository inside it: every push
+   address of every remote, and branch settings that name an address; only the exact disabled address
+   the template sets on `_machinery` passes;
+5. no link inside Permanence leads outside it (the other checks look at `~/permanence` itself);
+6. an age-encrypted backup in `~/Backups` at most 7 days old, and no unencrypted one beside it (Time
+   Machine and other copies are not checked);
+7. each stream's `Data protection:` record (below), for every stream that has a PROJECT.md;
+8. `git filter-repo` installed, which erasing a person's data from git history needs.
 
 It changes nothing. It is not legal advice: whether a stream's personal data belongs in Permanence at
 all is for whoever owns data protection for that work.
@@ -62,8 +67,8 @@ all is for whoever owns data protection for that work.
 **New, optional: a `Data protection:` line in PROJECT.md.** For example `Data protection: no third-party
 personal data.` or `Data protection: client personal data; authorised YYYY-MM-DD by <role>; basis:
 <contract>.` The PROJECT template carries a placeholder, and both example streams carry a line.
-It counts when written as its own line, bold, quoted or as a list item; not inside a code block or an
-HTML comment, and not without the colon. `/perma-dp-check` lists streams without one. `/perma-help`
+It counts when written as its own line, bold, quoted or as a list item; not inside a code block (in a
+block quote too) or an HTML comment, and not without the colon. `/perma-dp-check` lists streams without one. `/perma-help`
 shows both new commands under "Data protection".
 
 No migration notes: nothing in your streams has to change. Run `/perma-dp-check` after upgrading to see
