@@ -16,6 +16,40 @@ streams, never applied without your say-so (SPEC.md invariant 5).
 
 ## [Unreleased]
 
+### 1.17.0 (in progress) — `/perma-find`: where does a person appear?
+
+**New: `/perma-find`.** It shows where a person (or any string) appears in Permanence. It is read-only.
+It is for minimisation, and for finding everything before an erasure.
+
+**What it searches.**
+- Every file git lists: tracked, new and ignored. Machinery caches are skipped and counted.
+- The same in each nested repository: a gitlink, an untracked repository, or one inside a tracked folder.
+- Every file name.
+- With `--history`: every object in each repository's git store. That is every old file version, every
+  old file name, every commit message and author line, the stash, the reflog and dangling objects. It
+  also reads `.git/COMMIT_EDITMSG`, `.git/MERGE_MSG` and `.git/logs/`.
+
+**What counts as a match.**
+- Bytes in UTF-8, Windows-1252 (Latin-1), UTF-16 LE or UTF-16 BE.
+- Any case, in any alphabet.
+- An accented letter composed or decomposed.
+- Words joined by any whitespace, a line break or a non-breaking space.
+- A straight or a curly apostrophe.
+- Whole words: a match may not touch an ASCII letter or digit. "_" is a word edge.
+
+**What it names but does not search.**
+- Links. A link is never followed. A link leading outside Permanence is named. A link to nothing is named.
+- The insides of compressed files. Their raw bytes are searched.
+- Files it cannot read, and machinery caches (as a count).
+
+**For the erasure tool (perma-forget, planned).** It flags files with NUL bytes, file names that match,
+and every nested repository. Each needs different handling when erasing.
+
+**Complete output.** Every list shows its count. `--all` shows every item of every list. The last line
+counts the files and objects searched, the items named, and the repositories.
+
+No migration notes: nothing in your streams has to change.
+
 ## [1.16.1] — a v1.16.0 test failed inside installs without `example/`
 
 **Fixed: one test error in a real install.** v1.16.0's data-protection tests read the two example
