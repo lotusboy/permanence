@@ -7,54 +7,73 @@
 # Usage:
 #   perma-find.sh [--history] [--partial] [--all] <subject> [alias ...]
 #       Every alias is searched (a person may be a name, initials and an email).
-#       --history also searches git history: every object in each repository's store.
+#       --history also searches git history: every object in each git store, and every other file in
+#       each git folder.
 #       --partial matches inside words too. --all lists every item of every list.
 #   perma-find.sh --people
 #       The people named in every PEOPLE.md ("## Name — role" headings): who is in Permanence.
 #
-# Two sources of truth.
+# The rule of completeness: every file on disk under Permanence (.git folders included, links not
+# followed) is either searched or named. Nothing is silently unaccounted. The last line of the output
+# ("On disk: ...") counts where each file went, and the counts add up to the files on disk. If they
+# ever do not, a WARNING line names the files left over.
+#
+# Where it looks.
 #   1. The working tree is what `git ls-files --cached --others` lists: tracked, new and ignored files.
-#      This is done in Permanence and in each nested repository (a gitlink or an untracked repository),
-#      each run as its own repository. Machinery caches among the ignored files are skipped and counted:
-#      __pycache__/, .pytest_cache/, runtime/search/.venv/, runtime/search/.index/, *.pyc, *.lock and
-#      .DS_Store. Every listed path's name is searched too.
-#   2. With --history: every object in each repository's store, from `git cat-file --batch-all-objects`.
-#      That is every file version, every name in every folder listing (old names too), every commit
-#      (message, author and committer lines), stash, reflog-only and dangling objects. Also the text
-#      files .git/COMMIT_EDITMSG, .git/MERGE_MSG and everything under .git/logs/ (names too).
+#      This is done in Permanence and in each nested repository (a gitlink, an untracked repository, or
+#      one inside a tracked folder), each run as its own repository. Machinery caches among the ignored
+#      files are skipped and counted: __pycache__/, .pytest_cache/, runtime/search/.venv/,
+#      runtime/search/.index/, *.pyc, *.lock and .DS_Store. Every listed path's name is searched too.
+#   2. Every git folder on disk: each .git folder, each bare repository (such as x.git/) and each store
+#      under .git/modules/ (a submodule, even one deinitialised). With --history:
+#      - every object in its store, from `git cat-file --batch-all-objects`. That is every file version,
+#        every name in every folder listing (old names too), every commit (message, author and
+#        committer lines), stash, reflog-only and dangling objects;
+#      - every other file in the git folder, as raw bytes, its name too: config, packed-refs, refs/,
+#        logs/, COMMIT_EDITMSG, MERGE_MSG, SQUASH_MSG, description, hooks/, info/, index and the rest.
+#        In these files "_", "." and "-" also join words, as in a file name.
+#      Without --history, the git folders are named as one counted line.
+#   3. The backstop: a file on disk that neither of the above accounts for is searched as raw bytes and
+#      named ("files git does not list").
 #
 # One matcher, on raw bytes. Each subject becomes one byte pattern that covers:
 #   - four encodings: UTF-8, Windows-1252 (Latin-1), UTF-16 LE and UTF-16 BE;
+#   - JSON's \uXXXX form of each non-ASCII letter (lower- or upper-case hex), as json.dump writes it;
 #   - every Unicode spelling of each letter: composed, decomposed or partly composed (NFC, NFD);
-#   - both cases, for every letter Python's case-insensitive matching pairs (non-ASCII letters too);
+#   - both cases, letter by letter, as Python's case-insensitive matching pairs them (non-ASCII letters
+#     too). It is not full case folding: "ß" does not match "SS";
 #   - words joined by any run of whitespace, a line break or a non-breaking space;
 #   - a straight apostrophe or a curly one.
-#   A file with NUL bytes is searched like any other.
 #   Whole words: a match may not touch an ASCII letter or digit. Everything else is a word edge,
 #   "_" and non-ASCII letters included. So "Al" matches in "Al_x" and in "caféAl", but not in "also"
 #   or "Al2". In a file name, "_", "." and "-" also join words.
+#   The number shown for each file or object is the number of matches.
 #   A pre-check makes this fast: it looks for a short piece of the subject in each encoding, and runs the
 #   full pattern only around the places it is found. Every match contains that piece, so the pre-check
 #   cannot lose a match. PERMA_FIND_NO_PRECHECK=1 turns it off (the tests compare both).
 #
 # Named, not searched:
-#   - a link: it is never followed. A link to something outside Permanence is named ("leads outside
-#     Permanence"); a link to nothing is named; a link to something inside is searched where it sits;
-#   - a compressed or packed file (gzip, zip, .docx, PDF, images and the like): its raw bytes are
-#     searched, but not what is compressed inside it;
-#   - a file that cannot be read; a nested folder git lists as a repository that has none on disk;
+#   - a link: it is never followed. Its target text is matched like a file name. A link to something
+#     outside Permanence is named; a link to nothing is named with its target; a link to something
+#     inside is searched where it sits;
+#   - a binary file (NUL bytes and no UTF-16 byte-order mark; gzip, zip, .docx, PDF, images, git packs,
+#     bundles, zlib and the like): its raw bytes are searched, and it is named, because what is
+#     compressed inside it is not seen;
+#   - a file that cannot be read; a gitlink with nothing checked out; a git store git cannot fully
+#     read (a corrupt object); a repository whose store is outside Permanence;
 #   - machinery caches, as a count;
 #   - everything outside ~/permanence.
 # Flagged for the erasure tool: matched files with NUL bytes (they need whole-file removal), matches in
-# file names (they need a path rename), and every nested repository (each has its own history).
+# file names (they need a path rename), and every nested repository and git store (each has its own
+# history).
 #
 # The rule for changing this script: a change may add matches, never lose one. The guard tests
-# (test_guard_*) hold every case and every shape it has learned.
+# (test_guard_*) and the completeness tests hold every case and every shape it has learned.
 #
 # What it cannot find: a person it was not told about; a description that identifies someone without
 # naming them; anything outside ~/permanence; text inside compressed files; a name split by anything but
 # whitespace (a hyphen at a line break, a markdown quote marker); a name in another encoding (UTF-32,
-# Shift-JIS, ...).
+# Shift-JIS, ...) or escaped another way (HTML entities such as &eacute;, %-encoding such as %C3%A9).
 #
 # Read-only; changes no file. Exit 0, or 2 for a usage error.
 
@@ -76,6 +95,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import unicodedata
 
 try:
@@ -225,6 +245,18 @@ def spellings(c):
     return out
 
 
+def escaped(s, h):
+    """s with each non-ASCII character in JSON's \\uXXXX form (h: lower- or upper-case hex)."""
+    out = ""
+    for ch in s:
+        if ch.isascii():
+            out += ch
+        else:
+            u = ch.encode("utf-16-be")
+            out += "".join("\\u" + h % int.from_bytes(u[i:i + 2], "big") for i in range(0, len(u), 2))
+    return out.encode()
+
+
 CAP = 16  # the most pre-check pieces per encoding
 
 
@@ -258,7 +290,10 @@ class Subject:
             for w in self.words:
                 word = []
                 for c in w:
-                    forms = sorted({b for b in (encode(s, enc) for s in spellings(c)) if b}, key=lambda b: (-len(b), b))
+                    forms = {b for b in (encode(s, enc) for s in spellings(c)) if b}
+                    if enc == "utf-8":  # JSON's \uXXXX form of a non-ASCII letter (json.dump writes it)
+                        forms |= {escaped(s, h) for s in spellings(c) if not s.isascii() for h in ("%04x", "%04X")}
+                    forms = sorted(forms, key=lambda b: (-len(b), b))
                     if not forms:
                         break
                     word.append(forms)
@@ -278,11 +313,9 @@ class Subject:
             p = piece(alts)
             self.pieces = None if p is None or self.pieces is None else self.pieces | p
         self.rx = re.compile(b"|".join(branches)) if branches else None
+        self.sepbytes = frozenset(b for x in seps for enc, _ in ENCODINGS for b in (encode(x, enc) or b""))
         if not PRECHECK:
             self.pieces = None
-
-
-SEPBYTES = frozenset(b for s in SPACES for enc, _ in ENCODINGS for b in (encode(s, enc) or b""))
 
 
 def windows(subj, data, low):
@@ -298,10 +331,10 @@ def windows(subj, data, low):
     for a, b in sorted(hits):
         for _ in subj.words:
             a = max(0, a - subj.reach)
-            while a > 0 and data[a - 1] in SEPBYTES:
+            while a > 0 and data[a - 1] in subj.sepbytes:
                 a -= 1
             b = min(n, b + subj.reach)
-            while b < n and data[b] in SEPBYTES:
+            while b < n and data[b] in subj.sepbytes:
                 b += 1
         b = min(n, b + 4)  # room for the word-edge check after a match
         if out and a <= out[-1][1]:
@@ -324,9 +357,10 @@ TEXT = [Subject(t, False) for t in terms]
 NAME = [Subject(t, True) for t in terms]
 
 
-def all_matches(data):
+def all_matches(data, names=False):
+    """Every match in raw bytes; names=True also matches words joined by "_", "." or "-" (in .git)."""
     low = data.lower()
-    return [m for s in TEXT for m in matches(s, data, low)]
+    return [m for s in TEXT + (NAME if names else []) for m in matches(s, data, low)]
 
 
 def name_matches(name):
@@ -366,17 +400,27 @@ def lines_of(data, found):
 
 
 MAGIC = (b"\x1f\x8b", b"PK\x03\x04", b"PK\x05\x06", b"%PDF", b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"BZh",
-         b"\xfd7zXZ\x00", b"7z\xbc\xaf", b"\x28\xb5\x2f\xfd", b"RIFF", b"II*\x00", b"MM\x00*", b"Rar!")
+         b"\xfd7zXZ\x00", b"7z\xbc\xaf", b"\x28\xb5\x2f\xfd", b"RIFF", b"II*\x00", b"MM\x00*", b"Rar!",
+         b"\x04\x22\x4d\x18", b"PACK", b"# v2 git bundle", b"# v3 git bundle",
+         b"\x78\x01", b"\x78\x5e", b"\x78\x9c", b"\x78\xda")  # lz4, git's pack, bundle and zlib (loose objects)
+BINARY = "binary files (raw bytes searched; compressed content not seen)"
 
 
-def compressed(data):
-    return data.startswith(MAGIC) or data[4:8] == b"ftyp"
+def binary(data):
+    """Raw bytes that cannot show their text: a compressed format, git's own storage, or NUL bytes in a
+    file that is not UTF-16 text (UTF-16 text starts with a byte-order mark)."""
+    return (data.startswith(MAGIC) or data[4:8] == b"ftyp"
+            or (b"\0" in data and data[:2] not in (b"\xff\xfe", b"\xfe\xff")))
 
 
 # ---- Source 1: the working tree, as git lists it ---------------------------------------------------
 
 def rel_of(full):
     return os.path.relpath(full, TOP).replace(os.sep, "/")
+
+
+def key(rel):
+    return nfc(rel)  # git may list a name composed while the disk holds it decomposed
 
 
 def own_repo(full):
@@ -391,16 +435,33 @@ def cache(rel):
             or rel.endswith(CACHE_NAMES))
 
 
-repos = []         # (full path, how it is held)
+repos = []         # (work-tree folder, how it is held)
 checked = set()    # folders already checked for a repository of their own
 named = []         # (kind, item): named, not searched
 files = []         # (ignored?, rel, full)
-names = []         # paths whose name matches
-seen, skipped = set(), [0]
+names = []         # paths (and link targets) whose name matches
+bucket = {}        # key(rel) -> where each file on disk is accounted for
+seen = set()
 
 
 def ls(repo, *opts):
     return [p for p in (git(repo, "ls-files", "-z", *opts) or b"").split(b"\0") if p]
+
+
+def a_link(rel, full):
+    """A link is never followed. Its target text is matched like a name. A target outside Permanence
+    or a missing one is named; a target inside is searched where it sits."""
+    text = os.readlink(full)
+    if name_matches(os.fsencode(text)):
+        names.append("%s → %s" % (rel, text))
+    target = os.path.realpath(full)
+    if not os.path.exists(target):
+        named.append(("links to nothing", "%s → %s" % (rel, text)))
+        return "named"
+    if target != TOP and not target.startswith(TOP + os.sep):
+        named.append(("links that lead outside Permanence", "%s → %s" % (rel, target)))
+        return "named"
+    return "link"
 
 
 def walk(repo, how):
@@ -408,14 +469,14 @@ def walk(repo, how):
     for ignored, kind, opts in ((False, "a gitlink", ("--cached",)),
                                 (False, "an untracked repository", ("--others", "--exclude-standard")),
                                 (True, "an ignored repository", ("--others", "--ignored", "--exclude-standard"))):
-        for raw in ls(repo, *opts):
-            full = os.path.join(repo, os.fsdecode(raw)).rstrip("/")
+        for raw_rel in ls(repo, *opts):
+            full = os.path.join(repo, os.fsdecode(raw_rel)).rstrip("/")
             rel = rel_of(full)
             if rel in seen or not os.path.lexists(full):
                 continue  # listed twice (a merge conflict), or tracked but deleted from disk
             seen.add(rel)
             if ignored and cache(rel):
-                skipped[0] += 1
+                bucket[key(rel)] = "cache"
                 continue
             if name_matches(os.fsencode(rel)):
                 names.append(rel)
@@ -426,68 +487,150 @@ def walk(repo, how):
                     walk(above, "a repository inside a tracked folder")
                 above = os.path.dirname(above)
             if os.path.islink(full):
-                target = os.path.realpath(full)
-                if not os.path.exists(target):
-                    named.append(("links to nothing", rel))
-                elif target != TOP and not target.startswith(TOP + os.sep):
-                    named.append(("links that lead outside Permanence", "%s → %s" % (rel, target)))
-                continue  # never followed; a target inside is searched where it sits
-            if os.path.isdir(full):
+                bucket[key(rel)] = a_link(rel, full)
+            elif os.path.isdir(full):
                 if own_repo(full):
                     walk(full, kind)
                 else:
-                    named.append(("nested folders git lists as a repository, with none on disk", rel))
-                continue
-            files.append((ignored, rel, full))
+                    named.append(("gitlinks with nothing checked out (a store in .git/modules is a git store)", rel))
+            else:
+                files.append((ignored, rel, full))
 
 
 walk(TOP, "Permanence")
 
-hits = {}      # rel -> {line: snippet}
+hits = {}      # rel -> ({line: snippet}, number of matches)
 raw = {}       # rel -> [exact bytes matched]  (perma-forget, planned, erases exactly these)
 nul_files = []
-searched = 0
-for ignored, rel, full in files:
+
+
+def search_file(rel, full, ignored, why=None):
+    """Read and search one file on disk; returns its bucket."""
     try:
         with open(full, "rb") as f:
             data = f.read()
     except OSError:
         named.append(("files that could not be read", rel))
-        continue
-    searched += 1
-    if compressed(data):
-        named.append(("compressed or packed files (raw bytes searched, not what is inside)", rel))
+        return "named"
+    if binary(data):
+        named.append((BINARY, rel))
+    if why:
+        named.append((why, rel))
     found = all_matches(data)
     if found:
-        hits[rel] = lines_of(data, found)
+        hits[rel] = (lines_of(data, found), len({m.span() for m in found}))
         raw[rel] = [m.group() for m in found]
         if b"\0" in data:
             nul_files.append(rel)
+        if ignored:
+            ign.add(rel)
+    return "searched"
 
-# ---- Source 2: every object in each repository's store ---------------------------------------------
 
-objects, gitfiles = 0, 0
+ign = set()
+for ignored, rel, full in files:
+    bucket[key(rel)] = search_file(rel, full, ignored)
+
+# ---- The accounting pass: every file on disk under Permanence, .git folders included ---------------
+
+
+def git_at(gd, *a):
+    p = subprocess.run(["git", "--git-dir=" + gd, *a], capture_output=True)
+    return p.stdout if p.returncode == 0 else None
+
+
+disk, gitdirs = {}, []  # key(rel) -> (rel, full); every git folder (".git", bare, .git/modules/...)
+for d, dirs, fs in os.walk(TOP):
+    if (os.path.isfile(os.path.join(d, "HEAD")) and os.path.isdir(os.path.join(d, "objects"))
+            and git_at(d, "rev-parse", "--git-dir") is not None):
+        gitdirs.append(d)
+    for n in sorted(fs) + sorted(x for x in dirs if os.path.islink(os.path.join(d, x))):
+        full = os.path.join(d, n)
+        disk[key(rel_of(full))] = (rel_of(full), full)
+
+stores = {}  # git folder -> (label, how)
+gitdirs.sort(key=lambda gd: (gd != os.path.join(TOP, ".git"), gd))
+for repo, how in repos:
+    gd = git(repo, "rev-parse", "--absolute-git-dir")
+    gd = os.path.realpath(os.fsdecode(gd.strip())) if gd else None
+    if gd in gitdirs:
+        stores[gd] = ("Permanence" if repo == TOP else rel_of(repo), how)
+    elif gd:
+        named.append(("repositories whose git store is outside Permanence", rel_of(repo)))
+for gd in gitdirs:
+    if gd not in stores:
+        inner = any(gd.startswith(o + os.sep) for o in gitdirs)
+        stores[gd] = (rel_of(gd), "a submodule store in .git/modules" if inner else "a bare repository")
+
+
+def store_of(full):
+    """The innermost git folder holding this path, or None."""
+    best = None
+    for gd in gitdirs:
+        if full.startswith(gd + os.sep) and (best is None or len(gd) > len(best)):
+            best = gd
+    return best
+
+
+gitfiles = {}  # git folder -> [(rel inside it, full)]: its files outside objects/
+store_files = 0
+for k, (rel, full) in sorted(disk.items()):
+    if k in bucket:
+        continue
+    gd = store_of(full)
+    if gd:
+        inside = os.path.relpath(full, gd).replace(os.sep, "/")
+        loose = re.fullmatch(r"objects/[0-9a-f]{2}/[0-9a-f]{38,62}", inside)
+        packed = re.fullmatch(r"objects/pack/pack-[0-9a-f]+\.pack", inside) and os.path.isfile(full[:-5] + ".idx")
+        if loose or packed:  # git cat-file reads these; any other file in objects/ is searched as bytes
+            bucket[k] = "store" if history else "named"
+            store_files += 1
+        else:
+            bucket[k] = "gitfile" if history else "named"
+            gitfiles.setdefault(gd, []).append((inside, full))
+    elif cache(rel):
+        bucket[k] = "cache"
+    elif os.path.islink(full):
+        bucket[k] = a_link(rel, full)
+    elif not os.path.isfile(full):
+        named.append(("not regular files", rel))
+        bucket[k] = "named"
+    else:  # the backstop: on disk, but no source above accounts for it
+        if name_matches(os.fsencode(rel)):
+            names.append(rel)
+        bucket[k] = search_file(rel, full, False, "files git does not list (raw bytes searched)")
+if not history and gitdirs:
+    named.append(("git stores and .git folders, not searched (add --history)",
+                  "%s in %s" % (plural(store_files + sum(map(len, gitfiles.values())), "file"),
+                                plural(len(gitdirs), "git folder"))))
+
+# ---- Source 2: every object in each git store, and every other file in each git folder -------------
+
+objects = 0
 past = []  # (repository label, sort key, line, exact bytes)
 
 
-def label(repo):
-    return "Permanence" if repo == TOP else rel_of(repo)
-
-
-def batch(repo):
-    """Every object in the store: (oid, type, data)."""
-    p = subprocess.Popen(["git", "-C", repo, "cat-file", "--batch-all-objects", "--batch", "--unordered"],
-                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    f = p.stdout
-    while True:
-        head = f.readline()
-        if not head:
-            break
-        oid, typ, size = head.split()
-        data = f.read(int(size))
-        f.read(1)
-        yield oid.decode(), typ.decode(), data
-    p.wait()
+def batch(gd, problems):
+    """Every object in the store: (oid, type, data). What cannot be read goes in problems."""
+    with tempfile.TemporaryFile() as err:
+        p = subprocess.Popen(["git", "--git-dir=" + gd, "cat-file", "--batch-all-objects", "--batch", "--unordered"],
+                             stdout=subprocess.PIPE, stderr=err)
+        f = p.stdout
+        while True:
+            head = f.readline()
+            if not head:
+                break
+            parts = head.split()
+            if len(parts) != 3 or not parts[2].isdigit():
+                problems.append(head.decode("utf-8", errors="replace").strip())
+                continue  # "<oid> missing": git could not read that object
+            data = f.read(int(parts[2]))
+            f.read(1)
+            yield parts[0].decode(), parts[1].decode(), data
+        if p.wait() != 0:
+            problems.append("git cat-file stopped with exit code %d" % p.returncode)
+        err.seek(0)
+        problems.extend(ln.decode("utf-8", errors="replace").strip() for ln in err.read().splitlines()[:3])
 
 
 def entries(tree):
@@ -503,23 +646,27 @@ def show_name(b):
     return b.decode("utf-8", errors="replace")
 
 
-def search_store(repo):
-    global objects, gitfiles
-    where = label(repo)
+def search_store(gd):
+    global objects
+    where, problems = stores[gd][0], []
     blobs = {}
-    for oid, typ, data in batch(repo):
+    for oid, typ, data in batch(gd, problems):
         objects += 1
         if typ == "tree":
             low = data.lower()
             if any(s.pieces is None or any(p in low for p in s.pieces) for s in TEXT):
-                for nm, _ in entries(data):
-                    if name_matches(nm):
-                        past.append((where, (2, oid), "tree %s: a folder listing holds the name %s" % (oid[:8], show_name(nm)), nm))
+                try:
+                    for nm, _ in entries(data):
+                        if name_matches(nm):
+                            past.append((where, (2, oid), "tree %s: a folder listing holds the name %s" % (
+                                oid[:8], show_name(nm)), nm))
+                except ValueError:
+                    problems.append("tree %s cannot be parsed" % oid)
             continue
         found = all_matches(data)
         if not found:
             continue
-        n = len({m.start() for m in found})
+        n = len({m.span() for m in found})
         rawb = [m.group() for m in found]
         if typ == "commit":
             head, _, msg = data.partition(b"\n\n")
@@ -533,40 +680,39 @@ def search_store(repo):
             past.append((where, (3, oid), "%s %s: %s" % (typ, oid[:8], plural(n, "match", "matches")), rawb))
     if blobs:  # a second pass names each file version from the folder listings that hold it
         seen_as = {}
-        for oid, typ, data in batch(repo):
+        for oid, typ, data in batch(gd, []):
             if typ == "tree":
-                for nm, child in entries(data):
-                    if child in blobs:
-                        seen_as.setdefault(child, set()).add(show_name(nm))
+                try:
+                    for nm, child in entries(data):
+                        if child in blobs:
+                            seen_as.setdefault(child, set()).add(show_name(nm))
+                except ValueError:
+                    pass  # already named by the first pass
         for oid, (n, rawb, nul) in blobs.items():
             as_ = ", ".join(sorted(seen_as.get(oid, ()))) or "in no folder listing"
             past.append((where, (1, oid), "blob %s (%s): %s%s" % (oid[:8], as_, plural(n, "match", "matches"),
                                                                      ", has NUL bytes" if nul else ""), rawb))
-    gd = git(repo, "rev-parse", "--absolute-git-dir")
-    if gd is None:
-        return
-    gd = os.fsdecode(gd.strip())
-    extra = [os.path.join(gd, x) for x in ("COMMIT_EDITMSG", "MERGE_MSG")]
-    for d, _, fs in os.walk(os.path.join(gd, "logs")):
-        extra += [os.path.join(d, x) for x in sorted(fs)]
-    for x in extra:
+    if problems:
+        named.append(("git stores only partly read", "%s: %s" % (where, "; ".join(problems[:3]))))
+    for inside, full in sorted(gitfiles.get(gd, [])):
+        rel = "%s/%s" % (os.path.basename(gd), inside)
         try:
-            with open(x, "rb") as f:
+            with open(full, "rb") as f:
                 data = f.read()
         except OSError:
+            named.append(("files that could not be read", rel_of(full)))
+            bucket[key(rel_of(full))] = "named"
             continue
-        gitfiles += 1
-        rel = ".git/" + os.path.relpath(x, gd).replace(os.sep, "/")
-        found = all_matches(data)
-        if found or name_matches(os.fsencode(rel)):
-            past.append((where, (4, rel), "%s: %s" % (rel, plural(len(lines_of(data, found)), "match", "matches")
-                                                       if found else "its name matches"),
-                         [m.group() for m in found]))
+        found = all_matches(data, names=True)
+        if found or name_matches(os.fsencode(inside)):
+            n = len({m.span() for m in found})
+            past.append((where, (4, rel), "%s: %s" % (rel, plural(n, "match", "matches") if found
+                                                       else "its name matches"), [m.group() for m in found]))
 
 
 if history:
-    for repo, _ in repos:
-        search_store(repo)
+    for gd in gitdirs:
+        search_store(gd)
 
 # ---- Output ----------------------------------------------------------------------------------------
 
@@ -582,14 +728,14 @@ def listing(items, indent, what="them all"):
 
 def show(rels, indent):
     """Each file with its count and its first lines; with --all, every line of every file."""
-    order = sorted(rels, key=lambda f: (-len(hits[f]), f))
+    order = sorted(rels, key=lambda f: (-hits[f][1], f))
     for k, rel in enumerate(order):
         if not show_all and k == FILES_SHOWN:
             rest = len(order) - k
             print("%s… and %d more file%s (--all lists every match)" % (indent, rest, "" if rest == 1 else "s"))
             break
-        rows = sorted(hits[rel].items())
-        print("%s%s: %s" % (indent, rel, plural(len(rows), "match", "matches")))
+        rows = sorted(hits[rel][0].items())
+        print("%s%s: %s" % (indent, rel, plural(hits[rel][1], "match", "matches")))
         for i, text in (rows if show_all else rows[:LINES_SHOWN]):
             print("%s  %d  %s" % (indent, i, text))
         if not show_all and len(rows) > LINES_SHOWN:
@@ -597,12 +743,11 @@ def show(rels, indent):
 
 
 def count(rels):
-    return sum(len(hits[r]) for r in rels)
+    return sum(hits[r][1] for r in rels)
 
 
 print("perma-find: %s%s" % (", ".join('"%s"' % t for t in terms), "" if not partial else " (inside words too)"))
 
-ign = {rel for ignored, rel, _ in files if ignored}
 current = [r for r in hits if r not in ign]
 local = [r for r in hits if r in ign]
 if current:
@@ -630,7 +775,8 @@ if names:
 
 if history:
     print("\nIn git history: %s" % (plural(len(past), "item") if past else "no matches."))
-    for where in [label(r) for r, _ in repos]:
+    for gd in gitdirs:
+        where = stores[gd][0]
         mine = sorted((p for p in past if p[0] == where), key=lambda p: p[1])
         if mine:
             print("  %s — %s" % (where, plural(len(mine), "item")))
@@ -643,7 +789,7 @@ if named:
         print("  %s: %d" % (kind[0].upper() + kind[1:], len(items)))
         listing(items, "    ")
 
-nested = [(rel_of(r), how) for r, how in repos[1:]]
+nested = sorted("%s (%s)" % stores[gd] for gd in gitdirs if stores[gd][0] != "Permanence")
 hist_nul = [p for p in past if "has NUL bytes" in p[2]]
 hist_names = [p for p in past if p[1][0] == 2]
 if nul_files or names or nested or hist_nul or hist_names:
@@ -656,15 +802,21 @@ if nul_files or names or nested or hist_nul or hist_names:
         listing(sorted(names) + ["%s: %s" % (p[0], p[2]) for p in hist_names], "    ")
     if nested:
         print("  Nested repositories (each has its own history): %d" % len(nested))
-        listing(["%s (%s)" % n for n in sorted(nested)], "    ")
+        listing(nested, "    ")
 
 total = count(current) + count(local)
+tally = {b: sum(1 for k in disk if bucket.get(k) == b) for b in ("searched", "store", "gitfile", "cache", "link", "named")}
 print("\nTotal: %s in files%s." % (plural(total, "match", "matches"),
                                    (", %s in git history" % plural(len(past), "item")) if history
                                    else " (add --history to search git history too)"))
 print("Searched: %s in %s%s; %s named, not searched; %s skipped." % (
-    plural(searched, "file"), plural(len(repos), "repository", "repositories"),
-    (", %s and %s in .git" % (plural(objects, "object"), plural(gitfiles, "file"))) if history
+    plural(tally["searched"], "file"), plural(len(gitdirs), "repository", "repositories"),
+    (", %s and %s in git folders" % (plural(objects, "object"), plural(tally["gitfile"], "file"))) if history
     else " (not git history)",
-    plural(len(named), "item"), plural(skipped[0], "machinery cache file")))
+    plural(len(named), "item"), plural(tally["cache"], "machinery cache file")))
+print("On disk: %s = %d searched + %d in git stores + %d other git files + %d caches + %d links not followed"
+      " + %d named." % ((plural(len(disk), "file"),) + tuple(tally.values())))
+missing = [disk[k][0] for k in disk if bucket.get(k) not in tally]
+if missing or sum(tally.values()) != len(disk):
+    print("WARNING: %s on disk not accounted for: %s" % (plural(len(missing), "file"), ", ".join(sorted(missing))))
 PY

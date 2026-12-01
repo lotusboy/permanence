@@ -255,12 +255,15 @@ class Find(Base):
         (self.perma / "acme/shop/notes.md").symlink_to(outside)
         (self.perma / "acme/shop/inside.md").symlink_to(self.perma / "acme/shop/target.md")
         (self.perma / "acme/shop/gone.md").symlink_to(self.base / "missing.md")
+        os.symlink("../tobiah-wexford-old.md", self.perma / "acme/shop/old.md")  # its target text names someone
         self.commit()
+        self.assertIn("File names that match: 1\n    acme/shop/old.md → ../tobiah-wexford-old.md",
+                      self.find("Tobiah Wexford"))
         out = self.find("Yolanda Brisk")
         self.assertIn("In Permanence's files: 1 match in 1 file", out)
         self.assertIn("acme/shop/target.md: 1 match", out)  # an inside target is searched where it sits
         self.assertIn("  Links that lead outside Permanence: 1\n    acme/shop/notes.md → %s" % outside, out)
-        self.assertIn("  Links to nothing: 1\n    acme/shop/gone.md", out)
+        self.assertIn("  Links to nothing: 2\n    acme/shop/gone.md → %s\n" % (self.base / "missing.md"), out)
 
     # -- new in v1.17.0 --
 
@@ -405,7 +408,7 @@ class Find(Base):
         fast = self.find(*subjects)
         full = self.find(*subjects, env=dict(self.env, PERMA_FIND_NO_PRECHECK="1"))
         self.assertEqual(fast, full)
-        self.assertIn("acme/shop/LOG.md: 2 matches", fast)
+        self.assertIn("acme/shop/LOG.md: 5 matches", fast)
         history = self.section(fast, "In git history:")
         self.assertEqual(history.count("blob "), len(files), history)
         self.assertIn("commit ", history)  # the commit message names the Greek subject
@@ -434,12 +437,20 @@ class Find(Base):
         self.write("runtime/__pycache__/y.pyc", "\n")
         out = self.find("Una Packed")
         self.assertIn("acme/shop/scan.pdf: 1 match", out)  # its raw bytes are searched
-        self.assertIn("Named, not searched: 3\n"
-                      "  Compressed or packed files (raw bytes searched, not what is inside): 2\n"
+        self.assertIn("Named, not searched: 4\n"
+                      "  Binary files (raw bytes searched; compressed content not seen): 2\n"
                       "    acme/shop/notes.gz\n    acme/shop/scan.pdf\n"
-                      "  Links to nothing: 1\n    acme/shop/gone.md\n", out)
-        self.assertIn("\nSearched: 5 files in 1 repository (not git history); 3 items named, not searched; "
+                      "  Git stores and .git folders, not searched (add --history): 1\n    ", out)
+        self.assertIn("  Links to nothing: 1\n    acme/shop/gone.md → %s\n" % (self.base / "missing.md"), out)
+        self.assertIn("\nSearched: 5 files in 1 repository (not git history); 4 items named, not searched; "
                       "2 machinery cache files skipped.\n", out)
+        # every file on disk lands in one place, and the places add up
+        ledger = re.search(r"On disk: (\d+) files = (\d+) searched \+ (\d+) in git stores \+ (\d+) other git files "
+                           r"\+ (\d+) caches \+ (\d+) links not followed \+ (\d+) named\.", out)
+        n = [int(x) for x in ledger.groups()]
+        self.assertEqual((n[0], sum(n[1:]), n[1], n[4]), (len([p for p in self.perma.rglob("*") if not p.is_dir()
+                                                                 or p.is_symlink()]), n[0], 5, 2))
+        self.assertNotIn("WARNING", out)
         self.assertIn("\nSearched: 5 files in 1 repository, ", self.find("--history", "Una Packed"))
 
     def test_flags_for_the_erasure_tool(self):
@@ -485,6 +496,106 @@ class Find(Base):
         self.assertTrue(all("note %02d about Wes Count" % i in full for i in range(20)))
         self.assertIn("    .git/COMMIT_EDITMSG: 1 match\n    .git/logs/HEAD: 20 matches\n", full)
         self.assertIn("Total: 1 match in files, 24 items in git history.", full)
+
+
+    # -- fix round 1: completeness (every file on disk is searched or named) --
+
+    def submodule(self, rel, subject):
+        """A submodule at rel whose history names subject, then deinitialised: its store stays in .git/modules."""
+        src = self.base / ("src-" + rel.replace("/", "-"))
+        src.mkdir()
+        (src / "n.md").write_text(subject + "\n")
+        subprocess.run(["git", "init", "-q", str(src)], check=True)
+        subprocess.run(["git", "-C", str(src), "add", "-A"], check=True)
+        subprocess.run(["git", "-C", str(src), *GIT_ID, "commit", "-q", "-m", "about " + subject], check=True)
+        self.git("-c", "protocol.file.allow=always", "submodule", "add", "-q", str(src), rel)
+        self.commit("sub")
+        self.git("submodule", "deinit", "-q", "-f", rel)
+        return src
+
+    def test_completeness_every_odd_shape_is_found_or_named(self):
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        self.commit("start")
+        src = self.submodule("acme/shop/mod", "Quentin Zorbas")
+        subprocess.run(["git", "clone", "-q", "--bare", str(src), str(self.perma / "acme/shop/archive.git")], check=True)
+        subprocess.run(["git", "-C", str(src), "bundle", "create", "-q", str(self.perma / "acme/shop/backup.bundle"),
+                        "--all"], check=True, capture_output=True)
+        (self.perma / "acme/shop/blob.z").write_bytes(__import__("zlib").compress(b"Quentin Zorbas"))
+        self.git("tag", "sigrun-vashti-tag")
+        self.git("pack-refs", "--all")
+        self.git("config", "remote.origin.url", "https://example.com/sigrun-vashti.git")
+        gd = self.perma / ".git"
+        (gd / "SQUASH_MSG").write_text("draft about Ulf Squash\n")
+        (gd / "description").write_text("Vera Description\n")
+        loose = sorted(p for p in (gd / "objects").glob("??/*"))[0]
+        loose.chmod(0o644)
+        loose.write_bytes(b"garbage")
+        out = self.find("--history", "--all", "Quentin Zorbas", "Sigrun Vashti", "Ulf Squash", "Vera Description")
+        history = self.section(out, "In git history:")
+        named = self.section(out, "Named, not searched:")
+        for shape, place, shows in [
+                ("a bare repository", history, "acme/shop/archive.git — "),
+                ("a bare repository's objects", named, "    acme/shop/archive.git/objects/"),
+                ("a git bundle", named, "    acme/shop/backup.bundle"),
+                ("a zlib file", named, "    acme/shop/blob.z"),
+                ("a deinitialised submodule", history, ".git/modules/acme/shop/mod — "),
+                (".git/config", history, ".git/config: 1 match"),
+                ("a lightweight tag, packed", history, ".git/packed-refs: 1 match"),
+                ("SQUASH_MSG", history, ".git/SQUASH_MSG: 1 match"),
+                ("description", history, ".git/description: 1 match"),
+                ("a corrupt loose object", named, "Git stores only partly read: 1\n    Permanence: ")]:
+            self.assertIn(shows, place, shape)
+        self.assertIn("    .git/modules/acme/shop/mod (a submodule store in .git/modules)\n", out)
+        self.assertIn("    acme/shop/archive.git (a bare repository)\n", out)
+        self.assertNotIn("WARNING", out)
+        quiet = self.find("Quentin Zorbas")  # without --history, the git folders are one counted line
+        self.assertIn("  Git stores and .git folders, not searched (add --history): 1\n", quiet)
+
+    def test_every_file_in_a_git_folder_is_searched(self):
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        self.commit("start")
+        texts = ["MERGE_MSG", "SQUASH_MSG", "COMMIT_EDITMSG", "TAG_EDITMSG", "FETCH_HEAD", "description",
+                 "info/exclude", "hooks/post-commit", "rebase-merge/message", "sequencer/todo", "objects/info/note"]
+        subjects = []
+        for i, rel in enumerate(texts):
+            subject = "Wren Gitfile%s" % chr(ord("a") + i)
+            subjects.append(subject)
+            p = self.perma / ".git" / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("a note on %s\n" % subject)
+        out = self.find("--history", "--all", *subjects)
+        missed = [rel for rel in texts if ".git/%s: 1 match" % rel not in out]
+        self.assertEqual(missed, [], out)
+
+    def test_a_file_dropped_anywhere_is_found_or_named(self):
+        self.write(".gitignore", "__pycache__/\n")
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        self.commit("start")
+        self.submodule("acme/shop/mod", "Someone Else")
+        self.nested("work/sub")
+        places = {  # where the file is dropped -> what the output shows
+            ".git/stray.txt": ".git/stray.txt: 1 match",
+            ".git/refs/stray": ".git/refs/stray: 1 match",
+            ".git/objects/info/stray": ".git/objects/info/stray: 1 match",
+            ".git/modules/acme/shop/mod/stray": "mod/stray: 1 match",
+            "work/sub/.git/stray": "  work/sub — 1 item\n    .git/stray: 1 match",
+            "acme/shop/mod/stray.md": "Files git does not list (raw bytes searched): 1\n    acme/shop/mod/stray.md",
+        }
+        for rel in places:
+            (self.perma / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.perma / rel).write_text("Xan Dropped\n")
+        self.write("runtime/__pycache__/stray.pyc", "Xan Dropped\n")
+        out = self.find("--history", "--all", "Xan Dropped")
+        self.assertEqual([rel for rel, shows in places.items() if shows not in out], [], out)
+        self.assertIn("acme/shop/mod/stray.md: 1 match", out)
+        self.assertIn(" + 1 caches + ", out)
+        self.assertNotIn("WARNING", out)
+
+    def test_json_escapes_are_matched(self):
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        self.write("_meta/events.jsonl", '{"note": "Zo\\u00eb Esc"}\n{"note": "ZO\\u00CB ESC"}\n')
+        self.commit()
+        self.assertIn("_meta/events.jsonl: 2 matches", self.find("Zo\u00eb Esc"))
 
 
 class Check(Base):
