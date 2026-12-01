@@ -229,6 +229,13 @@ class Check(Base):
                          "(https://example.com/beta.git). Permanence would leave this machine.")
         self.assertIn("Fix: Remove it in the repository it is in: git -C %s remote remove <name>" % beta, out)
 
+    def test_fix_commands_quote_a_path_with_a_space(self):
+        self.make_perma(self.home / "my notes")
+        self.env["PATH"] = "%s:%s" % (self.stubs, self.tools)
+        self.env["PERMA_DP_OS"] = "Darwin"
+        os.chmod(self.perma, 0o755)
+        self.assertIn("   Fix: chmod 700 '%s'" % self.perma, self.check())
+
     def test_a_branch_that_pushes_to_an_address(self):
         self.git("config", "branch.main.pushRemote", "https://example.com/notes.git")
         self.assertIn("branch.main.pushremote (https://example.com/notes.git)", self.line(self.check(), "Remotes"))

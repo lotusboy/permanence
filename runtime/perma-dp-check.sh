@@ -53,6 +53,7 @@ import os
 import platform
 import plistlib
 import re
+import shlex
 import stat
 import subprocess
 import sys
@@ -209,7 +210,7 @@ def permissions():
     mode = stat.S_IMODE(os.stat(PERMA).st_mode)
     if mode & 0o077:
         return report("⚠️", t, "other users on this machine can open %s (mode %o)." % (PERMA, mode),
-                      "chmod 700 %s" % PERMA)
+                      "chmod 700 %s" % shlex.quote(PERMA))
     # An access-control list can let others in whatever the mode says. Linux `ls -ld` marks one with "+";
     # macOS shows "@" instead when the folder also has extended attributes, so there `ls -led` lists it.
     code, out = run("ls", "-led" if OS == "Darwin" else "-ld", PERMA)
@@ -219,7 +220,7 @@ def permissions():
     acl = any(re.match(r"^\s*\d+: ", ln) for ln in out.splitlines()[1:]) if OS == "Darwin" else flags[10:11] == "+"
     if acl:
         return report("⚠️", t, "%s has an access-control list, which can let other users in (mode %o)." % (PERMA, mode),
-                      "Look at it with `ls -led %s` (macOS) or `getfacl %s` (Linux)." % (PERMA, PERMA))
+                      "Look at it with `ls -led %s` (macOS) or `getfacl %s` (Linux)." % ((shlex.quote(PERMA),) * 2))
     return report("✅", t, "only you can open %s (mode %o, no access-control list)." % (PERMA, mode))
 
 
@@ -252,7 +253,7 @@ def remotes():
                       "Remove it in the repository it is in: git -C %s remote remove <name> (a branch setting: "
                       "git -C %s config --unset <setting>). /perma-upgrade fetches through `_machinery` only, so "
                       "removing `origin` does not affect upgrades. Or decide which streams may sync first "
-                      "(SPEC.md, invariant 7: custody)." % ((where_live[0],) * 2 if len(set(where_live)) == 1
+                      "(SPEC.md, invariant 7: custody)." % ((shlex.quote(where_live[0]),) * 2 if len(set(where_live)) == 1
                                                            else ("<that repository>",) * 2))
     return report("✅", t, "no remote can receive pushes in Permanence's git repository%s; Permanence stays on this "
                   "machine." % ("" if not REPOS else " or the %d inside it" % len(REPOS)))
