@@ -16,6 +16,18 @@ streams, never applied without your say-so (SPEC.md invariant 5).
 
 ## [Unreleased]
 
+## [1.16.1] — a v1.16.0 test failed inside installs without `example/`
+
+**Fixed: one test error in a real install.** v1.16.0's data-protection tests read the two example
+streams. An install whose owner deleted `example/`, as the README advises, has none, so running the
+suite in place gave one error. The tool itself was not affected. The test is now two: the template's
+placeholder is always checked; the examples are checked only where `example/` exists.
+
+**CI now runs the suite in a copy with no `example/` too**, the shape of a real install, so a test that
+needs it fails in CI instead of on an owner's machine. This is the second time (after v1.13.4).
+
+No migration notes: nothing in your streams has to change.
+
 ## [1.16.0] — data protection: check the basics
 
 **New: `/perma-dp-check` — are the basics in place?** Eight checks of this machine, each ✅ fine,

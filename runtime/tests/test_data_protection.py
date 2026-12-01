@@ -324,9 +324,13 @@ class Check(Base):
 
 
 class TemplatesAndHelp(unittest.TestCase):
-    def test_the_template_placeholder_does_not_count_and_the_examples_do(self):
-        tpl = (ROOT / "templates" / "PROJECT.template.md").read_text()
-        self.assertIn("Data protection: <", tpl)
+    def test_the_template_carries_a_placeholder(self):
+        self.assertIn("Data protection: <", (ROOT / "templates" / "PROJECT.template.md").read_text())
+
+    # An owner deletes example/ once their own streams are going (README), and an upgrade never brings
+    # it back, so this test runs only where example/ exists: the template repo, and new installs.
+    @unittest.skipUnless((ROOT / "example").is_dir(), "no example/ in this install")
+    def test_the_examples_carry_a_record(self):
         self.assertIn("Data protection: no third-party personal data", (ROOT / "example/home/bathroom/PROJECT.md").read_text())
         # the kitchen's PEOPLE.md names a fitter, so its line must not teach "no third-party personal data"
         kitchen = (ROOT / "example/home/kitchen/PROJECT.md").read_text()
