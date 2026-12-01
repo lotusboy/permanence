@@ -27,9 +27,14 @@
 #     runtime/logs/, .claude/ and the rest), except machinery caches that hold no notes: __pycache__/,
 #     *.pyc, .pytest_cache/, runtime/search/.venv/, runtime/search/.index/, *.lock and .DS_Store. They
 #     are listed apart, because they never reach git history but do sit on this disk.
-#   - A UTF-16 file (with its byte-order mark) is read; a file that is not UTF-8 is read as Windows-1252
-#     (Latin-1). Any other file with a NUL byte is binary. A binary file, a file that cannot be read, and
-#     a link to a folder outside Permanence are not searched, and are named under "Not searched".
+#   - A UTF-16 file (with its byte-order mark) is read. A file that is not valid UTF-8 is read twice, as
+#     UTF-8 and as Windows-1252 (Latin-1), and a match in either counts. Any other file with a NUL byte is
+#     binary. A binary file, a file that cannot be read (a link to nothing too), and a link to a folder
+#     outside Permanence are not searched, and are named under "Not searched". A link to a file is
+#     searched, and named when the file lives outside Permanence.
+#
+# The rule for changing this script: a change may add matches, never lose one. The guard test
+# (test_guard_every_case_any_round_handled_is_still_found) holds every case it has learned.
 #   - --history covers Permanence's own history and each nested repository's, merge commits included.
 #
 # What it cannot find: a person it was not told about; a description that identifies someone without
@@ -116,28 +121,30 @@ def stream_of(rel):
 
 
 def read(path):
-    """The file's text (NFC, "\n" line ends); None if it cannot be read; False if it is binary."""
+    """The file's readings: a list of texts (NFC, "\n" line ends), searched in turn. None if it cannot be
+    read; False if it is binary. A file that is not valid UTF-8 is read twice, as UTF-8 and as
+    Windows-1252, and a match in either counts: one stray byte must not hide the UTF-8 names in it."""
     try:
         with open(path, "rb") as f:
             data = f.read()
     except OSError:
         return None
     if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
-        text = data.decode("utf-16", errors="replace")
+        texts = [data.decode("utf-16", errors="replace")]
     elif b"\0" in data:
         return False
     else:
         try:
-            text = data.decode("utf-8")
+            texts = [data.decode("utf-8")]
         except UnicodeDecodeError:
-            text = data.decode("cp1252", errors="replace")  # an older Windows or Latin-1 file: "Zoë" still matches
-    return nfc(text.replace("\r\n", "\n").replace("\r", "\n"))
+            texts = [data.decode("utf-8", errors="replace"), data.decode("cp1252", errors="replace")]
+    return [nfc(t.replace("\r\n", "\n").replace("\r", "\n")) for t in texts]
 
 
 if people:
     found = []
     for name, folder in STREAMS:
-        text = read(os.path.join(PERMA, folder, "PEOPLE.md")) or ""
+        text = (read(os.path.join(PERMA, folder, "PEOPLE.md")) or [""])[0]
         for i, ln in enumerate(text.split("\n"), 1):
             m = re.match(r"^##\s+(.+?)\s*$", ln)
             if not m or m.group(1).startswith("<"):
@@ -184,44 +191,58 @@ def snippet(seg, pos, width=110):
     return ("…" if start else "") + s + ("…" if start + width < len(line) else "")
 
 
-skipped, unreadable, links, repos = [], [], [], []
+skipped, unreadable, links, files_out, repos = [], [], [], [], []
 
 
 def search(rels):
     hits = []
     for rel in rels:
-        text = read(os.path.join(PERMA, rel))
-        if text is False:
+        texts = read(os.path.join(PERMA, rel))
+        if texts is False:
             skipped.append(rel)
             continue
-        if text is None:
+        if texts is None:
             unreadable.append(rel)
             continue
-        if not text:
-            continue
-        starts, seen = None, set()
-        for m in TEXT.finditer(text):
-            if starts is None:
-                starts = [0] + [n.end() for n in re.finditer("\n", text)]
-            i = bisect.bisect_right(starts, m.start())
-            if i in seen:
-                continue  # one hit per line, as the count says
-            seen.add(i)
-            ls = starts[i - 1]
-            le = text.find("\n", m.end())
-            seg = text[ls:le if le >= 0 else len(text)].replace("\n", " ")
-            hits.append((rel, i, snippet(seg, m.start() - ls)))
+        found = {}
+        for text in texts:
+            starts = None
+            for m in TEXT.finditer(text):
+                if starts is None:
+                    starts = [0] + [n.end() for n in re.finditer("\n", text)]
+                i = bisect.bisect_right(starts, m.start())
+                if i in found:
+                    continue  # one hit per line, as the count says, whichever reading found it
+                ls = starts[i - 1]
+                le = text.find("\n", m.end())
+                seg = text[ls:le if le >= 0 else len(text)].replace("\n", " ")
+                found[i] = snippet(seg, m.start() - ls)
+        hits.extend((rel, i, found[i]) for i in sorted(found))
     return hits
 
 
 TOP = os.path.realpath(PERMA)
 
 
-def link_out(rel):
-    """A link to a folder outside Permanence is not followed; it is named in the output."""
+def outside(target):
+    return target != TOP and not target.startswith(TOP + os.sep)
+
+
+def link(rel, out):
+    """A link. To a folder: not followed (its contents are searched where they sit, if inside
+    Permanence), and named if it leads outside. To a file: searched like any file, and named if the
+    file lives outside. To nothing: named as not readable."""
+    rel = rel.rstrip("/")
     target = os.path.realpath(os.path.join(PERMA, rel))
-    if os.path.isdir(target) and target != TOP and not target.startswith(TOP + os.sep):
-        links.append("%s → %s" % (rel.rstrip("/"), target))
+    if os.path.isdir(target):
+        if outside(target):
+            links.append("%s → %s" % (rel, target))
+    elif os.path.isfile(target):
+        out.append(rel)
+        if outside(target):
+            files_out.append("%s → %s" % (rel, target))
+    else:
+        unreadable.append("%s (a link to nothing)" % rel)
 
 
 def listed(*opts):
@@ -233,16 +254,18 @@ def listed(*opts):
             continue
         full = os.path.join(PERMA, rel)
         if os.path.islink(full.rstrip("/")):
-            link_out(rel)
+            link(rel, out)
         elif os.path.isdir(full):
             for root, dirs, files in os.walk(full):
                 if ".git" in dirs or ".git" in files:
                     repos.append(root)
-                for d in [d for d in dirs if os.path.islink(os.path.join(root, d))]:
-                    link_out(os.path.relpath(os.path.join(root, d), PERMA))
+                for name in [n for n in dirs + files if n != ".git"]:
+                    sub = os.path.relpath(os.path.join(root, name), PERMA).replace(os.sep, "/")
+                    if os.path.islink(os.path.join(root, name)):
+                        link(sub, out)
+                    elif name in files:
+                        out.append(sub)
                 dirs[:] = [d for d in dirs if d != ".git" and not os.path.islink(os.path.join(root, d))]
-                out.extend(os.path.relpath(os.path.join(root, f), PERMA).replace(os.sep, "/") for f in files
-                           if f != ".git")
         elif os.path.isfile(full):
             out.append(rel)
     return out
@@ -319,6 +342,9 @@ if names:
 def few(items):
     return ", ".join(items[:5]) + (", …" if len(items) > 5 else "")
 
+
+if files_out:
+    print("\nSearched, but outside Permanence (linked files): %s" % few(files_out))
 
 if skipped or unreadable or links:
     print("\nNot searched:")

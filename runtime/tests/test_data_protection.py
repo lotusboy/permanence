@@ -4,6 +4,7 @@ Both scripts are read-only. Standard library only; a scratch Permanence in its o
 dp-check tests run with a minimal PATH and stub commands (fdesetup, lsblk, findmnt, manage-bde,
 git-filter-repo), so they behave the same on every machine."""
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -263,6 +264,18 @@ class Find(Base):
             self.assertIn("    1 file that could not be read: acme/shop/locked.md", out)
         self.assertIn("    1 link to folders outside Permanence, not followed: acme/shop/archive → %s" % outside, out)
 
+    def test_links_to_files_are_searched_and_named(self):
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        outside = self.base / "elsewhere.md"
+        outside.write_text("Call Yolanda Brisk.\n")
+        (self.perma / "acme/shop/notes.md").symlink_to(outside)
+        (self.perma / "acme/shop/gone.md").symlink_to(self.base / "missing.md")
+        self.commit()
+        out = self.find("Yolanda Brisk")
+        self.assertIn("acme/shop/notes.md: 1 match", out)
+        self.assertIn("Searched, but outside Permanence (linked files): acme/shop/notes.md → %s" % outside, out)
+        self.assertIn("    1 file that could not be read: acme/shop/gone.md (a link to nothing)", out)
+
     def test_history_looks_inside_merge_commits(self):
         self.write("acme/shop/PROJECT.md", "# p\n")
         self.write("acme/shop/LOG.md", "base\n")
@@ -279,6 +292,60 @@ class Find(Base):
         self.write("acme/shop/LOG.md", "done\n")
         self.commit("tidy")
         self.assertIn("In git history: 2 commits added or removed it", self.find("--history", "Quentin"))
+
+
+    def test_guard_every_case_any_round_handled_is_still_found(self):
+        """The rule for perma-find: a change may add matches, never lose one. Every case any round has
+        handled is here, one subject per case, so a change that replaces a working path fails this test
+        and names the case. Add a row whenever perma-find learns a new case."""
+        outside = self.base / "elsewhere"
+        outside.mkdir()
+        (outside / "linked.md").write_text("Ulla Linkfile\n")
+        rows = [  # (file, bytes, subject)
+            ("acme/shop/LOG.md", b"Met Aaron Abbot.\n", "Aaron Abbot"),
+            ("acme/shop/case.md", b"ADA BYRON called.\n", "Ada Byron"),
+            ("acme/shop/email.md", b"Mail ci@example.com today.\n", "ci@example.com"),
+            ("acme/shop/wrap.md", b"Met Bea\nBroken today.\n", "Bea Broken"),
+            ("acme/shop/nbsp.md", "Cy\u00a0Nbsp".encode() + b"\n", "Cy Nbsp"),
+            ("acme/shop/curly.md", "Dee O\u2019Curly".encode() + b"\n", "Dee O'Curly"),
+            ("acme/shop/nfd.md", unicodedata.normalize("NFD", "Ren\u00e9 Nfd").encode() + b"\n", "Ren\u00e9 Nfd"),
+            ("acme/shop/utf8.md", "Zo\u00eb Utf\n".encode(), "Zo\u00eb Utf"),
+            ("acme/shop/utf16.txt", "Eve Sixteen\n".encode("utf-16"), "Eve Sixteen"),
+            ("acme/shop/latin1.txt", "Flo L\u00e4tin\n".encode("latin-1"), "Flo L\u00e4tin"),
+            ("acme/shop/mixed.md", "Gil M\u00efxed\n".encode() + b"cut: caf\xc3\n", "Gil M\u00efxed"),
+            ("acme/shop/.hidden/notes.md", b"Hal Hidden\n", "Hal Hidden"),
+            ("_personal/notes.md", b"Ida Personal\n", "Ida Personal"),
+            ("acme/shop/clone/README.md", b"Jo Untracked\n", "Jo Untracked"),
+            ("acme/shop/sub/README.md", b"Kim Gitlink\n", "Kim Gitlink"),
+        ]
+        self.write(".gitignore", "_meta/events.jsonl\nCONTENTS.md\n.claude/\n")
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        for rel, data, _ in rows:
+            (self.perma / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.perma / rel).write_bytes(data)
+        (self.perma / "acme/shop/linked.md").symlink_to(outside / "linked.md")
+        sub = self.perma / "acme/shop/sub"
+        subprocess.run(["git", "init", "-q", str(sub)], check=True)
+        for args in (["add", "-A"], ["-c", "user.name=CI", "-c", "user.email=ci@example.com", "-c", "commit.gpgsign=false",
+                                     "commit", "-q", "-m", "s"]):
+            subprocess.run(["git", "-C", str(sub), *args], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(self.perma), "add", "acme/shop/sub"], check=True, capture_output=True)
+        self.commit("tracked rows")  # acme/shop/sub is now a gitlink; clone/ is not yet a repo, so commit first
+        subprocess.run(["git", "init", "-q", str(self.perma / "acme/shop/clone")], check=True)
+        self.write("acme/shop/new.md", "Lu Uncommitted\n")
+        self.write("_meta/events.jsonl", '{"message": "Mo Outbox"}\n')
+        self.write("acme/shop/CONTENTS.md", "- Ned Contents\n")
+        self.write(".claude/settings.local.json", '{"note": "Oli Claude"}\n')
+        self.write("acme/shop/people/pia-filename.md", "nothing\n")
+        late = [("acme/shop/new.md", "Lu Uncommitted"), ("_meta/events.jsonl", "Mo Outbox"),
+                ("acme/shop/CONTENTS.md", "Ned Contents"), (".claude/settings.local.json", "Oli Claude"),
+                ("acme/shop/linked.md", "Ulla Linkfile")]
+        cases = [(rel, subject) for rel, _, subject in rows] + late
+        out = self.find("--all", *[subject for _, subject in cases], "Pia Filename")
+        missed = [(rel, subject) for rel, subject in cases
+                  if not re.search(r"^ +%s: \d+ match" % re.escape(rel), out, re.M)]
+        self.assertEqual(missed, [], out)
+        self.assertIn("File names that match: 1\n    acme/shop/people/pia-filename.md", out)
 
 
 class Check(Base):
@@ -449,8 +516,10 @@ class Check(Base):
         beta.mkdir(parents=True)
         subprocess.run(["git", "init", "-q", str(beta)], check=True)
         subprocess.run(["git", "-C", str(beta), "remote", "add", "origin", "https://example.com/beta.git"], check=True)
-        self.assertEqual(self.line(self.check(), "Remotes"), "⚠️ Remotes: a remote can receive pushes: work/beta: origin "
+        out = self.check()
+        self.assertEqual(self.line(out, "Remotes"), "⚠️ Remotes: a remote can receive pushes: work/beta: origin "
                          "(https://example.com/beta.git). Permanence would leave this machine.")
+        self.assertIn("Fix: Remove it in the repository it is in: git -C %s remote remove <name>" % beta, out)
 
     def test_a_branch_that_pushes_to_an_address(self):
         self.git("config", "branch.main.pushRemote", "https://example.com/notes.git")

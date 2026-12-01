@@ -225,7 +225,7 @@ def permissions():
 
 def remotes():
     t = "Remotes"
-    live = []
+    live, where_live = [], []
     for repo in [PERMA] + REPOS:
         where = "" if repo == PERMA else "%s: " % os.path.relpath(repo, PERMA)
         code, out = run("git", "-C", repo, "remote")
@@ -239,17 +239,21 @@ def remotes():
             bad = [u for u in urls if u != DISABLED]
             if bad or not urls:
                 live.append("%s%s (%s)" % (where, name, ", ".join(bad) or "can't read its push address"))
+                where_live.append(repo)
         # a branch can push to an address written in its own settings, with no remote of that name
         c, cfg = run("git", "-C", repo, "config", "--get-regexp", r"^(branch\..*\.(remote|pushremote)|remote\.pushdefault)$")
         for ln in (cfg.splitlines() if c == 0 else []):
             key, _, value = ln.partition(" ")
             if value and value != "." and value not in names:
                 live.append("%s%s (%s)" % (where, key, value))
+                where_live.append(repo)
     if live:
         return report("⚠️", t, "a remote can receive pushes: %s. Permanence would leave this machine." % ", ".join(live),
-                      "Remove it: git -C %s remote remove <name>. /perma-upgrade fetches through `_machinery` "
-                      "only, so removing `origin` does not affect upgrades. Or decide which streams may sync "
-                      "first (SPEC.md, invariant 7: custody)." % PERMA)
+                      "Remove it in the repository it is in: git -C %s remote remove <name> (a branch setting: "
+                      "git -C %s config --unset <setting>). /perma-upgrade fetches through `_machinery` only, so "
+                      "removing `origin` does not affect upgrades. Or decide which streams may sync first "
+                      "(SPEC.md, invariant 7: custody)." % ((where_live[0],) * 2 if len(set(where_live)) == 1
+                                                           else ("<that repository>",) * 2))
     return report("✅", t, "no remote can receive pushes in Permanence's git repository%s; Permanence stays on this "
                   "machine." % ("" if not REPOS else " or the %d inside it" % len(REPOS)))
 

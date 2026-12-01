@@ -34,9 +34,10 @@ words). It searches:
   (both match inside words). The newest 10 are shown.
 
 A subject's words match across a line break or a non-breaking space; a straight apostrophe matches a
-curly one; text is compared in one Unicode form. A UTF-16 file is read, and a file that is not UTF-8
-is read as Windows-1252. A binary file, a file that cannot be read, and a link to a folder outside
-Permanence are named under "Not searched". Each file shows its count and first 2 lines, at most 15 files per place; `--all` lists
+curly one; text is compared in one Unicode form. A UTF-16 file is read; a file that is not valid
+UTF-8 is read both as UTF-8 and as Windows-1252, and a match in either counts. A linked file is searched,
+and named if it lives outside Permanence. A binary file, a file that cannot be read, and a link to a
+folder outside Permanence are named under "Not searched". Each file shows its count and first 2 lines, at most 15 files per place; `--all` lists
 every match. `--people` lists everyone named in a PEOPLE.md.
 
 What it cannot find: someone it was not told about; a description that identifies a person without
