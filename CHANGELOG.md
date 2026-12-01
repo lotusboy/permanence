@@ -32,7 +32,14 @@ It is for minimisation, and for finding everything before an erasure.
 - Without `--history`, the git folders are named as one counted line.
 
 **Every file on disk is searched or named.** Nothing under Permanence is silently left out, `.git`
-folders included. The last line counts where each file went. The counts add up to the files on disk.
+folders included.
+- Every file goes through one step. A link is never followed. A FIFO or other special file is named
+  and never opened. A binary file is searched as raw bytes and named.
+- `find`, a separate program, counts the files on disk. The "On disk" line shows where each went.
+  A WARNING line lists any file the two counts disagree on.
+- A folder that cannot be read is named, with a WARNING: the files inside it are not counted.
+- A worktree inside Permanence is a nested repository. Its store is the main repository's.
+- An object that git's folder listings refer to but that is missing is not reported.
 
 **What counts as a match.**
 - Bytes in UTF-8, Windows-1252 (Latin-1), UTF-16 LE or UTF-16 BE.

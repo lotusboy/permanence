@@ -442,16 +442,16 @@ class Find(Base):
                       "    acme/shop/notes.gz\n    acme/shop/scan.pdf\n"
                       "  Git stores and .git folders, not searched (add --history): 1\n    ", out)
         self.assertIn("  Links to nothing: 1\n    acme/shop/gone.md → %s\n" % (self.base / "missing.md"), out)
-        self.assertIn("\nSearched: 5 files in 1 repository (not git history); 4 items named, not searched; "
+        self.assertIn("\nSearched: 5 files in 1 working tree (not git history); 4 items named, not searched; "
                       "2 machinery cache files skipped.\n", out)
         # every file on disk lands in one place, and the places add up
-        ledger = re.search(r"On disk: (\d+) files = (\d+) searched \+ (\d+) in git stores \+ (\d+) other git files "
+        ledger = re.search(r"On disk \(counted by find\): (\d+) files = (\d+) searched \+ (\d+) in git stores \+ (\d+) other git files "
                            r"\+ (\d+) caches \+ (\d+) links not followed \+ (\d+) named\.", out)
         n = [int(x) for x in ledger.groups()]
         self.assertEqual((n[0], sum(n[1:]), n[1], n[4]), (len([p for p in self.perma.rglob("*") if not p.is_dir()
                                                                  or p.is_symlink()]), n[0], 5, 2))
         self.assertNotIn("WARNING", out)
-        self.assertIn("\nSearched: 5 files in 1 repository, ", self.find("--history", "Una Packed"))
+        self.assertRegex(self.find("--history", "Una Packed"), r"\nSearched: 5 files in 1 working tree, \d+ objects in 1 git store and ")
 
     def test_flags_for_the_erasure_tool(self):
         self.write("acme/shop/PROJECT.md", "# p\n")
@@ -473,7 +473,7 @@ class Find(Base):
                       "    work/clone (an untracked repository)\n"
                       "    work/inner (a repository inside a tracked folder)\n"
                       "    work/sub (a gitlink)", flags)
-        self.assertIn("in 4 repositories", out)
+        self.assertIn("in 4 working trees", out)
 
     def test_history_lists_are_complete_and_counted(self):
         self.write("acme/shop/PROJECT.md", "# p\n")
@@ -596,6 +596,75 @@ class Find(Base):
         self.write("_meta/events.jsonl", '{"note": "Zo\\u00eb Esc"}\n{"note": "ZO\\u00CB ESC"}\n')
         self.commit()
         self.assertIn("_meta/events.jsonl: 2 matches", self.find("Zo\u00eb Esc"))
+
+
+    # -- fix round 2: an independent disk count, and one step for every file --
+
+    def test_the_disk_count_is_checked_by_find_and_can_warn(self):
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        self.commit()
+        out = self.find("Nobody")
+        self.assertIn("On disk (counted by find): ", out)
+        self.assertNotIn("WARNING", out)
+        # a stand-in `find` that hides one real file and reports one that is not there: both must warn
+        stub = self.base / "bin"
+        stub.mkdir()
+        (stub / "find").write_text("#!/bin/sh\n%s \"$@\" | tr '\\0' '\\n' | grep -v '/acme/shop/PROJECT.md$' "
+                                   "| tr '\\n' '\\0'\nprintf '%%s\\0' \"$PERMA_DIR/acme/ghost.md\"\n" % shutil.which("find"))
+        (stub / "find").chmod(0o755)
+        out = self.find("Nobody", env=dict(self.env, PATH="%s:%s" % (stub, self.env["PATH"])))
+        self.assertIn("WARNING: 1 file on disk, but accounted for nowhere: acme/ghost.md\n", out)
+        self.assertIn("WARNING: 1 file accounted for, but find does not see them on disk: acme/shop/PROJECT.md\n", out)
+        if os.geteuid() != 0:  # root reads any folder
+            locked = self.perma / "acme/locked"
+            locked.mkdir()
+            (locked / "s.md").write_text("Zed Quorra\n")
+            locked.chmod(0)
+            try:
+                out = self.find("Zed Quorra")
+            finally:
+                locked.chmod(0o755)
+            self.assertIn("  Folders that could not be read (the files inside are not counted): 1\n    acme/locked\n", out)
+            self.assertIn("WARNING: 1 folder could not be read; the files inside are neither searched nor counted: "
+                          "acme/locked", out)
+
+    def test_every_file_in_a_git_folder_goes_through_the_one_step(self):
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        self.commit()
+        gd = self.perma / ".git"
+        (gd / "objects/ab").mkdir(parents=True, exist_ok=True)
+        (gd / "objects/ab/tmp_obj_x").write_bytes(__import__("zlib").compress(b"Zed Quorra in tmp"))
+        (gd / "objects/pack/old-copy.pack").write_bytes(b"PACK\0\0\0\2 Zed Quorra")  # no .idx
+        (gd / "blob.bin").write_bytes(b"\0Zed Quorra\0")
+        outside = self.base / "o.txt"
+        outside.write_text("Zed Quorra\n")
+        (gd / "outlink").symlink_to(outside)
+        os.symlink("/nonexistent/zed-quorra", gd / "deadlink")
+        os.mkfifo(gd / "fifo")
+        p = subprocess.run(["bash", str(FIND), "--history", "--all", "Zed Quorra"], capture_output=True, text=True,
+                           env=self.env, timeout=120)  # a FIFO that is opened would hang here
+        out = p.stdout
+        named = self.section(out, "Named, not searched:")
+        self.assertIn("    .git/blob.bin\n    .git/index\n    .git/objects/ab/tmp_obj_x\n    .git/objects/pack/old-copy.pack\n",
+                      named)  # .git/index holds NUL bytes, so it is binary too
+        self.assertIn("  Links that lead outside Permanence: 1\n    .git/outlink → %s\n" % outside, named)
+        self.assertIn("  Links to nothing: 1\n    .git/deadlink → /nonexistent/zed-quorra\n", named)
+        self.assertIn("  Not regular files (FIFOs, sockets, devices), never opened: 1\n    .git/fifo", named)
+        history = self.section(out, "In git history:")
+        self.assertIn(".git/blob.bin: 1 match", history)
+        self.assertIn(".git/objects/pack/old-copy.pack: 1 match", history)
+        self.assertNotIn("outlink", history)  # never followed
+        self.assertIn("    .git/deadlink → /nonexistent/zed-quorra", self.section(out, "File names that match:"))
+        self.assertNotIn("WARNING", out)
+
+    def test_a_worktree_inside_permanence_is_a_nested_repository(self):
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        self.commit()
+        self.git("worktree", "add", "-q", str(self.perma / "wt"))
+        out = self.find("--history", "Nobody")
+        self.assertIn("    wt (a worktree; its store is .git)", self.section(out, "For the erasure tool"))
+        self.assertNotIn("outside Permanence", out)
+        self.assertRegex(out, r"Searched: \d+ files in 2 working trees, ")
 
 
 class Check(Base):

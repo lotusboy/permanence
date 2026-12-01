@@ -21,18 +21,20 @@ everything before erasing or correcting it.
      each file shows its first 2 lines.
 2. **`--people` with no subject** lists everyone named in a PEOPLE.md: `~/permanence/runtime/perma-find.sh --people`.
 3. **Show the output as it is.** Don't summarise away the counts, the lists or the last three lines.
-   The last line ("On disk: ...") shows that every file on disk was searched or named. If a line
-   starting "WARNING" appears, repeat it: some files were not accounted for.
+   The line "On disk (counted by find): ..." shows where every file on disk went. `find`, a separate
+   program, counts them. If a line starting "WARNING" appears, repeat it: some files were not
+   accounted for, or a folder could not be read.
 4. **Repeat two sections plainly**, after the output:
    - "Named, not searched": what it saw but could not fully search (links, binary and compressed
-     files, unreadable files, git stores it could not fully read, and without `--history` the git
-     folders).
+     files, FIFOs and other special files, unreadable files and folders, git stores it could not
+     fully read, and without `--history` the git folders).
    - "For the erasure tool": files with NUL bytes, matching file names, and nested repositories.
 5. **Say what it cannot find**, once. It cannot find: a person it wasn't told about; a description that
    identifies someone without naming them; anything outside `~/permanence`; text inside compressed
    files; a name split by anything but whitespace; a name in an encoding other than UTF-8,
    Windows-1252 (Latin-1), UTF-16 or JSON's `\uXXXX` escapes; a name written as HTML entities
-   (`&eacute;`) or %-encoding (`%C3%A9`). Without `--history`, it does not search git history.
+   (`&eacute;`) or %-encoding (`%C3%A9`); an object git's folder listings refer to but that is
+   missing from the store. Without `--history`, it does not search git history.
 
 ## What counts as a match
 
