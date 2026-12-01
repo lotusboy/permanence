@@ -8,24 +8,33 @@
 #   perma-find.sh [--history] [--partial] [--all] <subject> [alias ...]
 #       Every alias is searched (a person may be a name, initials and an email). Case-insensitive.
 #       Whole words by default ("Al" does not match "also"); --partial matches inside words too.
+#       The words of a subject match across a line break or a non-breaking space ("Alice" at the end
+#       of one line and "Smith" at the start of the next); a straight apostrophe matches a curly one;
+#       text is compared in one Unicode form (NFC), so "é" written either way matches.
 #       Each file is listed with its count and its first 2 lines, at most 15 files per place; --all
-#       lists every match.
-#       --history also searches git history: the commits that added or removed the subject (git's
-#       pickaxe, `git log -i -S`, which matches inside words), and the commit messages that name it.
+#       lists every match. File and folder names that match are listed too.
+#       --history also searches git history, the reflog included: the commits that changed how often
+#       the subject appears (git's pickaxe, `git log -i -S`), and the commit messages that name it.
+#       Both match inside words. The newest 10 commits are shown.
 #   perma-find.sh --people
 #       The people named in every PEOPLE.md ("## Name — role" headings): who is in Permanence.
 #
 # What is searched:
-#   - Every file git tracks in Permanence, and every new file not yet committed (not ignored ones).
-#     Results are grouped by stream; perma-meta's log is the root LOG.md; a file in no stream (for
-#     example _personal/) is listed under "not in a stream".
-#   - The local files git ignores that can still hold notes: _meta/events.jsonl (the /perma-emit
-#     outbox), .consolidation/ reports, CONTENTS.md indexes, runtime/logs/ and _meta/reminders.txt.
-#     They are listed apart, because they never reach git history but do sit on this disk.
-#   - Not searched: backups in ~/Backups (encrypted), and anything outside ~/permanence.
+#   - Every file git tracks in Permanence, and every new file not yet committed, including the files of
+#     a git repository nested inside Permanence. Results are grouped by stream; perma-meta's log is the
+#     root LOG.md; a file in no stream (for example _personal/) is listed under "not in a stream".
+#   - Every local file git ignores (the /perma-emit outbox, consolidation reports, CONTENTS.md indexes,
+#     runtime/logs/, .claude/ and the rest), except machinery caches that hold no notes: __pycache__/,
+#     *.pyc, .pytest_cache/, runtime/search/.venv/, runtime/search/.index/, *.lock and .DS_Store. They
+#     are listed apart, because they never reach git history but do sit on this disk.
+#   - A UTF-16 file (with its byte-order mark) is read. Any other file with a NUL byte is binary: it is
+#     not searched, and it is counted and named in the output.
 #
-# What it cannot do: it finds the identifiers you give it, exhaustively. It cannot find a person it was
-# not told about, or a description that identifies someone without naming them.
+# What it cannot find: a person it was not told about; a description that identifies someone without
+# naming them; anything outside ~/permanence (backups in ~/Backups are encrypted, and other copies are
+# the owner's to find); files behind a symlinked folder; a name split by anything but whitespace (a
+# hyphen at a line break, a markdown quote marker); in history, a subject that appears only in a file's
+# old name, or an edit that leaves its count unchanged.
 #
 # Read-only; changes no file. Exit 0, or 2 for a usage error.
 
@@ -40,10 +49,17 @@ if [ ! -d "$PERMA" ]; then echo "No Permanence at $PERMA."; exit 0; fi
 command -v python3 >/dev/null 2>&1 || { echo "perma-find: python3 is missing." >&2; exit 0; }
 
 python3 - "$PERMA" "$HERE/list-streams.sh" "$@" <<'PY'
+import bisect
 import os
 import re
 import subprocess
 import sys
+import unicodedata
+
+try:
+    sys.stdout.reconfigure(errors="replace")  # a cp1252 console prints "?" for a character, not a traceback
+except (AttributeError, ValueError):
+    pass
 
 PERMA, LISTER, args = sys.argv[1], sys.argv[2], sys.argv[3:]
 history = partial = people = show_all = False
@@ -61,10 +77,15 @@ for a in args:
         print("perma-find: unknown option %s" % a, file=sys.stderr)
         sys.exit(2)
     elif a.strip():
-        terms.append(a.strip())
+        terms.append(unicodedata.normalize("NFC", a.strip()))
 
-IGNORED_STORES = ["_meta/events.jsonl", "_meta/reminders.txt", ".consolidation", "runtime/logs"]
-SKIP_DIRS = {".git", "__pycache__", ".venv", ".index", ".pytest_cache"}
+CACHE_DIRS = {"__pycache__", ".pytest_cache"}  # machinery caches, never notes
+CACHE_PREFIXES = ("runtime/search/.venv/", "runtime/search/.index/")
+CACHE_NAMES = (".pyc", ".lock", ".DS_Store")
+
+
+def nfc(s):
+    return unicodedata.normalize("NFC", s)
 
 
 def git(*a):
@@ -93,21 +114,26 @@ def stream_of(rel):
 
 
 def read(path):
+    """The file's text (NFC, "\n" line ends); None if it cannot be read; False if it is binary."""
     try:
         with open(path, "rb") as f:
             data = f.read()
     except OSError:
         return None
-    if b"\0" in data[:8000]:
-        return None  # binary
-    return data.decode("utf-8", errors="replace").splitlines()
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        text = data.decode("utf-16", errors="replace")
+    elif b"\0" in data:
+        return False
+    else:
+        text = data.decode("utf-8", errors="replace")
+    return nfc(text.replace("\r\n", "\n").replace("\r", "\n"))
 
 
 if people:
     found = []
     for name, folder in STREAMS:
-        lines = read(os.path.join(PERMA, folder, "PEOPLE.md")) or []
-        for i, ln in enumerate(lines, 1):
+        text = read(os.path.join(PERMA, folder, "PEOPLE.md")) or ""
+        for i, ln in enumerate(text.split("\n"), 1):
             m = re.match(r"^##\s+(.+?)\s*$", ln)
             if not m or m.group(1).startswith("<"):
                 continue
@@ -129,53 +155,83 @@ if git("rev-parse", "--git-dir") is None:
     print("perma-find: %s is not a git repository." % PERMA)
     sys.exit(0)
 
-if partial:
-    PATTERN = re.compile("|".join(re.escape(t) for t in terms), re.I)
-else:
-    PATTERN = re.compile("|".join(r"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(t) for t in terms), re.I)
+
+def pattern(word, sep):
+    """One regex for every subject. `word` is what may not touch a match; `sep` joins a subject's words."""
+    alts = []
+    for t in terms:
+        body = sep.join(re.sub(r"['’]", "['’]", re.escape(w)) for w in t.split())
+        alts.append(body if partial else r"(?<!%s)%s(?!%s)" % (word, body, word))
+    return re.compile("|".join(alts), re.I)
 
 
-def snippet(line, m, width=110):
-    line = line.strip()
+TEXT = pattern(r"\w", r"[\s ]+")            # \w is Unicode: "Ann" does not match inside "Anné"
+NAME = pattern(r"[^\W_]", r"[\s _.-]+")     # in a path, "_", "." and "-" separate words
+
+
+def snippet(seg, pos, width=110):
+    line = seg.strip()
+    pos = max(0, pos - (len(seg) - len(seg.lstrip())))
     if len(line) <= width:
         return line
-    start = max(0, min(m.start() - width // 3, len(line) - width))
+    start = max(0, min(pos - width // 3, len(line) - width))
     s = line[start:start + width]
     return ("…" if start else "") + s + ("…" if start + width < len(line) else "")
+
+
+skipped = []
 
 
 def search(rels):
     hits = []
     for rel in rels:
-        lines = read(os.path.join(PERMA, rel))
-        if lines is None:
+        text = read(os.path.join(PERMA, rel))
+        if text is False:
+            skipped.append(rel)
             continue
-        for i, ln in enumerate(lines, 1):
-            m = PATTERN.search(ln)
-            if m:
-                hits.append((rel, i, snippet(ln, m)))
+        if not text:
+            continue
+        starts, seen = None, set()
+        for m in TEXT.finditer(text):
+            if starts is None:
+                starts = [0] + [n.end() for n in re.finditer("\n", text)]
+            i = bisect.bisect_right(starts, m.start())
+            if i in seen:
+                continue  # one hit per line, as the count says
+            seen.add(i)
+            ls = starts[i - 1]
+            le = text.find("\n", m.end())
+            seg = text[ls:le if le >= 0 else len(text)].replace("\n", " ")
+            hits.append((rel, i, snippet(seg, m.start() - ls)))
     return hits
 
 
-tracked = (git("ls-files", "-z", "-c", "-o", "--exclude-standard") or "").split("\0")
-tracked = sorted({r for r in tracked if r and os.path.isfile(os.path.join(PERMA, r))})
+def listed(*opts):
+    """Files from `git ls-files`; a folder it names (a nested git repository) is walked."""
+    out = []
+    for rel in (git("ls-files", "-z", *opts) or "").split("\0"):
+        if not rel:
+            continue
+        full = os.path.join(PERMA, rel)
+        if rel.endswith("/") and os.path.isdir(full):
+            for root, dirs, files in os.walk(full):
+                dirs[:] = [d for d in dirs if d != ".git"]
+                out.extend(os.path.relpath(os.path.join(root, f), PERMA).replace(os.sep, "/") for f in files)
+        elif os.path.isfile(full):
+            out.append(rel)
+    return out
 
-ignored = []
-for store in IGNORED_STORES:
-    p = os.path.join(PERMA, store)
-    if os.path.isfile(p):
-        ignored.append(store)
-    elif os.path.isdir(p):
-        for root, dirs, files in os.walk(p):
-            dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
-            ignored.extend(os.path.relpath(os.path.join(root, f), PERMA) for f in files)
-for root, dirs, files in os.walk(PERMA):
-    dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
-    if "CONTENTS.md" in files:
-        ignored.append(os.path.relpath(os.path.join(root, "CONTENTS.md"), PERMA))
-ignored = sorted(set(ignored) - set(tracked))
+
+def cache(rel):
+    return (any(part in CACHE_DIRS for part in rel.split("/")) or rel.startswith(CACHE_PREFIXES)
+            or rel.endswith(CACHE_NAMES))
+
+
+tracked = sorted(set(listed("-c", "-o", "--exclude-standard")))
+ignored = sorted(set(r for r in listed("-o", "-i", "--exclude-standard") if not cache(r)) - set(tracked))
 
 current, local = search(tracked), search(ignored)
+names = [r for r in tracked + ignored if NAME.search(nfc(r))]
 FILES_SHOWN, LINES_SHOWN = 15, 2
 
 
@@ -226,23 +282,34 @@ if local:
 else:
     print("\nIn local files git ignores: no matches.")
 
+if names:
+    print("\nFile names that match: %d" % len(names))
+    for rel in (names if show_all else names[:FILES_SHOWN]):
+        print("    " + rel)
+    if not show_all and len(names) > FILES_SHOWN:
+        print("    … and %d more (--all lists them all)" % (len(names) - FILES_SHOWN))
+
+if skipped:
+    print("\nNot searched: %s (binary)%s" % (plural(len(skipped), "file"), ": " + ", ".join(skipped[:5])
+                                             + (", …" if len(skipped) > 5 else "")))
+
 if history:
-    changed, named = set(), set()
+    changed, named = {}, {}
     for t in terms:
-        changed.update((git("log", "--all", "-i", "-S" + t, "--format=%H") or "").split())
-        named.update((git("log", "--all", "-i", "-F", "--grep=" + t, "--format=%H") or "").split())
+        for found, opt in ((changed, "-S" + t), (named, "--grep=" + t)):
+            for ln in (git("log", "--all", "--reflog", "-i", "-F", opt, "--format=%ct %H") or "").splitlines():
+                ct, _, h = ln.partition(" ")
+                found[h] = int(ct)
     print("\nIn git history: %d commit%s added or removed it; %d commit message%s name%s it." % (
         len(changed), "" if len(changed) == 1 else "s", len(named),
         "" if len(named) == 1 else "s", "s" if len(named) == 1 else ""))
-    shown = sorted(changed | named)
-    if shown:
-        out = git("show", "-s", "--format=%h %ad %s", "--date=short", *shown[:200]) or ""
-        lines = out.splitlines()
-        lines.sort(key=lambda l: l.split(" ")[1] if " " in l else "")
-        for ln in lines[:10]:
+    both = {**changed, **named}
+    newest = sorted(both, key=lambda h: (-both[h], h))[:10]
+    if newest:
+        for ln in (git("show", "-s", "--format=%h %ad %s", "--date=short", *newest) or "").splitlines():
             print("    " + ln)
-        if len(shown) > 10:
-            print("    … and %d more" % (len(shown) - 10))
+        if len(both) > 10:
+            print("    … and %d more (older)" % (len(both) - 10))
 
 total = len(current) + len(local)
 print("\nTotal: %s in files%s." % (plural(total, "match", "matches"),

@@ -2,7 +2,7 @@
 
 > Last updated 2026-06-10. The kitchen refresh — bigger than the bathroom, partly hired. Example stream (fictional).
 
-Data protection: no third-party personal data (a fictional example).
+Data protection: a fictional example. A real stream like this holds third-party personal data (the fitter in PEOPLE.md) and would record here who authorised it, and on what basis.
 
 ## Current phase
 

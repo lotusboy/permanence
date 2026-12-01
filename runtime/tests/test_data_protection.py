@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+import unicodedata
 import unittest
 from pathlib import Path
 
@@ -53,8 +54,8 @@ class Base(unittest.TestCase):
         self.git("add", "-A")
         self.git("commit", "-q", "--allow-empty", "-m", msg)
 
-    def run_script(self, script, *args, env=None):
-        p = subprocess.run(["bash", str(script), *args], capture_output=True, text=True, env=env or self.env)
+    def run_script(self, script, *args, env=None, cwd=None):
+        p = subprocess.run(["bash", str(script), *args], capture_output=True, text=True, env=env or self.env, cwd=cwd)
         return p.returncode, p.stdout, p.stderr
 
 
@@ -166,6 +167,68 @@ class Find(Base):
         code, out, err = self.run_script(FIND, "Alice", env=env)
         self.assertEqual((code, out), (0, "No Permanence at %s.\n" % (self.base / "missing")))
 
+    def test_names_split_or_spelled_another_way(self):
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        self.write("acme/shop/LOG.md", "Met Alice\nSmith today.\nAlso Alice\u00a0Smith.\nSaw Pat O\u2019Brien.\n")
+        self.write("acme/shop/WIP.md", unicodedata.normalize("NFD", "Ren\u00e9e called.\n"))
+        self.commit()
+        out = self.find("Alice Smith")
+        self.assertIn("acme/shop/LOG.md: 2 matches\n      1  Met Alice Smith today.\n      3  Also Alice", out)
+        self.assertIn("acme/shop/LOG.md: 1 match\n      4  Saw Pat O\u2019Brien.", self.find("O'Brien"))
+        self.assertIn("acme/shop/WIP.md: 1 match", self.find("Ren\u00e9e"))
+
+    def test_a_word_ends_only_at_a_non_letter_in_any_alphabet(self):
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        self.write("acme/shop/LOG.md", "Ann\u00e9 called.\n")
+        self.commit()
+        self.assertIn("In Permanence's files: no matches.", self.find("Ann"))  # \u00e9 is a letter, not a word end
+
+    def test_utf16_read_and_binary_counted(self):
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        (self.perma / "acme/shop/notes.txt").write_bytes("Alice wrote this.\n".encode("utf-16"))
+        (self.perma / "acme/shop/scan.bin").write_bytes(b"\0\0Alice")
+        self.commit()
+        out = self.find("Alice")
+        self.assertIn("acme/shop/notes.txt: 1 match\n      1  Alice wrote this.", out)
+        self.assertIn("Not searched: 1 file (binary): acme/shop/scan.bin", out)
+
+    def test_nested_repo_file_names_and_ignored_folders(self):
+        self.write(".gitignore", ".claude/\n__pycache__/\n")
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        self.write("acme/shop/people/alice-smith.md", "No name in here.\n")
+        self.commit()
+        self.write("acme/shop/clone/README.md", "Alice Smith owns this.\n")
+        subprocess.run(["git", "init", "-q", str(self.perma / "acme/shop/clone")], check=True)
+        self.write(".claude/settings.local.json", '{"note": "Alice Smith"}\n')
+        self.write("runtime/__pycache__/x.pyc", "Alice Smith\n")
+        out = self.find("Alice Smith")
+        self.assertIn("acme/shop/clone/README.md: 1 match", out)
+        self.assertIn("In local files git ignores (never in history, but on this disk): 1 match in 1 file\n"
+                      "    .claude/settings.local.json: 1 match", out)
+        self.assertNotIn("x.pyc", out)
+        self.assertIn("File names that match: 1\n    acme/shop/people/alice-smith.md", out)
+
+    def test_history_reflog_and_newest_first(self):
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        self.commit("start")
+        for i in range(12):
+            env = dict(self.env, GIT_COMMITTER_DATE="2026-06-%02dT12:00:00" % (i + 1),
+                       GIT_AUTHOR_DATE="2026-06-%02dT12:00:00" % (i + 1))
+            subprocess.run(["git", "-C", str(self.perma), "commit", "-q", "--allow-empty", "-m",
+                            "note %02d about Alice" % i], check=True, env=env)
+        out = self.find("--history", "Alice")
+        self.assertIn("2026-06-12 note 11 about Alice", out)
+        self.assertNotIn("note 01 about Alice", out)
+        self.assertTrue(out.find("note 11") < out.find("note 10"))
+
+    def test_history_reflog(self):
+        self.write("acme/shop/PROJECT.md", "# p\n")
+        self.commit("start")
+        self.write("acme/shop/LOG.md", "Bob was here.\n")
+        self.commit("add a log")
+        self.git("reset", "-q", "--hard", "HEAD~1")  # the commit now lives only in the reflog
+        self.assertIn("1 commit added or removed it", self.find("--history", "Bob"))
+
 
 class Check(Base):
     def setUp(self):
@@ -217,13 +280,39 @@ class Check(Base):
         self.assertTrue(self.line(self.check(), "Disk encryption").startswith("❓ Disk encryption: can't tell"))
 
     def test_disk_encryption_and_permissions_on_windows(self):
-        self.env["PERMA_DP_OS"] = "Windows"
-        self.stub("manage-bde", "echo '    Protection Status:    Protection On'")
-        out = self.check()
-        self.assertEqual(self.line(out, "Disk encryption"), "✅ Disk encryption: BitLocker protection is on for C:.")
+        # "d:/permanence", relative to self.base, stands for a Windows path on drive D:
+        (self.base / "d:").mkdir()
+        os.rename(self.perma, self.base / "d:" / "permanence")
+        env = dict(self.env, PERMA_DP_OS="Windows", PERMA_DIR="d:/permanence")
+        self.stub("manage-bde", "[ \"$2\" = D: ] && echo '    Protection Status:    Protection On' || echo 'Protection Off'")
+        out = self.run_script(CHECK, env=env, cwd=self.base)[1]
+        self.assertEqual(self.line(out, "Disk encryption"), "✅ Disk encryption: BitLocker protection is on for D:.")
         self.assertTrue(self.line(out, "Folder permissions").startswith("❓"))
         self.stub("manage-bde", "echo '    Protection Status:    Protection Off'")
-        self.assertTrue(self.line(self.check(), "Disk encryption").startswith("❌"))
+        out = self.run_script(CHECK, env=env, cwd=self.base)[1]
+        self.assertEqual(self.line(out, "Disk encryption"), "❌ Disk encryption: BitLocker protection is off for D:.")
+        env["PERMA_DIR"] = str(self.base / "d:" / "permanence")  # no drive in the path: can't tell
+        self.assertTrue(self.line(self.check(env), "Disk encryption").startswith("❓ Disk encryption: can't tell which drive"))
+
+    def test_filevault_still_working_is_not_fine(self):
+        self.stub("fdesetup", "echo 'FileVault is On.'; echo 'Encryption in progress: Percent completed = 45'")
+        self.assertEqual(self.line(self.check(), "Disk encryption"), "⚠️ Disk encryption: FileVault is still encrypting the disk.")
+        self.stub("fdesetup", "echo 'FileVault is On.'; echo 'Decryption in progress: Percent completed = 10'")
+        self.assertTrue(self.line(self.check(), "Disk encryption").startswith("⚠️ Disk encryption: FileVault is being turned off"))
+
+    def test_btrfs_subvolume_source(self):
+        self.env["PERMA_DP_OS"] = "Linux"
+        self.stub("findmnt", "echo '/dev/mapper/root[/home]'")
+        self.stub("lsblk", "[ \"$5\" = /dev/mapper/root ] || exit 1; printf 'crypt\\npart\\n'")
+        self.assertEqual(self.line(self.check(), "Disk encryption"),
+                         "✅ Disk encryption: Permanence is on an encrypted (LUKS) volume.")
+
+    def test_a_console_that_is_not_utf8(self):
+        p = subprocess.run(["bash", str(CHECK)], capture_output=True, encoding="cp1252", errors="replace",
+                           env=dict(self.env, PYTHONIOENCODING="cp1252"))
+        out, err = p.stdout, p.stderr
+        self.assertNotIn("Traceback", err)
+        self.assertIn("? Disk encryption: FileVault is on.", out)
 
     def test_cloud_synced_folders(self):
         self.assertTrue(self.line(self.check(), "Cloud-synced folder").startswith("✅"))
@@ -234,6 +323,17 @@ class Check(Base):
             self.env["PERMA_DP_OS"] = "Darwin"
             os.chmod(self.perma, 0o700)
             self.assertTrue(self.line(self.check(), "Cloud-synced folder").startswith(mark), where)
+
+    def test_more_cloud_services_and_any_case(self):
+        for where, mark in (("Nextcloud/permanence", "⚠️"), ("Box/permanence", "⚠️"), ("pCloud Drive/permanence", "⚠️"),
+                            ("Sync/permanence", "⚠️"), ("MEGA/permanence", "⚠️"), ("dropbox (Personal)/permanence", "⚠️"),
+                            ("documents/permanence", "❓"), ("work/permanence", "✅")):
+            self.make_perma(self.home / where)
+            self.env["PATH"] = "%s:%s" % (self.stubs, self.tools)
+            self.env["PERMA_DP_OS"] = "Darwin"
+            os.chmod(self.perma, 0o700)
+            self.assertTrue(self.line(self.check(), "Cloud-synced folder").startswith(mark), where)
+        self.assertIn("this check knows (iCloud, Dropbox", self.line(self.check(), "Cloud-synced folder"))
 
     def test_folder_permissions(self):
         self.assertEqual(self.line(self.check(), "Folder permissions"),
@@ -249,9 +349,20 @@ class Check(Base):
         self.git("remote", "set-url", "--push", "_machinery", "DISABLED-private-notes-never-push")
         self.assertTrue(self.line(self.check(), "Remotes").startswith("✅"))
         self.git("remote", "add", "origin", "https://example.com/notes.git")
-        self.assertEqual(self.line(self.check(), "Remotes"),
+        out = self.check()
+        self.assertEqual(self.line(out, "Remotes"),
                          "⚠️ Remotes: a remote can receive pushes: origin (https://example.com/notes.git). "
                          "Permanence would leave this machine.")
+        self.assertIn("/perma-upgrade fetches through `_machinery` only, so removing `origin` does not affect upgrades", out)
+
+    def test_every_push_address_and_only_the_exact_disabled_value(self):
+        self.git("remote", "add", "_machinery", "https://example.com/template.git")
+        self.git("remote", "set-url", "--push", "_machinery", "DISABLED-private-notes-never-push")
+        self.git("remote", "set-url", "--add", "--push", "_machinery", "https://example.com/backup.git")
+        self.assertIn("_machinery (https://example.com/backup.git)", self.line(self.check(), "Remotes"))
+        self.git("remote", "remove", "_machinery")
+        self.git("remote", "add", "archive", "https://example.com/acme/DISABLED-archive.git")
+        self.assertTrue(self.line(self.check(), "Remotes").startswith("⚠️ Remotes: a remote can receive pushes: archive"))
 
     def test_backups(self):
         self.assertTrue(self.line(self.check(), "Backups").startswith("⚠️ Backups: no encrypted backup"))
@@ -259,7 +370,8 @@ class Check(Base):
         b.mkdir()
         new = b / "perma-2026-12-01-1000.bundle.age"
         new.write_text("x")
-        self.assertEqual(self.line(self.check(), "Backups"), "✅ Backups: an encrypted backup from today.")
+        self.assertEqual(self.line(self.check(), "Backups"), "✅ Backups: an encrypted backup from today. Only %s/perma-* "
+                         "was checked: not Time Machine, and not other copies." % b)
         old = time.time() - 10 * 86400
         os.utime(new, (old, old))
         self.assertIn("the newest encrypted backup is 10 days old", self.line(self.check(), "Backups"))
@@ -278,12 +390,24 @@ class Check(Base):
         self.assertEqual(self.line(self.check(), "Data-protection records"),
                          "✅ Data-protection records: every stream (4) records its data-protection status.")
 
+    def test_record_forms(self):
+        (self.perma / "_meta" / "PROJECT.md").unlink()  # a new install: perma-meta has no PROJECT.md
+        forms = {"fenced": "```\nData protection: no third-party personal data.\n```\n",
+                 "comment": "<!--\nData protection: no third-party personal data.\n-->\n",
+                 "prose": "Data protection is something we take seriously.\n",
+                 "bullet": "- Data protection: no third-party personal data.\n",
+                 "boldcolon": "**Data protection**: client personal data; authorised 2026-06-01 by the DPO.\n"}
+        for name, text in forms.items():
+            self.write("s/%s/PROJECT.md" % name, "# p\n\n" + text)
+        self.assertEqual(self.line(self.check(), "Data-protection records"),
+                         "⚠️ Data-protection records: not yet recorded in 3 of 5 streams: s/comment, s/fenced, s/prose.")
+
     def test_erasure_tool(self):
         out = self.check()
         self.assertTrue(self.line(out, "Erasure tool").startswith("⚠️ Erasure tool: git filter-repo is not installed"))
         self.assertIn("   Fix: brew install git-filter-repo", out)
         self.stub("git-filter-repo", "echo a40bce548d2c")
-        self.assertTrue(self.line(self.check(), "Erasure tool").startswith("✅ Erasure tool"))
+        self.assertIn("The reflog, backups and any other copies need handling too.", self.line(self.check(), "Erasure tool"))
 
     def test_summary_legal_line_and_read_only(self):
         self.commit()
@@ -304,8 +428,10 @@ class TemplatesAndHelp(unittest.TestCase):
     def test_the_template_placeholder_does_not_count_and_the_examples_do(self):
         tpl = (ROOT / "templates" / "PROJECT.template.md").read_text()
         self.assertIn("Data protection: <", tpl)
-        for ex in ("kitchen", "bathroom"):
-            self.assertIn("Data protection: no third-party personal data", (ROOT / "example/home" / ex / "PROJECT.md").read_text())
+        self.assertIn("Data protection: no third-party personal data", (ROOT / "example/home/bathroom/PROJECT.md").read_text())
+        # the kitchen's PEOPLE.md names a fitter, so its line must not teach "no third-party personal data"
+        kitchen = (ROOT / "example/home/kitchen/PROJECT.md").read_text()
+        self.assertIn("Data protection: a fictional example. A real stream like this holds third-party personal data", kitchen)
 
     def test_help_lists_the_data_protection_commands(self):
         with tempfile.TemporaryDirectory() as t:

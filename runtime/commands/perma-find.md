@@ -1,5 +1,5 @@
 ---
-description: "Find where a person (or any sensitive string) appears in Permanence — every stream's files, the local files git ignores, and optionally git history. Read-only. Trigger phrases: \"where does Permanence mention\", \"find everything about\", \"who is in Permanence\"."
+description: "Find where a person (or any sensitive string) appears in Permanence — every stream's files, the local files git ignores (except machinery caches), file names, and optionally git history. Read-only. Trigger phrases: \"where does Permanence mention\", \"find everything about\", \"who is in Permanence\"."
 ---
 
 # /perma-find — where does someone appear?
@@ -11,15 +11,17 @@ everything before erasing or correcting it.
 
 1. **Ask for the identifiers if they weren't given.** A person can appear as a full name, a first name,
    initials, an email address. Every alias goes in one run: `~/permanence/runtime/perma-find.sh "<name>" "<initials>" "<email>"`.
-   - Add `--history` to search git history too (the commits that added or removed it, and commit
-     messages that name it).
+   - Add `--history` to search git history too, the reflog included (the commits that changed how often
+     it appears, and commit messages that name it; both match inside words).
    - Add `--partial` only if they ask to match inside words; the default is whole words.
    - Add `--all` to list every match; by default each file shows its count and first 2 lines.
 2. **`--people` with no subject** lists everyone named in a PEOPLE.md: `~/permanence/runtime/perma-find.sh --people`.
 3. **Show the output as it is.** Don't summarise away the counts or the file list.
-4. **Say what it cannot find.** It finds the identifiers given, exhaustively. It cannot find a person it
-   wasn't told about, or a description that identifies someone without naming them. Say this once,
-   plainly, after the output.
+4. **Say what it cannot find**, once, plainly, after the output. It finds the identifiers given, also
+   across a line break or spelled with a curly apostrophe. It cannot find: a person it wasn't told
+   about; a description that identifies someone without naming them; anything outside `~/permanence`;
+   files behind a symlinked folder; binary files (it names them); in history, a name that was only ever
+   in an old file name.
 
 ## Guardrails
 

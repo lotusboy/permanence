@@ -23,25 +23,37 @@ and where, and you cannot erase what you cannot find. `runtime/perma-find.sh "<n
 "<email>"` searches every alias, case-insensitive and as whole words (`--partial` matches inside
 words). It searches:
 
-- every file git tracks in Permanence, and new files not yet committed, grouped by stream (a file in no
-  stream, such as `_personal/`, is listed apart);
-- the local files git ignores that can still hold notes: the `/perma-emit` outbox, consolidation
-  reports, `CONTENTS.md` indexes, `runtime/logs/` and `_meta/reminders.txt`;
-- with `--history`, git history: the commits that added or removed it, and commit messages that name it.
+- every file git tracks in Permanence, and new files not yet committed (a nested git repository's
+  files too), grouped by stream (a file in no stream, such as `_personal/`, is listed apart);
+- every local file git ignores (the `/perma-emit` outbox, consolidation reports, `CONTENTS.md` indexes,
+  `runtime/logs/`, `.claude/` and the rest), except machinery caches (`__pycache__/`, `*.pyc`,
+  `.pytest_cache/`, the search index and its `.venv`, `*.lock`, `.DS_Store`);
+- file and folder names;
+- with `--history`, git history, the reflog included: the commits that changed how often it appears,
+  and commit messages that name it (both match inside words). The newest 10 are shown.
 
-Each file shows its count and first 2 lines, at most 15 files per place; `--all` lists every match.
-`--people` lists everyone named in a PEOPLE.md. It finds the identifiers you give it, exhaustively; it
-cannot find someone it was not told about, or a description that identifies a person without naming them.
+A subject's words match across a line break or a non-breaking space; a straight apostrophe matches a
+curly one; text is compared in one Unicode form. A UTF-16 file is read; other binary files are named
+as not searched. Each file shows its count and first 2 lines, at most 15 files per place; `--all` lists
+every match. `--people` lists everyone named in a PEOPLE.md.
+
+What it cannot find: someone it was not told about; a description that identifies a person without
+naming them; anything outside `~/permanence`; files behind a symlinked folder; in history, a name that
+was only ever in an old file name, or an edit that leaves its count unchanged.
 
 **New: `/perma-dp-check` — are the basics in place?** Seven checks of this machine, each ✅ fine,
 ⚠️ look at it, ❌ a real gap, or ❓ can't tell, with a fix for each non-pass:
 
-1. disk encryption (FileVault on macOS, a LUKS volume on Linux, BitLocker on Windows);
-2. not inside a cloud-synced folder (iCloud, Dropbox, OneDrive, Google Drive);
+1. disk encryption (FileVault on macOS, a LUKS volume on Linux, BitLocker on Windows for the drive that
+   holds Permanence); still encrypting is ⚠️, not ✅;
+2. not inside a cloud-synced folder it knows by name (iCloud, Dropbox, OneDrive, Google Drive, Box,
+   Nextcloud, ownCloud, pCloud, MEGA, Sync.com, Syncthing, Seafile, Tresorit, Proton Drive);
 3. folder permissions: only the owner can open `~/permanence`;
-4. no remote can receive pushes (the template's disabled `_machinery` remote is fine);
-5. an encrypted backup at most 7 days old, and no unencrypted one beside it;
-6. each stream's `Data protection:` record (below);
+4. no remote can receive pushes: every push address of every remote is checked, and only the exact
+   disabled address the template sets on `_machinery` passes;
+5. an encrypted backup in `~/Backups` at most 7 days old, and no unencrypted one beside it (Time Machine
+   and other copies are not checked);
+6. each stream's `Data protection:` record (below), for every stream that has a PROJECT.md;
 7. `git filter-repo` installed, which erasing a person's data from git history needs.
 
 It changes nothing. It is not legal advice: whether a stream's personal data belongs in Permanence at
@@ -50,11 +62,14 @@ all is for whoever owns data protection for that work.
 **New, optional: a `Data protection:` line in PROJECT.md.** For example `Data protection: no third-party
 personal data.` or `Data protection: client personal data; authorised YYYY-MM-DD by <role>; basis:
 <contract>.` The PROJECT template carries a placeholder, and both example streams carry a line.
-`/perma-dp-check` lists streams without one. `/perma-help` shows both new commands under "Data
-protection".
+It counts when written as its own line, bold, quoted or as a list item; not inside a code block or an
+HTML comment, and not without the colon. `/perma-dp-check` lists streams without one. `/perma-help`
+shows both new commands under "Data protection".
 
-No migration notes: nothing for your streams to do. Run `/perma-dp-check` after upgrading to see where
-you stand.
+No migration notes: nothing in your streams has to change. Run `/perma-dp-check` after upgrading to see
+where you stand. It will list every stream without a record, including the two example streams if your
+install still has `example/`: an upgrade does not update `example/`, so its new lines never arrive.
+Delete `example/` once you have your own streams (the README says the same), or add a line to each.
 
 ## [1.15.0] — stale open loops come back in the morning brief
 
