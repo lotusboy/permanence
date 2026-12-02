@@ -14,7 +14,7 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
-## [1.17.1] — `/perma-find`: names in JSON and file-read text are found, and terms stay out of shell history
+## [1.17.1] — `/perma-find`: names in JSON and file-read text are found, and terms stay out of shell history; the PM role watches agent spend
 
 **Fixed: a name that wraps in JSON or in file-read output was missed, with no warning.** v1.17.0 joined
 the words of a subject only by raw whitespace. Claude Code's transcripts are JSON lines, where a line
