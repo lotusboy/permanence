@@ -14,6 +14,60 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [1.17.1] — `/perma-find`: names in JSON and file-read text are found, and terms stay out of shell history; the PM role watches agent spend
+
+**Fixed: a name that wraps in JSON or in file-read output was missed, with no warning.** v1.17.0 joined
+the words of a subject only by raw whitespace. Claude Code's transcripts are JSON lines, where a line
+break is the two characters `\n`. Its file-read output starts each line with spaces, the line number
+and a TAB ("→" in older versions). So a two-word name that wraps in a note was saved as
+`First\n    13\tLast` wherever a file-read output of the note was saved, and perma-find found nothing
+there. Words are now also joined by:
+- JSON-escaped whitespace: `\n`, `\r`, `\t`, `\f`, and the `\uXXXX` form of any whitespace
+  character in either case of hex (`\u0020`, `\u00a0`, `\u00A0`). JSON inside a JSON string has more
+  backslashes (`\\n`); any number match.
+- A line break, then the line-number prefix of the file-read output (spaces, digits, then a TAB or
+  "→"). The line break, the TAB and the arrow may each be raw or JSON-escaped.
+
+These hold in every encoding perma-find reads (UTF-8, Windows-1252, UTF-16), in the working tree and in
+git history.
+
+**Fixed: a word right after a JSON escape was missed.** A match may not touch an ASCII letter or digit.
+In `\nAlice` the letter `n` touched "Alice", so a name at the start of a line in any JSON string was
+not found, even as one word. The same held after `\u201c` (a curly quote mark, as `json.dump` writes
+it). A JSON escape is now a word edge: it stands for one character that is not an ASCII letter.
+
+Both fixes only add matches. Every earlier guard test passes unchanged, and each new form has a guard
+row, in the working tree and in history.
+
+**New: terms at a prompt.** Run `perma-find.sh` with no terms in a terminal, and it asks for them, one per
+line; a blank line starts the search. The terms then stay out of shell history. A term typed on the
+command line is saved there. With `-`, it reads terms from standard input, one per line, to its end, and
+adds them to any terms on the command line (`printf '%s\n' "Alice Smith" | perma-find.sh -`). A term
+read there that is not valid UTF-8 stops the run (exit 2), since it would match nothing. With no terms, no `-` and no
+terminal, it prints its usage line and exits 2: it never waits on standard input unasked, so a caller
+whose input stays open (ssh, a script) cannot hang it. Terms on the command line still work, and
+`--people` is unchanged.
+
+**Changed: a folder named for the subject is listed once.** Every path inside a matching folder matches
+too, so the name lists repeated the folder for every entry inside it. The folder is now listed once,
+with a count of the entries inside it. A path whose own name holds a term is still listed on its own
+line, in "File names that match" and in the erasure tool's rename list.
+
+**Fixed: the "Named, not searched" count.** It counted binary files too, which are searched as raw bytes
+and also named. The heading now counts only the items not searched, and gives the searched ones apart:
+`Named, not searched: 2; searched and also named: 2`. The "Searched:" line uses the same count.
+
+**Tests.** The random-tree test's NFC/NFD twin was never planted, on any file system: its check for
+the other Unicode form found the first twin itself. The check is now by exact bytes, so the twin is
+planted where the file system keeps both forms (CI's Linux job), and the test asserts it was.
+
+**PM role: watch an agent's spend.** An agent cannot see its own token use, so a brief's stop line was a
+guess, and agents' own counts ran well under the harness's. The PM role (`runtime/roles/pm.md` §1) now reads
+the size of the agent's transcript file while it runs (about 9 bytes per token), and tells the agent to
+stop and write up at its stop line.
+
+No migration notes: nothing in your streams has to change.
+
 ## [1.17.0] — `/perma-find`: where does a person appear?
 
 **New: `/perma-find`.** It shows where a person (or any string) appears in Permanence. It is read-only.

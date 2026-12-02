@@ -11,6 +11,13 @@ everything before erasing or correcting it.
 
 1. **Ask for the identifiers if they weren't given.** A person can appear as a full name, a first name,
    initials, an email address. Every alias goes in one run: `~/permanence/runtime/perma-find.sh "<name>" "<initials>" "<email>"`.
+   - If the owner runs it in a terminal themselves, tell them to run it with no terms:
+     `~/permanence/runtime/perma-find.sh` asks for them at a prompt, one per line, and a blank line
+     starts the search. The terms then stay out of shell history; a term typed on the command line is
+     saved there. With `-`, it reads terms from standard input, one per line, to its end, and adds
+     them to any terms on the command line. A term read that is not valid UTF-8 stops it (exit 2). With no terms, no `-` and no terminal, it prints its usage line and exits 2.
+   - When you (the agent) run it, always pass the terms on the command line. Never run it with no
+     terms: it would print its usage line and stop.
    - Add `--history` to search git history too. It reads every object in each git store: every old
      version of every file, every old file name, every commit message and author line, the stash, the
      reflog and objects nothing points to. A git store is a `.git` folder, a bare repository, or a
@@ -32,13 +39,18 @@ everything before erasing or correcting it.
    - "Named, not searched": what it saw but could not fully search (links, binary and compressed
      files, FIFOs and other special files, unreadable files, folders it cannot read or enter, git
      stores it could not fully read or did not give to git, and without `--history` the git folders).
+     Its heading counts the items not searched, and then the items searched and also named (binary
+     files, files git does not list).
    - "For the erasure tool": files with NUL bytes, matching file names, and nested repositories.
+   - In both name lists, a folder whose own name matches is listed once, with a count of the entries
+     inside it. An entry whose own name also matches is listed on its own line.
 5. **Say what it cannot find**, once. It cannot find: a person it wasn't told about; a description that
    identifies someone without naming them; anything outside `~/permanence`; text inside compressed
-   files; a name split by anything but whitespace; a name in an encoding other than UTF-8,
-   Windows-1252 (Latin-1), UTF-16 or JSON's `\uXXXX` escapes; a name written as HTML entities
-   (`&eacute;`) or %-encoding (`%C3%A9`); an object git's folder listings refer to but that is
-   missing from the store. Without `--history`, it does not search git history.
+   files; a name split by anything but whitespace (raw or JSON-escaped) or a file-read line prefix; a
+   name in an encoding other than UTF-8, Windows-1252 (Latin-1), UTF-16 or JSON's `\uXXXX` escapes; a
+   name written as HTML entities (`&eacute;`, `&nbsp;`) or %-encoding (`%C3%A9`, `%20`); an object
+   git's folder listings refer to but that is missing from the store. Without `--history`, it does
+   not search git history.
 
 ## What counts as a match
 
@@ -46,11 +58,18 @@ everything before erasing or correcting it.
   "ß" does not match "SS".
 - An accented letter matches however it is stored (composed or decomposed).
 - Words match across a line break or a non-breaking space.
+- Words match across whitespace in JSON's escaped form: `\n`, `\r`, `\t`, `\f`, and `\uXXXX` for any
+  whitespace character, in either case of hex (`\u00a0`, `\u00A0`). JSON inside a JSON string has more
+  backslashes (`\\n`); any number match.
+- Words match across a line break and the line-number prefix of Claude Code's file-read output: spaces,
+  the line number, then a TAB (or "→" in older versions), raw or JSON-escaped (`\n    13\t`). So a name
+  that wraps in a note is found where a file-read output of that note was saved.
 - A straight apostrophe matches a curly one.
 - A non-ASCII letter also matches in JSON's `\u00e9` form.
 - Each file's number is its number of matches.
 - Whole words: a match may not touch an ASCII letter or digit. So "Al" matches "Al_x" and "caféAl",
-  but not "also". This can give an extra match; it never hides one. A Latin subject next to an
+  but not "also". A JSON escape (such as `\n` or `\u201c`) is a word edge too, so "Al" matches in
+  `\nAl`. This can give an extra match; it never hides one. A Latin subject next to an
   accented letter matches too: "Jo" matches in "Joëlle".
 - There is no exception by name, suffix or kind: `.DS_Store`, `*.lock`, `__pycache__/` and `*.pyc` are
   searched like any other file, and every folder's name is matched, empty or not.

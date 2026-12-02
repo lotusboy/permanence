@@ -56,8 +56,11 @@ class Base(unittest.TestCase):
         self.git("add", "-A")
         self.git("commit", "-q", "--allow-empty", "-m", msg)
 
-    def run_script(self, script, *args, env=None, cwd=None):
-        p = subprocess.run(["bash", str(script), *args], capture_output=True, text=True, env=env or self.env, cwd=cwd)
+    def run_script(self, script, *args, env=None, cwd=None, input=""):
+        # input: the script's standard input, never the terminal the tests run in (perma-find reads
+        # its terms there when none are given, v1.17.1)
+        p = subprocess.run(["bash", str(script), *args], capture_output=True, text=True, env=env or self.env, cwd=cwd,
+                           input=input)
         return p.returncode, p.stdout, p.stderr
 
 
@@ -268,6 +271,49 @@ class Find(Base):
 
     # -- new in v1.17.0 --
 
+    # v1.17.1: words joined by whitespace written another way (JSON-escaped, once or more; a line break
+    # with the line-number prefix of Claude Code's file-read output), and a word right after a JSON
+    # escape. (shape, file, bytes, subject). Both guard tests below hold every row.
+    ESCAPED_ROWS = [
+        ("JSON: an escaped line break", "acme/esc/nl.jsonl", b'{"t": "met Ari\\nEscnl"}\n', "Ari Escnl"),
+        ("JSON: escaped twice", "acme/esc/nl2.jsonl", b'{"t": "{\\"u\\": \\"met Bex\\\\nEsctwice\\"}"}\n',
+         "Bex Esctwice"),
+        ("JSON: an escaped CR LF and tab", "acme/esc/crtab.jsonl", b'{"t": "Cai\\r\\n\\tEsccr"}\n', "Cai Esccr"),
+        ("JSON: an escaped space", "acme/esc/sp.jsonl", b'{"t": "Dov\\u0020Escsp"}\n', "Dov Escsp"),
+        ("JSON: an escaped NBSP, lower-case hex", "acme/esc/nbsp.jsonl", b'{"t": "Eda\\u00a0Escnb"}\n', "Eda Escnb"),
+        ("JSON: an escaped NBSP, upper-case hex", "acme/esc/nbsp-up.jsonl", b'{"t": "Fay\\u00A0Escnbup"}\n',
+         "Fay Escnbup"),
+        ("file-read lines", "acme/esc/read.txt", "    12→met Gus\n    13→Escread\n".encode(), "Gus Escread"),
+        ("file-read lines in JSON", "acme/esc/read.jsonl", '{"t": "    12→met Hob\\n    13→Escreadj"}\n'.encode(),
+         "Hob Escreadj"),
+        ("file-read lines in JSON, arrow escaped", "acme/esc/read-a.jsonl",
+         b'{"t": "    12\\u2192met Ina\\n    13\\u2192Escreada"}\n', "Ina Escreada"),
+        ("a word right after an escaped line break", "acme/esc/edge.jsonl", b'{"t": "first\\nJem Escedge"}\n',
+         "Jem Escedge"),
+        ("a word right after an escaped quote mark", "acme/esc/quote.jsonl",
+         b'{"t": "said \\u201cKip Escquote\\u201d"}\n', "Kip Escquote"),
+        ("UTF-16: an escaped line break", "acme/esc/nl16.txt", '{"t": "met Lev\\nEscsixteen"}\n'.encode("utf-16"),
+         "Lev Escsixteen"),
+        ("UTF-16: file-read lines", "acme/esc/read16.txt", "    12→met Mae\n    13→Escreadsix\n".encode("utf-16"),
+         "Mae Escreadsix"),
+        ("Latin-1: an escaped line break", "acme/esc/nl-latin1.txt",
+         '{"t": "met Nél\\nEsclätin"}\n'.encode("cp1252"), "Nél Esclätin"),
+        ("Latin-1: file-read lines, arrow escaped", "acme/esc/read-latin1.txt",
+         '{"t": "12\\u2192met Öda\\n    13\\u2192Escreadlat"}\n'.encode("cp1252"), "Öda Escreadlat"),
+        # Claude Code's file-read prefix today ends in a TAB, not the arrow.
+        ("file-read lines, TAB", "acme/esc/readtab.txt", b"    12\tmet Pia\n    13\tEsctab\n", "Pia Esctab"),
+        ("file-read lines in JSON, TAB escaped", "acme/esc/readtab.jsonl",
+         b'{"t": "    12\\tmet Quin\\n    13\\tEsctabj"}\n', "Quin Esctabj"),
+        ("file-read lines, TAB, CR LF", "acme/esc/readtab-crlf.txt", b"    12\tmet Rue\r\n    13\tEsctabcr\r\n",
+         "Rue Esctabcr"),
+        ("file-read lines in JSON, TAB as \\u0009", "acme/esc/readtab-u.jsonl",
+         b'{"t": "    12\\u0009met Sid\\n    13\\u0009Esctabu"}\n', "Sid Esctabu"),
+        ("UTF-16: file-read lines, TAB", "acme/esc/readtab16.txt",
+         "    12\tmet Tam\n    13\tEsctabsix\n".encode("utf-16"), "Tam Esctabsix"),
+        ("Latin-1: file-read lines in JSON, TAB escaped", "acme/esc/readtab-latin1.txt",
+         '{"t": "12\\tmet Tèo\\n    13\\tEsctablat"}\n'.encode("cp1252"), "Tèo Esctablat"),
+    ]
+
     def test_guard_working_tree_every_shape_in_every_place(self):
         """The rule for perma-find: a change may add matches, never lose one. One subject per shape and
         per place any round has handled, so a change that replaces a working path names the row here.
@@ -297,7 +343,7 @@ class Find(Base):
             ("ignored: the outbox", "_meta/events.jsonl", b'{"message": "Mo Outbox"}\n', "Mo Outbox"),
             ("ignored: CONTENTS.md", "acme/shop/CONTENTS.md", b"- Ned Contents\n", "Ned Contents"),
             ("ignored: .claude/", ".claude/settings.local.json", b'{"note": "Oli Claude"}\n', "Oli Claude"),
-        ]
+        ] + self.ESCAPED_ROWS
         late = {"acme/shop/new.md", "_meta/events.jsonl", "acme/shop/CONTENTS.md", ".claude/settings.local.json"}
         self.write(".gitignore", "_meta/events.jsonl\nCONTENTS.md\n.claude/\n")
         self.write("acme/shop/PROJECT.md", "# p\n")
@@ -325,7 +371,7 @@ class Find(Base):
 
     def test_guard_history_every_shape_kept_only_in_history(self):
         """13 shapes that live only in git history. 61e1b9e's history search found 5 and missed 8 silently.
-        Each row: (shape, subject, what the history list must show)."""
+        Each row: (shape, subject, what the history list must show). v1.17.1 adds every ESCAPED_ROWS shape."""
         g = self.git
         self.write("acme/shop/PROJECT.md", "# p\n")
         self.commit("start")
@@ -337,7 +383,7 @@ class Find(Base):
             ("Latin-1", "latin1.txt", "Lea Histlätin\n".encode("latin-1")),
             ("binary (NUL bytes)", "scan.bin", b"\0\0Max Histbinary\0"),
             ("plain", "plain.md", b"Tia Histplain\n"),
-        ]
+        ] + [(shape, "esc-" + os.path.basename(rel), data) for shape, rel, data, _ in self.ESCAPED_ROWS]
         for _, name, data in shapes:
             (self.perma / "acme/shop" / name).write_bytes(data)
         self.write("acme/shop/people/rex-histname.md", "nothing\n")
@@ -369,7 +415,7 @@ class Find(Base):
             ("a file name", "Rex Histname", "holds the name rex-histname.md"),
             ("an old file name after a rename", "Sam Histold", "holds the name sam-histold.md"),
             ("plain", "Tia Histplain", "blob"),
-        ]
+        ] + [(shape, subject, "blob") for shape, _, _, subject in self.ESCAPED_ROWS]
         now = self.find("--all", *[row[1] for row in table])
         self.assertIn("In Permanence's files: no matches.", now)
         self.assertNotIn("File names that match", now)
@@ -438,14 +484,15 @@ class Find(Base):
         self.write("runtime/__pycache__/y.pyc", "\n")
         out = self.find("Una Packed")
         self.assertIn("acme/shop/scan.pdf: 1 match", out)  # its raw bytes are searched
-        self.assertIn("Named, not searched: 4\n"
+        # v1.17.1: the heading counts the 2 items not searched, and the 2 binary files (searched) apart
+        self.assertIn("Named, not searched: 2; searched and also named: 2\n"
                       "  Binary files (raw bytes searched; compressed content not seen): 2\n"
                       "    acme/shop/notes.gz\n    acme/shop/scan.pdf\n"
                       "  Git stores and .git folders, not searched (add --history): 1\n    ", out)
         self.assertIn("  Links to nothing: 1\n    acme/shop/gone.md → %s\n" % (self.base / "missing.md"), out)
         # v1.17.0 round 4: no cache rule; both .pyc files are searched
         self.assertIn("runtime/__pycache__/x.pyc: 1 match", out)
-        self.assertIn("\nSearched: 7 files in 1 working tree (not git history); 4 items named, not searched.\n", out)
+        self.assertIn("\nSearched: 7 files in 1 working tree (not git history); 2 items named, not searched.\n", out)
         # every entry on disk is name-matched, and every file is searched or named; the parts add up
         ledger = re.search(r"On disk \(counted by find\): (\d+) entries, every name matched; (\d+) files that are "
                            r"not folders = (\d+) searched \+ (\d+) searched and named \+ (\d+) named\.", out)
@@ -1012,10 +1059,22 @@ class Find(Base):
         s, s2 = subject(), subject()
         (p / a).write_text("a note on %s\n" % s)
         add("NFC/NFD twin", "content", s, a)
-        if free(b):
+        # v1.17.1: exact bytes. free() also looks for the other Unicode form, which here is a itself, so
+        # the twin was never planted. Where the file system keeps both forms, b is not there yet.
+        if not os.path.lexists(p / b):
             (p / b).write_text("a note on %s\n" % s2)
             add("NFC/NFD twin", "content", s2, b)
+        else:
+            log.append("seed %d: skipped the NFC/NFD twin (this file system keeps one name for both forms)" % seed)
         return out, made
+
+    def keeps_both_forms(self):
+        """True if this file system keeps two names that differ only in Unicode form as two entries."""
+        d = self.base / "form-probe"
+        d.mkdir(exist_ok=True)
+        for f in ("NFC", "NFD"):
+            (d / unicodedata.normalize(f, "é")).write_text(f)
+        return len(os.listdir(d)) == 2
 
     def test_random_trees_every_entry_is_found_or_named(self):
         """D: random trees of every kind of entry, names and encodings. Each planted subject is unique to
@@ -1026,6 +1085,8 @@ class Find(Base):
             self.make_perma(self.base / ("seed%d" % seed) / "permanence")
             planted, made = self.plant(random.Random(seed), seed, log)
             kinds |= {k for k, *_ in planted}
+            if self.keeps_both_forms():  # both twins are planted, and each must be found
+                self.assertEqual(len([k for k, *_ in planted if k == "NFC/NFD twin"]), 2, "seed %d" % seed)
             for m in made:
                 m.chmod(0)
             try:
@@ -1064,6 +1125,128 @@ class Find(Base):
             expect -= {"unreadable folder", "unreadable file"}
         self.assertEqual(expect - kinds, set(), "kinds never generated")
         self.assertEqual(failures, [], "\n".join(map(str, failures)))
+
+    # -- v1.17.1 --
+
+    def test_escaped_forms_are_found_with_and_without_the_pre_check(self):
+        """The new joins add bytes the pre-check's windows must widen over; both ways give the same output."""
+        self.write("acme/PROJECT.md", "# p\n")
+        for _, rel, data, _ in self.ESCAPED_ROWS:
+            (self.perma / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.perma / rel).write_bytes(data * 3)
+        self.commit("add")
+        subjects = ["--history", "--all", *[row[3] for row in self.ESCAPED_ROWS]]
+        fast = self.find(*subjects)
+        self.assertEqual(fast, self.find(*subjects, env=dict(self.env, PERMA_FIND_NO_PRECHECK="1")))
+        missed = [rel for _, rel, _, _ in self.ESCAPED_ROWS if "    %s: 3 matches\n" % rel not in fast]
+        self.assertEqual(missed, [], fast)
+
+    def test_terms_on_standard_input(self):
+        """With "-", the terms are read one per line from standard input, so they stay out of shell
+        history. Blank lines are skipped. Terms on the command line still win."""
+        self.write("acme/PROJECT.md", "# p\n")
+        self.write("acme/LOG.md", "Met Yara Stdin.\n")
+        self.commit()
+        code, out, err = self.run_script(FIND, "-", input="Yara Stdin\n\n  \nWes Nobody\n")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn('perma-find: "Yara Stdin", "Wes Nobody"\n', out)
+        self.assertIn("acme/LOG.md: 1 match", out)
+        code, out, err = self.run_script(FIND, "--history", "-", input="Yara Stdin\n")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("acme/LOG.md: 1 match", out)
+        self.assertIn("In git history: 1 item", out)
+        code, out, err = self.run_script(FIND, "Wes Nobody", input="Yara Stdin\n")
+        self.assertIn('perma-find: "Wes Nobody"\n', out)
+        self.assertIn("In Permanence's files: no matches.", out)
+        # With "-", terms from standard input add to the command-line terms; none is dropped.
+        code, out, err = self.run_script(FIND, "Wes Nobody", "-", input="Yara Stdin\nWes Nobody\n")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn('perma-find: "Wes Nobody", "Yara Stdin"\n', out)
+        self.assertIn("acme/LOG.md: 1 match", out)
+        # A term that is not valid UTF-8 would match nothing: it stops the run instead.
+        p = subprocess.run(["bash", str(FIND), "-"], input=b"Yara \xff\n", capture_output=True, env=self.env)
+        self.assertEqual(p.returncode, 2)
+        self.assertIn(b"not valid UTF-8", p.stderr)
+        p = subprocess.run(["bash", "-c", 'exec <&-; bash "$0" "Yara Stdin"', str(FIND)], capture_output=True,
+                           text=True, env=self.env)  # a closed standard input: terms on the command line work
+        self.assertEqual((p.returncode, p.stderr), (0, ""))
+        self.assertIn("acme/LOG.md: 1 match", p.stdout)
+
+    def test_no_terms_never_waits_on_an_open_standard_input(self):
+        """With no subject, no "-" and no terminal, it prints the usage line and exits 2 at once, even when
+        standard input is a pipe that stays open (ssh, a script's loop, a program's child process).
+        An empty term is no term."""
+        self.write("acme/PROJECT.md", "# p\n")
+        self.commit()
+        for extra in ([], ["--history"], [""]):
+            with self.subTest(args=extra):
+                p = subprocess.Popen(["bash", str(FIND), *extra], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     stderr=subprocess.PIPE, text=True, env=self.env)
+                try:  # standard input is left open: nothing is written and it is not closed
+                    code = p.wait(timeout=30)
+                except subprocess.TimeoutExpired:
+                    p.kill()
+                    p.wait()
+                    self.fail("perma-find waited on an open standard input")
+                finally:
+                    p.stdin.close()
+                err = p.stderr.read()
+                p.stdout.close()
+                p.stderr.close()
+                self.assertEqual(code, 2, err)
+                self.assertIn("usage: perma-find.sh", err)
+
+    def test_terms_at_a_prompt_in_a_terminal(self):
+        """In a terminal it asks for the terms; a blank line ends them."""
+        try:
+            import pty
+        except ImportError:
+            self.skipTest("no pseudo-terminal here")
+        self.write("acme/PROJECT.md", "# p\n")
+        self.write("acme/LOG.md", "Met Yara Prompt.\n")
+        self.commit()
+        master, slave = pty.openpty()
+        try:
+            p = subprocess.Popen(["bash", str(FIND)], stdin=slave, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                 env=self.env)
+            os.write(master, b"Yara Prompt\n\nWes Afterblank\n")
+            out, err = p.communicate(timeout=120)
+        finally:
+            os.close(slave)
+            os.close(master)
+        self.assertEqual(p.returncode, 0, err)
+        self.assertIn("a blank line starts the search", err.decode())
+        out = out.decode()
+        self.assertIn('perma-find: "Yara Prompt"\n', out)
+        self.assertIn("acme/LOG.md: 1 match", out)
+
+    def test_a_folder_named_for_the_subject_is_listed_once_with_a_count(self):
+        """A path that matches only through a matching folder above it is counted on that folder's line.
+        A path whose own name holds a term keeps its own line, in both name lists."""
+        self.write("acme/PROJECT.md", "# p\n")
+        for i in range(20):
+            self.write("acme/people/zia-folder/n%02d.md" % i, "x\n")
+        self.write("acme/people/zia-folder/sub/deeper/x.md", "x\n")
+        self.write("acme/people/zia-folder/sub/zia_folder-cv.md", "x\n")
+        self.write("acme/zia-folder.md", "x\n")
+        self.commit()
+        out = self.find("Zia Folder")
+        block = ("    acme/people/zia-folder\n      + 23 entries inside it, not listed one by one (their own names hold"
+                 " no term)\n    acme/people/zia-folder/sub/zia_folder-cv.md\n    acme/zia-folder.md\n")
+        self.assertIn("File names that match: 26 (23 of them not listed one by one: they are counted under a matching"
+                      " folder)\n" + block, out)
+        self.assertIn("  Names that match (a path rename): 26 (23 of them counted under a matching folder: renaming"
+                      " the folder renames them)\n" + block, out)
+        self.assertNotIn("n07.md", out)
+
+    def test_the_named_heading_counts_only_what_was_not_searched(self):
+        self.write("acme/PROJECT.md", "# p\n")
+        (self.perma / "acme/scan.bin").write_bytes(b"\0\0Zed Binary")
+        self.commit()
+        out = self.find("Zed Binary")
+        self.assertIn("acme/scan.bin: 1 match", out)  # searched
+        self.assertIn("\nNamed, not searched: 1; searched and also named: 1\n", out)
+        self.assertIn("; 1 item named, not searched.\n", out)
 
 
 class Check(Base):

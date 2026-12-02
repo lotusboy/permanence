@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
-# perma-find.sh — where in Permanence does a person (or any sensitive string) appear? (v1.17.0)
+# perma-find.sh — where in Permanence does a person (or any sensitive string) appear? (v1.17.1)
 # ---------------------------------------------------------------------------------
 # Why: data protection asks two things this answers. Minimisation: what do we hold about someone, and
 # where? Erasure: you cannot remove what you cannot find (perma-forget, planned, will use this).
 #
 # Usage:
-#   perma-find.sh [--history] [--partial] [--all] <subject> [alias ...]
+#   perma-find.sh [--history] [--partial] [--all] [<subject> [alias ...] | -]
 #       Every alias is searched (a person may be a name, initials and an email).
+#       With no subject on the command line, in a terminal, it asks for the terms at a prompt, one per
+#       line, and a blank line starts the search. With "-", it reads them one per line from standard
+#       input, to its end (printf '%s\n' "Alice Smith" "AS" | perma-find.sh -), and adds them to any
+#       terms on the command line. A term read that is not valid UTF-8 stops it (exit 2). Otherwise, with no
+#       subject, it prints the usage line and exits 2: it never waits on standard input unasked. In a
+#       terminal, run it with no terms, so they stay out of shell history: a term typed on the command
+#       line is saved there.
 #       --history also searches git history: every object in each git store, and every other file in
 #       each git folder.
 #       --partial matches inside words too. --all lists every item of every list.
@@ -77,11 +84,21 @@
 #   - both cases, letter by letter, as Python's case-insensitive matching pairs them (non-ASCII letters
 #     too). It is not full case folding: "ß" does not match "SS";
 #   - words joined by any run of whitespace, a line break or a non-breaking space;
+#   - words joined by whitespace in JSON's escaped form: a backslash, then n, r, t, f, or the \uXXXX
+#     form of a whitespace character in either case of hex (the non-breaking space is u00a0 or u00A0
+#     after the backslash). JSON inside a JSON string puts more backslashes first; any number match;
+#   - words joined by a line break and the line-number prefix of Claude Code's file-read output (spaces,
+#     the line number, then a TAB, or "→" in older versions). The line break, the TAB and the arrow may
+#     each be raw or JSON-escaped. So a name that wraps in a note is found where a file-read output of
+#     that note was saved;
 #   - a straight apostrophe or a curly one.
 #   Whole words: a match may not touch an ASCII letter or digit. Everything else is a word edge,
 #   "_" and non-ASCII letters included. So "Al" matches in "Al_x" and in "caféAl", but not in "also"
-#   or "Al2". In a file name, "_", "." and "-" also join words. This can over-match: a Latin subject
-#   next to an accented letter matches too ("Jo" matches in "Joëlle"). It never hides a match.
+#   or "Al2". A JSON escape (a backslash, then b, f, n, r or t, or u and four hex digits) is a word
+#   edge too, though it ends in a letter or digit: it stands for one character that is not an ASCII
+#   letter. So a name at the start of a line in a JSON string matches. In a file name, "_", "." and
+#   "-" also join words. This can over-match: a Latin subject next to an accented letter matches too
+#   ("Jo" matches in "Joëlle"). It never hides a match.
 #   The number shown for each file or object is the number of matches.
 #   A pre-check makes this fast: it looks for a short piece of the subject in each encoding, and runs the
 #   full pattern only around the places it is found. Every match contains that piece, so the pre-check
@@ -98,29 +115,34 @@
 #     read; a gitlink with nothing checked out; a git store git cannot fully read (a corrupt object);
 #     a repository whose store is outside Permanence;
 #   - everything outside ~/permanence.
+# The heading counts the items that were not searched. A binary file, and a file git does not list, is
+# searched and also named: the heading counts those apart ("searched and also named").
 # Flagged for the erasure tool: matched files with NUL bytes (they need whole-file removal), matches in
 # file names (they need a path rename), and every nested repository, worktree and git store.
+# File names: when a folder's own name matches, every path inside it matches too. Such a path is not
+# listed one by one: the folder's line counts them. A path whose own name (its last part) holds a term
+# is always listed on its own line, in both name lists.
 #
 # The rule for changing this script: a change may add matches, never lose one. The guard tests
 # (test_guard_*) and the completeness tests hold every case and every shape it has learned.
 #
 # What it cannot find: a person it was not told about; a description that identifies someone without
 # naming them; anything outside ~/permanence; text inside compressed files; a name split by anything but
-# whitespace (a hyphen at a line break, a markdown quote marker); a name in another encoding (UTF-32,
-# Shift-JIS, ...) or escaped another way (HTML entities such as &eacute;, %-encoding such as %C3%A9).
+# whitespace, raw or JSON-escaped, or a file-read line prefix (a hyphen at a line break, a markdown quote
+# marker); a name in another encoding (UTF-32, Shift-JIS, ...) or escaped another way (HTML entities
+# such as &eacute; or &nbsp;, %-encoding such as %C3%A9 or %20).
 #
 # Read-only; changes no file. Exit 0, or 2 for a usage error.
 
 PERMA="${PERMA_DIR:-$HOME/permanence}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
-if [ "$#" -eq 0 ]; then
-  echo "usage: perma-find.sh [--history] [--partial] [--all] <subject> [alias ...]   |   perma-find.sh --people" >&2
-  exit 2
-fi
 if [ ! -d "$PERMA" ]; then echo "No Permanence at $PERMA."; exit 0; fi
 command -v python3 >/dev/null 2>&1 || { echo "perma-find: python3 is missing." >&2; exit 0; }
 
+# The script reaches Python on its standard input, so the caller's standard input (where terms typed
+# at the prompt, or piped in, arrive) is handed over as file descriptor 3. A closed one gives no terms.
+if [ -e /dev/fd/0 ]; then exec 3<&0; else exec 3</dev/null; fi  # bash checks file descriptor 0 itself
 python3 - "$PERMA" "$HERE/list-streams.sh" "$@" <<'PY'
 import bisect
 import functools
@@ -139,10 +161,12 @@ except (AttributeError, ValueError):
     pass
 
 PERMA, LISTER, args = sys.argv[1], sys.argv[2], sys.argv[3:]
-history = partial = people = show_all = False
+history = partial = people = show_all = from_stdin = False
 terms = []
 for a in args:
-    if a == "--history":
+    if a == "-":
+        from_stdin = True
+    elif a == "--history":
         history = True
     elif a == "--partial":
         partial = True
@@ -155,6 +179,40 @@ for a in args:
         sys.exit(2)
     elif a.strip():
         terms.append(unicodedata.normalize("NFC", a.strip()))
+
+
+def read_terms():
+    """Terms not given on the command line, so they stay out of shell history. At a terminal: a prompt,
+    one term per line, and a blank line ends. With "-": one term per line from standard input, to its
+    end. Otherwise none: standard input is never waited on unasked (a caller's pipe may never close)."""
+    try:
+        f = os.fdopen(3, encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    tty = f.isatty()
+    if not tty and not from_stdin:
+        return []
+    if tty:
+        print("perma-find: type each name or term on its own line; a blank line starts the search.",
+              file=sys.stderr)
+    out = []
+    while True:
+        if tty:
+            print("term: ", end="", file=sys.stderr, flush=True)
+        line = f.readline()
+        if not line or (tty and not line.strip()):
+            return out
+        if line.strip():
+            out.append(unicodedata.normalize("NFC", line.strip()))
+
+
+if not people and (not terms or from_stdin):
+    read = read_terms()
+    if any("�" in t for t in read):  # input that is not UTF-8 would become a term that matches nothing
+        print("perma-find: a term read from standard input is not valid UTF-8; nothing was searched.",
+              file=sys.stderr)
+        sys.exit(2)
+    terms += [t for t in read if t not in terms]  # with "-", these add to the command-line terms
 
 PRECHECK = os.environ.get("PERMA_FIND_NO_PRECHECK") != "1"
 TOP = os.path.realpath(PERMA)
@@ -261,7 +319,9 @@ if people:
     sys.exit(0)
 
 if not terms:
-    print("usage: perma-find.sh [--history] [--partial] [--all] <subject> [alias ...]", file=sys.stderr)
+    print("usage: perma-find.sh [--history] [--partial] [--all] [<subject> [alias ...] | -]   |   perma-find.sh --people\n"
+          "  With no subject, a terminal asks for the terms; with -, they are read one per line from standard input.",
+          file=sys.stderr)
     sys.exit(2)
 
 
@@ -279,6 +339,10 @@ if git(TOP, "rev-parse", "--git-dir") is None:
 ENCODINGS = (("utf-8", 1), ("cp1252", 1), ("utf-16-le", 2), ("utf-16-be", 2))
 ALL = "".join(chr(i) for i in range(0x110000) if not 0xD800 <= i < 0xE000)
 SPACES = sorted(set(re.findall(r"\s", ALL)))  # every whitespace character (the NBSP is one)
+# JSON's escaped form of each whitespace character, as it follows the backslash: n, r, t, f, and the
+# \uXXXX form in lower- or upper-case hex. JSON inside a JSON string has more backslashes before it.
+ESCAPES = sorted({"n", "r", "t", "f"} | {h % ord(c) for c in SPACES for h in ("u%04x", "u%04X")})
+ARROW = "→"  # Claude Code's file-read output: spaces, the line number, then a TAB (today) or this arrow (older)
 COMPOSED = {}  # a character -> the other single characters that normalise to it (the Ohm sign -> Omega)
 for _x in ALL:
     _d = unicodedata.decomposition(_x)
@@ -329,6 +393,37 @@ def escaped(s, h):
     return out.encode()
 
 
+def alt(strings, enc):
+    """One regex group for any of the strings, in this encoding (None if it can write none of them)."""
+    forms = sorted({encode(s, enc) for s in strings} - {None}, key=lambda b: (-len(b), b))
+    return b"(?:" + b"|".join(map(re.escape, forms)) + b")" if forms else None
+
+
+def joins(seps, enc):
+    """What may join two words, in this encoding: a run of any of these, mixed.
+    - A separator: whitespace, and in a name "_", "." or "-".
+    - JSON-escaped whitespace: one or more backslashes, then an escape from ESCAPES.
+    - A line break, then the line-number prefix of Claude Code's file-read output: spaces, digits, then
+      a TAB or the arrow. The line break, the TAB and the arrow may each be raw or JSON-escaped."""
+    raw = b"|".join(re.escape(b) for b in sorted({encode(s, enc) for s in seps} - {None}))
+    bs = b"(?:" + re.escape(encode("\\", enc)) + b")+"
+    arrow = b"|".join(x for x in (alt([ARROW, "\t"], enc), bs + alt(["u%04x" % ord(ARROW), "t", "u0009"], enc)) if x)
+    prefix = (b"(?:" + alt(["\n"], enc) + b"|" + bs + alt(["n"], enc) + b")" + alt([" "], enc) + b"*"
+              + alt("0123456789", enc) + b"+(?:" + arrow + b")")
+    return b"(?:" + raw + b"|" + bs + alt(ESCAPES, enc) + b"|" + prefix + b")+"
+
+
+def edge_before(k, enc):
+    """Where a word may start: not right after an ASCII letter or digit, unless that letter or digit
+    ends a JSON escape (a backslash, then b, f, n, r or t, or u and four hex digits). The escape stands
+    for one character that is not an ASCII letter, so it is a word edge: "...\\nAlice" holds "Alice"."""
+    unit = (b"%s", b"%s\\x00", b"\\x00%s")[(k > 1) + (k > 2)]
+    letter, hexd = unit % b"[A-Za-z0-9]", unit % b"[0-9A-Fa-f]"
+    bs = re.escape(encode("\\", enc))
+    return (b"(?:(?<!" + letter + b")|(?<=" + bs + alt("bfnrt", enc) + b")|(?<=" + bs + alt(["u"], enc)
+            + hexd * 4 + b"))")
+
+
 CAP = 16  # the most pre-check pieces per encoding
 
 
@@ -375,17 +470,18 @@ class Subject:
                 alts.append(word)
             if not alts:
                 continue  # the subject cannot be written in this encoding
-            sep = b"(?:" + b"|".join(re.escape(b) for b in sorted({encode(s, enc) for s in seps} - {None})) + b")+"
+            sep = joins(seps, enc)
             body = sep.join(b"".join(b"(?:" + b"|".join(map(re.escape, a)) + b")" for a in word) for word in alts)
             if not partial:
                 letter = (b"[A-Za-z0-9]", b"[A-Za-z0-9]\\x00", b"\\x00[A-Za-z0-9]")[(k > 1) + (k > 2)]
-                body = b"(?<!" + letter + b")" + body + b"(?!" + letter + b")"
+                body = edge_before(k, enc) + body + b"(?!" + letter + b")"
             branches.append(b"(?P<e%d>%s)" % (k, body))
             self.reach = max([self.reach] + [sum(len(a[0]) for a in word) for word in alts])
             p = piece(alts)
             self.pieces = None if p is None or self.pieces is None else self.pieces | p
         self.rx = re.compile(b"|".join(branches)) if branches else None
-        self.sepbytes = frozenset(b for x in seps for enc, _ in ENCODINGS for b in (encode(x, enc) or b""))
+        joined = seps + ["\\", "0123456789", ARROW] + ESCAPES  # every character joins() can match
+        self.sepbytes = frozenset(b for x in joined for enc, _ in ENCODINGS for b in (encode(x, enc) or b""))
         if not PRECHECK:
             self.pieces = None
 
@@ -506,7 +602,11 @@ name_seen = set()     # every path whose name was matched (filled only in match_
 content_seen = set()  # every path whose bytes the matcher ran on (filled only in scan)
 named_seen = set()    # every path named, one by one or as a member of a counted line (filled only in name_one)
 named = []            # (kind, item): named, not searched (or not only searched)
+named_rels = {}       # index in named -> the paths that item names (only items named through name_one)
 names = []            # every "File names that match" line (filled only in match_name)
+own_names = set()     # every matching path whose own name (its last part) holds a term
+name_dirs = set()     # every matching path that is a folder (a link is not one)
+target_lines = set()  # every "path → target" line: a link whose target text holds a term
 
 
 def rel_of(full):
@@ -520,6 +620,10 @@ def match_name(rel, full):
     name_seen.add(rel)
     if name_matches(os.fsencode(rel)):
         names.append(rel)
+        if name_matches(os.fsencode(rel.rsplit("/", 1)[-1])):
+            own_names.add(rel)
+        if os.path.isdir(full) and not os.path.islink(full):
+            name_dirs.add(rel)
     if os.path.islink(full):
         try:
             text = os.readlink(full)
@@ -527,6 +631,7 @@ def match_name(rel, full):
             return
         if name_matches(os.fsencode(text)):
             names.append("%s → %s" % (rel, text))
+            target_lines.add(names[-1])
 
 
 def name_one(kind, rels, show=None):
@@ -535,6 +640,7 @@ def name_one(kind, rels, show=None):
     rels = [rels] if isinstance(rels, str) else rels
     named_seen.update(rels)
     named.append((kind, show if show is not None else rels[0]))
+    named_rels[len(named) - 1] = rels
 
 
 def scan(rel, data, names=False):
@@ -910,6 +1016,31 @@ def count(rels):
     return sum(hits[r][1] for r in rels)
 
 
+def name_lines():
+    """The "File names that match" lines, and how many paths are not listed one by one. A path inside a
+    matching folder whose own name (its last part) holds no term matches only through that folder: it
+    is not listed on its own, and each matching folder's line says how many such paths are inside it.
+    Every path whose own name holds a term, and every link target line, keeps a line of its own."""
+    def folders_above(r):
+        parts = r.split("/")
+        return ["/".join(parts[:i]) for i in range(1, len(parts))]
+    hidden = {r for r in names if r not in target_lines and r not in own_names
+              and any(up in name_dirs for up in folders_above(r))}
+    inside = {}
+    for r in hidden:
+        for up in folders_above(r):
+            if up in name_dirs:
+                inside[up] = inside.get(up, 0) + 1
+    out = []
+    for r in sorted(set(names) - hidden):
+        out.append(r if r not in inside else "%s\n      + %s inside it, not listed one by one (their own names hold"
+                   " no term)" % (r, plural(inside[r], "entry", "entries")))
+    return out, len(hidden)
+
+
+named_searched = sum(1 for i in range(len(named)) if named_rels.get(i) and set(named_rels[i]) <= content_seen)
+
+
 print("perma-find: %s%s" % (", ".join('"%s"' % t for t in terms), "" if not partial else " (inside words too)"))
 
 current = [r for r in hits if r not in ign]
@@ -933,9 +1064,11 @@ if local:
 else:
     print("\nIn local files git ignores: no matches.")
 
+name_shown, name_inside = name_lines()
 if names:
-    print("\nFile names that match: %d" % len(names))
-    listing(sorted(names), "    ")
+    print("\nFile names that match: %d%s" % (len(names), (" (%d of them not listed one by one: they are counted under a matching folder)"
+                                                          % name_inside) if name_inside else ""))
+    listing(name_shown, "    ")
 
 if history:
     print("\nIn git history: %s" % (plural(len(past), "item") if past else "no matches."))
@@ -946,8 +1079,9 @@ if history:
             print("  %s — %s" % (where, plural(len(mine), "item")))
             listing([p[2] for p in mine], "    ")
 
-if named:
-    print("\nNamed, not searched: %d" % len(named))
+if named:  # an item is counted as searched only if every path it names was searched
+    print("\nNamed, not searched: %d%s" % (len(named) - named_searched,
+                                           ("; searched and also named: %d" % named_searched) if named_searched else ""))
     for kind in sorted({k for k, _ in named}):
         items = sorted(item for k, item in named if k == kind)
         print("  %s: %d" % (kind[0].upper() + kind[1:], len(items)))
@@ -962,8 +1096,9 @@ if nul_files or names or nested or hist_nul or hist_names:
         print("  Matched files with NUL bytes (whole-file removal): %d" % (len(nul_files) + len(hist_nul)))
         listing(sorted(nul_files) + ["%s: %s" % (p[0], p[2]) for p in hist_nul], "    ")
     if names or hist_names:
-        print("  Names that match (a path rename): %d" % (len(names) + len(hist_names)))
-        listing(sorted(names) + ["%s: %s" % (p[0], p[2]) for p in hist_names], "    ")
+        print("  Names that match (a path rename): %d%s" % (len(names) + len(hist_names), (
+            " (%d of them counted under a matching folder: renaming the folder renames them)" % name_inside) if name_inside else ""))
+        listing(name_shown + ["%s: %s" % (p[0], p[2]) for p in hist_names], "    ")
     if nested:
         print("  Nested repositories (each has its own history): %d" % len(nested))
         listing(nested, "    ")
@@ -977,7 +1112,7 @@ print("Searched: %s in %s%s; %s named, not searched." % (
     (", %s in %s and %s in git folders" % (plural(objects, "object"), plural(len(gitdirs), "git store"),
                                            plural(len(content_seen & in_git), "other file"))) if history
     else " (not git history)",
-    plural(len(named), "item")))
+    plural(len(named) - named_searched, "item")))
 # The check: find's lists against the records, both ways, on exact paths. Names: every entry, folders
 # included, against the paths match_name saw. Content: every entry that is not a folder, against the
 # paths scan read and the paths name_one named. No label counts; only these records do.

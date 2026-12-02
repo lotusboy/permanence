@@ -38,6 +38,13 @@ two halves work together.
 - **Count the scope before spending.** Before any dispatch over a population of items, say how many
   are in scope — what the owner needs now — and how many are not, as the first line. A majority out of
   scope means stop and ask.
+- **Watch an agent's spend while it runs; it cannot see its own.** An agent has no token meter, so its
+  own count runs low: three agents in a row reported 120k-155k when the harness counted 186k-235k. Where
+  the harness gives the agent's transcript file at dispatch (Claude Code: the `output_file` path), its size
+  is a gauge: about 9 bytes per token (measured on three agents, 8.8 to 10.1). Read only the size
+  (`wc -c < <file>`), never the file. Check it while the agent runs, and where the harness can wake the PM
+  on a condition, set one at the stop line. At the stop line, message the agent to stop and write up what it
+  has. When it finishes, compare the gauge with the counted total and say both in the report.
 
 These hold in every stream. In a project with the team switched on, `bakehouse:pm` adds its own
 delegation rules on top (§2).
