@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# perma-find.sh — where in Permanence does a person (or any sensitive string) appear? (v1.17.1)
+# perma-find.sh — where in Permanence does a person (or any sensitive string) appear? (v1.17.2)
 # ---------------------------------------------------------------------------------
 # Why: data protection asks two things this answers. Minimisation: what do we hold about someone, and
 # where? Erasure: you cannot remove what you cannot find (perma-forget, planned, will use this).
@@ -66,7 +66,7 @@
 #        committer lines), stash, reflog-only and dangling objects;
 #      - every other file in the git folder, through the one step, its name too: config, packed-refs,
 #        refs/, logs/, COMMIT_EDITMSG, MERGE_MSG, SQUASH_MSG, description, hooks/, info/, index,
-#        worktrees/ and the rest. In these files "_", "." and "-" also join words, as in a file name.
+#        worktrees/ and the rest.
 #      Without --history, the files in git folders are named as one counted line, and none is opened;
 #      each one's name is still matched (branch, tag, stash and worktree names among them).
 #      With --history, git's object files are named on one counted line per store: git cat-file reads
@@ -83,7 +83,10 @@
 #   - every Unicode spelling of each letter: composed, decomposed or partly composed (NFC, NFD);
 #   - both cases, letter by letter, as Python's case-insensitive matching pairs them (non-ASCII letters
 #     too). It is not full case folding: "ß" does not match "SS";
-#   - words joined by any run of whitespace, a line break or a non-breaking space;
+#   - words joined by any run of joiners: whitespace (a line break and a non-breaking space too), any
+#     punctuation character ("-", "_", "/", ".", "—", "·" and every other in Unicode category P),
+#     and any other ASCII character that is not a letter or digit ("+", "|", "~"). One rule, in file
+#     contents and file names alike, so a name in a link or a path ("[notes](alice-smith.md)") is found;
 #   - words joined by whitespace in JSON's escaped form: a backslash, then n, r, t, f, or the \uXXXX
 #     form of a whitespace character in either case of hex (the non-breaking space is u00a0 or u00A0
 #     after the backslash). JSON inside a JSON string puts more backslashes first; any number match;
@@ -96,8 +99,7 @@
 #   "_" and non-ASCII letters included. So "Al" matches in "Al_x" and in "caféAl", but not in "also"
 #   or "Al2". A JSON escape (a backslash, then b, f, n, r or t, or u and four hex digits) is a word
 #   edge too, though it ends in a letter or digit: it stands for one character that is not an ASCII
-#   letter. So a name at the start of a line in a JSON string matches. In a file name, "_", "." and
-#   "-" also join words. This can over-match: a Latin subject next to an accented letter matches too
+#   letter. So a name at the start of a line in a JSON string matches. This can over-match: a Latin subject next to an accented letter matches too
 #   ("Jo" matches in "Joëlle"). It never hides a match.
 #   The number shown for each file or object is the number of matches.
 #   A pre-check makes this fast: it looks for a short piece of the subject in each encoding, and runs the
@@ -339,6 +341,11 @@ if git(TOP, "rev-parse", "--git-dir") is None:
 ENCODINGS = (("utf-8", 1), ("cp1252", 1), ("utf-16-le", 2), ("utf-16-be", 2))
 ALL = "".join(chr(i) for i in range(0x110000) if not 0xD800 <= i < 0xE000)
 SPACES = sorted(set(re.findall(r"\s", ALL)))  # every whitespace character (the NBSP is one)
+# What may join two words of a subject, in contents and in names alike: any whitespace character, any
+# punctuation character (Unicode category P: "-", "_", "/", ".", "—", "·" and the rest), and any other
+# ASCII character that is not a letter or digit ("+", "|", "~" ...). A rule, not a list of cases.
+JOINERS = sorted(set(SPACES) | {c for c in ALL if unicodedata.category(c).startswith("P")}
+                 | {chr(i) for i in range(32, 127) if not chr(i).isalnum()})
 # JSON's escaped form of each whitespace character, as it follows the backslash: n, r, t, f, and the
 # \uXXXX form in lower- or upper-case hex. JSON inside a JSON string has more backslashes before it.
 ESCAPES = sorted({"n", "r", "t", "f"} | {h % ord(c) for c in SPACES for h in ("u%04x", "u%04X")})
@@ -401,7 +408,7 @@ def alt(strings, enc):
 
 def joins(seps, enc):
     """What may join two words, in this encoding: a run of any of these, mixed.
-    - A separator: whitespace, and in a name "_", "." or "-".
+    - A joiner (JOINERS): whitespace, punctuation, or an ASCII character that is not a letter or digit.
     - JSON-escaped whitespace: one or more backslashes, then an escape from ESCAPES.
     - A line break, then the line-number prefix of Claude Code's file-read output: spaces, digits, then
       a TAB or the arrow. The line break, the TAB and the arrow may each be raw or JSON-escaped."""
@@ -425,6 +432,32 @@ def edge_before(k, enc):
 
 
 CAP = 16  # the most pre-check pieces per encoding
+_FORMS = {f for c in JOINERS for enc, _ in ENCODINGS for f in [encode(c, enc)] if f}
+ONEBYTE = {f for f in _FORMS if len(f) == 1}
+JOINFORMS = {f for f in _FORMS if len(f) > 1}  # 2 to 4 bytes each
+
+
+def widen(data, a, b, sepbytes):
+    """a moved back and b moved forward over any run of joiner bytes: a byte in sepbytes, or a whole
+    multi-byte form of a joiner in any encoding."""
+    while a > 0:
+        if data[a - 1] in sepbytes:
+            a -= 1
+            continue
+        k = next((k for k in (2, 3, 4) if a >= k and data[a - k:a] in JOINFORMS), 0)
+        if not k:
+            break
+        a -= k
+    n = len(data)
+    while b < n:
+        if data[b] in sepbytes:
+            b += 1
+            continue
+        k = next((k for k in (2, 3, 4) if data[b:b + k] in JOINFORMS), 0)
+        if not k:
+            break
+        b += k
+    return a, b
 
 
 def piece(alts):
@@ -448,9 +481,9 @@ class Subject:
     """One subject, compiled. rx: one bytes regex, a named group per encoding. pieces: the pre-check
     pieces (None: no pre-check). reach: the most bytes one word can take; words: how many words."""
 
-    def __init__(self, text, name):
+    def __init__(self, text):
         self.text, self.words = text, text.split()
-        seps = SPACES + (["_", ".", "-"] if name else [])
+        seps = JOINERS
         branches, self.pieces, self.reach = [], set(), 0
         for k, (enc, unit) in enumerate(ENCODINGS):
             alts = []
@@ -480,8 +513,12 @@ class Subject:
             p = piece(alts)
             self.pieces = None if p is None or self.pieces is None else self.pieces | p
         self.rx = re.compile(b"|".join(branches)) if branches else None
-        joined = seps + ["\\", "0123456789", ARROW] + ESCAPES  # every character joins() can match
-        self.sepbytes = frozenset(b for x in joined for enc, _ in ENCODINGS for b in (encode(x, enc) or b""))
+        # The bytes a window widens over, one at a time (v1.17.1's set, kept so no window shrinks), plus
+        # every one-byte form of a joiner. Longer forms of a joiner are stepped over whole (JOINFORMS):
+        # their single bytes include letters, which would widen a window over all text.
+        old = SPACES + ["_", ".", "-", "\\", "0123456789", ARROW] + ESCAPES
+        self.sepbytes = frozenset([b for x in old for enc, _ in ENCODINGS for b in (encode(x, enc) or b"")]
+                                  + [f[0] for f in ONEBYTE])
         if not PRECHECK:
             self.pieces = None
 
@@ -498,12 +535,7 @@ def windows(subj, data, low):
     out = []
     for a, b in sorted(hits):
         for _ in subj.words:
-            a = max(0, a - subj.reach)
-            while a > 0 and data[a - 1] in subj.sepbytes:
-                a -= 1
-            b = min(n, b + subj.reach)
-            while b < n and data[b] in subj.sepbytes:
-                b += 1
+            a, b = widen(data, max(0, a - subj.reach), min(n, b + subj.reach), subj.sepbytes)
         b = min(n, b + 4)  # room for the word-edge check after a match
         if out and a <= out[-1][1]:
             out[-1] = (out[-1][0], max(b, out[-1][1]))
@@ -521,14 +553,14 @@ def matches(subj, data, low):
     return [m for a, b in windows(subj, data, low) for m in subj.rx.finditer(data, a, b)]
 
 
-TEXT = [Subject(t, False) for t in terms]
-NAME = [Subject(t, True) for t in terms]
+TEXT = [Subject(t) for t in terms]
+NAME = TEXT  # one rule for contents and names (v1.17.2)
 
 
 def all_matches(data, names=False):
-    """Every match in raw bytes; names=True also matches words joined by "_", "." or "-" (in .git)."""
+    """Every match in raw bytes. names is kept for callers; contents and names share one rule now."""
     low = data.lower()
-    return [m for s in TEXT + (NAME if names else []) for m in matches(s, data, low)]
+    return [m for s in TEXT for m in matches(s, data, low)]
 
 
 def name_matches(name):

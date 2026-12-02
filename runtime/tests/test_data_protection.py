@@ -312,6 +312,20 @@ class Find(Base):
          "    12\tmet Tam\n    13\tEsctabsix\n".encode("utf-16"), "Tam Esctabsix"),
         ("Latin-1: file-read lines in JSON, TAB escaped", "acme/esc/readtab-latin1.txt",
          '{"t": "12\\tmet Tèo\\n    13\\tEsctablat"}\n'.encode("cp1252"), "Tèo Esctablat"),
+        # v1.17.2: words joined by punctuation or an ASCII symbol, in contents as in names (one rule).
+        ("a link to a file named with a dash", "acme/join/link.md", b"see [notes](uma-escdash-notes.md)\n",
+         "Uma Escdash"),
+        ("a folder path with an underscore", "acme/join/path.md", b"in /x/vic_escunder/y\n", "Vic Escunder"),
+        ("a path with a slash", "acme/join/slash.md", b"at wes/escslash/z\n", "Wes Escslash"),
+        ("a dot, as in an address", "acme/join/dot.md", b"mail to xia.escdot today\n", "Xia Escdot"),
+        ("a plus", "acme/join/plus.md", b"with Yul+Escplus\n", "Yul Escplus"),
+        ("a pipe", "acme/join/pipe.md", b"| Dax|Escpipe |\n", "Dax Escpipe"),
+        ("an em dash", "acme/join/uni.md", "Zed—Escemdash\n".encode(), "Zed Escemdash"),
+        ("a middle dot", "acme/join/mid.md", "Fen·Escmiddot\n".encode(), "Fen Escmiddot"),
+        ("UTF-16: an em dash", "acme/join/uni16.txt", "Abe—Escemsix\n".encode("utf-16"), "Abe Escemsix"),
+        ("Latin-1: an en dash", "acme/join/uni-latin1.txt", "Bo–Escendash\n".encode("cp1252"), "Bo Escendash"),
+        ("JSON: a dash right after an escaped line break", "acme/join/esc.jsonl",
+         b'{"t": "x\\nCy-Escjson"}\n', "Cy Escjson"),
     ]
 
     def test_guard_working_tree_every_shape_in_every_place(self):

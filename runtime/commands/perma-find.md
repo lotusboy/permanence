@@ -57,7 +57,9 @@ everything before erasing or correcting it.
 - Case does not matter, letter by letter (non-ASCII letters too). It is not full case folding:
   "ß" does not match "SS".
 - An accented letter matches however it is stored (composed or decomposed).
-- Words match across a line break or a non-breaking space.
+- Words match across any run of whitespace (a line break and a non-breaking space too), punctuation
+  (`-`, `_`, `/`, `.`, `—`, `·` and the rest), or any other ASCII character that is not a letter or
+  digit (`+`, `|`). So a name in a link or a path is found: `[notes](alice-smith.md)`, `/alice_smith/`.
 - Words match across whitespace in JSON's escaped form: `\n`, `\r`, `\t`, `\f`, and `\uXXXX` for any
   whitespace character, in either case of hex (`\u00a0`, `\u00A0`). JSON inside a JSON string has more
   backslashes (`\\n`); any number match.
