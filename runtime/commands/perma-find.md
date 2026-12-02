@@ -14,8 +14,10 @@ everything before erasing or correcting it.
    - If the owner runs it in a terminal themselves, tell them to run it with no terms:
      `~/permanence/runtime/perma-find.sh` asks for them at a prompt, one per line, and a blank line
      starts the search. The terms then stay out of shell history; a term typed on the command line is
-     saved there. With no terms and a standard input that is not a terminal, it reads them from
-     standard input, one per line.
+     saved there. With `-` in place of the terms, it reads them from standard input, one per line,
+     to its end. With no terms, no `-` and no terminal, it prints its usage line and exits 2.
+   - When you (the agent) run it, always pass the terms on the command line. Never run it with no
+     terms: it would print its usage line and stop.
    - Add `--history` to search git history too. It reads every object in each git store: every old
      version of every file, every old file name, every commit message and author line, the stash, the
      reflog and objects nothing points to. A git store is a `.git` folder, a bare repository, or a
@@ -59,8 +61,9 @@ everything before erasing or correcting it.
 - Words match across whitespace in JSON's escaped form: `\n`, `\r`, `\t`, `\f`, and `\uXXXX` for any
   whitespace character, in either case of hex (`\u00a0`, `\u00A0`). JSON inside a JSON string has more
   backslashes (`\\n`); any number match.
-- Words match across a line break and the line-number prefix of Claude Code's file-read output
-  (`\n    13→`), raw or JSON-escaped. So a name that wraps in a note is found in a transcript that read it.
+- Words match across a line break and the line-number prefix of Claude Code's file-read output: spaces,
+  the line number, then a TAB (or "→" in older versions), raw or JSON-escaped (`\n    13\t`). So a name
+  that wraps in a note is found where a file-read output of that note was saved.
 - A straight apostrophe matches a curly one.
 - A non-ASCII letter also matches in JSON's `\u00e9` form.
 - Each file's number is its number of matches.

@@ -300,6 +300,18 @@ class Find(Base):
          '{"t": "met Nél\\nEsclätin"}\n'.encode("cp1252"), "Nél Esclätin"),
         ("Latin-1: file-read lines, arrow escaped", "acme/esc/read-latin1.txt",
          '{"t": "12\\u2192met Öda\\n    13\\u2192Escreadlat"}\n'.encode("cp1252"), "Öda Escreadlat"),
+        # Claude Code's file-read prefix today ends in a TAB, not the arrow.
+        ("file-read lines, TAB", "acme/esc/readtab.txt", b"    12\tmet Pia\n    13\tEsctab\n", "Pia Esctab"),
+        ("file-read lines in JSON, TAB escaped", "acme/esc/readtab.jsonl",
+         b'{"t": "    12\\tmet Quin\\n    13\\tEsctabj"}\n', "Quin Esctabj"),
+        ("file-read lines, TAB, CR LF", "acme/esc/readtab-crlf.txt", b"    12\tmet Rue\r\n    13\tEsctabcr\r\n",
+         "Rue Esctabcr"),
+        ("file-read lines in JSON, TAB as \\u0009", "acme/esc/readtab-u.jsonl",
+         b'{"t": "    12\\u0009met Sid\\n    13\\u0009Esctabu"}\n', "Sid Esctabu"),
+        ("UTF-16: file-read lines, TAB", "acme/esc/readtab16.txt",
+         "    12\tmet Tam\n    13\tEsctabsix\n".encode("utf-16"), "Tam Esctabsix"),
+        ("Latin-1: file-read lines in JSON, TAB escaped", "acme/esc/readtab-latin1.txt",
+         '{"t": "12\\tmet Tèo\\n    13\\tEsctablat"}\n'.encode("cp1252"), "Tèo Esctablat"),
     ]
 
     def test_guard_working_tree_every_shape_in_every_place(self):
@@ -1130,16 +1142,16 @@ class Find(Base):
         self.assertEqual(missed, [], fast)
 
     def test_terms_on_standard_input(self):
-        """With no subject on the command line, the terms are read one per line from standard input, so
-        they stay out of shell history. Blank lines are skipped. Terms on the command line still win."""
+        """With "-", the terms are read one per line from standard input, so they stay out of shell
+        history. Blank lines are skipped. Terms on the command line still win."""
         self.write("acme/PROJECT.md", "# p\n")
         self.write("acme/LOG.md", "Met Yara Stdin.\n")
         self.commit()
-        code, out, err = self.run_script(FIND, input="Yara Stdin\n\n  \nWes Nobody\n")
+        code, out, err = self.run_script(FIND, "-", input="Yara Stdin\n\n  \nWes Nobody\n")
         self.assertEqual((code, err), (0, ""))
         self.assertIn('perma-find: "Yara Stdin", "Wes Nobody"\n', out)
         self.assertIn("acme/LOG.md: 1 match", out)
-        code, out, err = self.run_script(FIND, "--history", input="Yara Stdin\n")
+        code, out, err = self.run_script(FIND, "--history", "-", input="Yara Stdin\n")
         self.assertEqual((code, err), (0, ""))
         self.assertIn("acme/LOG.md: 1 match", out)
         self.assertIn("In git history: 1 item", out)
@@ -1150,6 +1162,30 @@ class Find(Base):
                            text=True, env=self.env)  # a closed standard input: terms on the command line work
         self.assertEqual((p.returncode, p.stderr), (0, ""))
         self.assertIn("acme/LOG.md: 1 match", p.stdout)
+
+    def test_no_terms_never_waits_on_an_open_standard_input(self):
+        """With no subject, no "-" and no terminal, it prints the usage line and exits 2 at once, even when
+        standard input is a pipe that stays open (ssh, a script's loop, a program's child process).
+        An empty term is no term."""
+        self.write("acme/PROJECT.md", "# p\n")
+        self.commit()
+        for extra in ([], ["--history"], [""]):
+            with self.subTest(args=extra):
+                p = subprocess.Popen(["bash", str(FIND), *extra], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     stderr=subprocess.PIPE, text=True, env=self.env)
+                try:  # standard input is left open: nothing is written and it is not closed
+                    code = p.wait(timeout=30)
+                except subprocess.TimeoutExpired:
+                    p.kill()
+                    p.wait()
+                    self.fail("perma-find waited on an open standard input")
+                finally:
+                    p.stdin.close()
+                err = p.stderr.read()
+                p.stdout.close()
+                p.stderr.close()
+                self.assertEqual(code, 2, err)
+                self.assertIn("usage: perma-find.sh", err)
 
     def test_terms_at_a_prompt_in_a_terminal(self):
         """In a terminal it asks for the terms; a blank line ends them."""

@@ -5,12 +5,14 @@
 # where? Erasure: you cannot remove what you cannot find (perma-forget, planned, will use this).
 #
 # Usage:
-#   perma-find.sh [--history] [--partial] [--all] [<subject> [alias ...]]
+#   perma-find.sh [--history] [--partial] [--all] [<subject> [alias ...] | -]
 #       Every alias is searched (a person may be a name, initials and an email).
-#       With no subject on the command line, the terms are read one per line. In a terminal it asks
-#       for them at a prompt, and a blank line starts the search. Otherwise it reads standard input
-#       (printf '%s\n' "Alice Smith" "AS" | perma-find.sh). In a terminal, run it with no terms, so
-#       they stay out of shell history: a term typed on the command line is saved there.
+#       With no subject on the command line, in a terminal, it asks for the terms at a prompt, one per
+#       line, and a blank line starts the search. With "-", it reads them one per line from standard
+#       input, to its end (printf '%s\n' "Alice Smith" "AS" | perma-find.sh -). Otherwise, with no
+#       subject, it prints the usage line and exits 2: it never waits on standard input unasked. In a
+#       terminal, run it with no terms, so they stay out of shell history: a term typed on the command
+#       line is saved there.
 #       --history also searches git history: every object in each git store, and every other file in
 #       each git folder.
 #       --partial matches inside words too. --all lists every item of every list.
@@ -85,8 +87,9 @@
 #     form of a whitespace character in either case of hex (the non-breaking space is u00a0 or u00A0
 #     after the backslash). JSON inside a JSON string puts more backslashes first; any number match;
 #   - words joined by a line break and the line-number prefix of Claude Code's file-read output (spaces,
-#     the line number, then "→"). The line break and the arrow may each be raw or JSON-escaped. So a
-#     name that wraps in a note matches in every transcript that read the note;
+#     the line number, then a TAB, or "→" in older versions). The line break, the TAB and the arrow may
+#     each be raw or JSON-escaped. So a name that wraps in a note is found where a file-read output of
+#     that note was saved;
 #   - a straight apostrophe or a curly one.
 #   Whole words: a match may not touch an ASCII letter or digit. Everything else is a word edge,
 #   "_" and non-ASCII letters included. So "Al" matches in "Al_x" and in "caféAl", but not in "also"
@@ -157,10 +160,12 @@ except (AttributeError, ValueError):
     pass
 
 PERMA, LISTER, args = sys.argv[1], sys.argv[2], sys.argv[3:]
-history = partial = people = show_all = False
+history = partial = people = show_all = from_stdin = False
 terms = []
 for a in args:
-    if a == "--history":
+    if a == "-":
+        from_stdin = True
+    elif a == "--history":
         history = True
     elif a == "--partial":
         partial = True
@@ -177,12 +182,15 @@ for a in args:
 
 def read_terms():
     """Terms not given on the command line, so they stay out of shell history. At a terminal: a prompt,
-    one term per line, and a blank line ends. Otherwise: one term per line from standard input."""
+    one term per line, and a blank line ends. With "-": one term per line from standard input, to its
+    end. Otherwise none: standard input is never waited on unasked (a caller's pipe may never close)."""
     try:
         f = os.fdopen(3, encoding="utf-8", errors="replace")
     except OSError:
         return []
     tty = f.isatty()
+    if not tty and not from_stdin:
+        return []
     if tty:
         print("perma-find: type each name or term on its own line; a blank line starts the search.",
               file=sys.stderr)
@@ -305,8 +313,8 @@ if people:
     sys.exit(0)
 
 if not terms:
-    print("usage: perma-find.sh [--history] [--partial] [--all] [<subject> [alias ...]]   |   perma-find.sh --people\n"
-          "  With no subject, the terms are read one per line: at a prompt in a terminal, else from standard input.",
+    print("usage: perma-find.sh [--history] [--partial] [--all] [<subject> [alias ...] | -]   |   perma-find.sh --people\n"
+          "  With no subject, a terminal asks for the terms; with -, they are read one per line from standard input.",
           file=sys.stderr)
     sys.exit(2)
 
@@ -328,7 +336,7 @@ SPACES = sorted(set(re.findall(r"\s", ALL)))  # every whitespace character (the 
 # JSON's escaped form of each whitespace character, as it follows the backslash: n, r, t, f, and the
 # \uXXXX form in lower- or upper-case hex. JSON inside a JSON string has more backslashes before it.
 ESCAPES = sorted({"n", "r", "t", "f"} | {h % ord(c) for c in SPACES for h in ("u%04x", "u%04X")})
-ARROW = "→"  # Claude Code's file-read output starts each line with spaces, the line number and this arrow
+ARROW = "→"  # Claude Code's file-read output: spaces, the line number, then a TAB (today) or this arrow (older)
 COMPOSED = {}  # a character -> the other single characters that normalise to it (the Ohm sign -> Omega)
 for _x in ALL:
     _d = unicodedata.decomposition(_x)
@@ -389,11 +397,11 @@ def joins(seps, enc):
     """What may join two words, in this encoding: a run of any of these, mixed.
     - A separator: whitespace, and in a name "_", "." or "-".
     - JSON-escaped whitespace: one or more backslashes, then an escape from ESCAPES.
-    - A line break, then the line-number prefix of Claude Code's file-read output: spaces, digits and
-      the arrow. The line break and the arrow may each be raw or JSON-escaped."""
+    - A line break, then the line-number prefix of Claude Code's file-read output: spaces, digits, then
+      a TAB or the arrow. The line break, the TAB and the arrow may each be raw or JSON-escaped."""
     raw = b"|".join(re.escape(b) for b in sorted({encode(s, enc) for s in seps} - {None}))
     bs = b"(?:" + re.escape(encode("\\", enc)) + b")+"
-    arrow = b"|".join(x for x in (alt([ARROW], enc), bs + alt(["u%04x" % ord(ARROW)], enc)) if x)
+    arrow = b"|".join(x for x in (alt([ARROW, "\t"], enc), bs + alt(["u%04x" % ord(ARROW), "t", "u0009"], enc)) if x)
     prefix = (b"(?:" + alt(["\n"], enc) + b"|" + bs + alt(["n"], enc) + b")" + alt([" "], enc) + b"*"
               + alt("0123456789", enc) + b"+(?:" + arrow + b")")
     return b"(?:" + raw + b"|" + bs + alt(ESCAPES, enc) + b"|" + prefix + b")+"

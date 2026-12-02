@@ -18,14 +18,15 @@ streams, never applied without your say-so (SPEC.md invariant 5).
 
 **Fixed: a name that wraps in JSON or in file-read output was missed, with no warning.** v1.17.0 joined
 the words of a subject only by raw whitespace. Claude Code's transcripts are JSON lines, where a line
-break is the two characters `\n`. Its file-read output starts each line with a line number and "→". So
-a two-word name that wraps in a note was stored in every transcript as `First\n    13→Last`, and
-perma-find found nothing there. Words are now also joined by:
+break is the two characters `\n`. Its file-read output starts each line with spaces, the line number
+and a TAB ("→" in older versions). So a two-word name that wraps in a note was saved as
+`First\n    13\tLast` wherever a file-read output of the note was saved, and perma-find found nothing
+there. Words are now also joined by:
 - JSON-escaped whitespace: `\n`, `\r`, `\t`, `\f`, and the `\uXXXX` form of any whitespace
   character in either case of hex (`\u0020`, `\u00a0`, `\u00A0`). JSON inside a JSON string has more
   backslashes (`\\n`); any number match.
-- A line break, then the line-number prefix of the file-read output (spaces, digits, "→"). The line
-  break and the arrow may each be raw or JSON-escaped.
+- A line break, then the line-number prefix of the file-read output (spaces, digits, then a TAB or
+  "→"). The line break, the TAB and the arrow may each be raw or JSON-escaped.
 
 These hold in every encoding perma-find reads (UTF-8, Windows-1252, UTF-16), in the working tree and in
 git history.
@@ -40,8 +41,10 @@ row, in the working tree and in history.
 
 **New: terms at a prompt.** Run `perma-find.sh` with no terms in a terminal, and it asks for them, one per
 line; a blank line starts the search. The terms then stay out of shell history. A term typed on the
-command line is saved there. When standard input is not a terminal, it reads the terms from there, one
-per line (`printf '%s\n' "Alice Smith" | perma-find.sh`). Terms on the command line still work, and
+command line is saved there. With `-` in place of the terms, it reads them from standard input, one per
+line, to its end (`printf '%s\n' "Alice Smith" | perma-find.sh -`). With no terms, no `-` and no
+terminal, it prints its usage line and exits 2: it never waits on standard input unasked, so a caller
+whose input stays open (ssh, a script) cannot hang it. Terms on the command line still work, and
 `--people` is unchanged.
 
 **Changed: a folder named for the subject is listed once.** Every path inside a matching folder matches
