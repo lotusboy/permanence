@@ -15,8 +15,22 @@
 #       A PEOPLE.md that is a link is read at its target if that is a file inside Permanence; a link
 #       leading outside or to nothing is named, not read.
 #
-# The rule of completeness: every file on disk under Permanence (.git folders included, links not
-# followed) is either searched or named. Nothing is silently unaccounted.
+# The rule of completeness. Every entry on disk under Permanence is accounted for: every file, folder,
+# link and special file, .git folders included. Links are never followed.
+#   1. Its path name is matched. For a link, its target text is matched too. This holds for every
+#      entry, with or without --history.
+#   2. If it is not a folder, its content is searched as raw bytes, or it is named with a reason. A
+#      group may be named on one counted line only if that line says the members' contents were not
+#      searched and why; each member's name is still matched under 1. Without --history, the files in
+#      git folders are not opened: they are named on one counted line, and each one's name is matched.
+#   3. No entry is left out because of its name, suffix or kind. An entry is identified by the exact
+#      bytes of its path. Two entries are never merged into one.
+#   4. A link that leads outside Permanence is named, not searched.
+#   5. A change may add matches, never lose one.
+# How it keeps the rule:
+#   - One list of every entry, from os.walk, folders included. Each entry's name is matched in one
+#     place (match_name), before any other test. Unicode normalisation is used only to join git's list
+#     to the disk.
 #   - Every file goes through one step, wherever it was found. In order: a link is never followed (see
 #     below); a FIFO, socket or device is named and never opened; a file that cannot be read is named;
 #     a binary file is searched as raw bytes and named; any other file is searched. Only git's object
@@ -24,18 +38,20 @@
 #     step. A loose-object file git cannot read is then searched as raw bytes through the step too.
 #     A store with anything but regular files among its objects is not given to git cat-file (git
 #     would block on a FIFO there); the store is named.
-#   - The disk is counted a second way, by `find` (a different program; links not followed). The
-#     "On disk (counted by find)" line shows where each file went. A WARNING line lists any file find
-#     sees that got no place, and any file that got a place but find does not see.
-#   - A folder that cannot be read, or can be listed but not entered, is named, with a WARNING: find
-#     does not count the files inside it.
+#   - The check. `find` (a different program; links not followed) lists the disk twice: every entry,
+#     and every entry that is not a folder. The first list is compared with the paths whose name was
+#     matched; the second with the paths whose bytes were searched or that were named. Both ways, on
+#     exact paths. The records are made where the action happens, never from a label. A WARNING line
+#     lists every difference; WARNING is used for nothing else.
+#   - A folder that cannot be read, or can be listed but not entered, is named, and its name is
+#     matched. A "Not readable:" line lists it: the entries inside are neither searched nor named.
 #
 # Where it looks.
 #   1. The working tree is what `git ls-files --cached --others` lists: tracked, new and ignored files.
 #      This is done in Permanence and in each nested repository (a gitlink, an untracked repository, a
-#      worktree, or one inside a tracked folder), each run as its own working tree. Machinery caches among the ignored
-#      files are skipped and counted: __pycache__/, .pytest_cache/, runtime/search/.venv/,
-#      runtime/search/.index/, *.pyc, *.lock and .DS_Store. Every listed path's name is searched too.
+#      worktree, or one inside a tracked folder), each run as its own working tree. Ignored files are
+#      searched like any other: there is no exception by name, suffix or kind (.DS_Store, *.lock,
+#      __pycache__/ and *.pyc included).
 #   2. Every git folder on disk: each .git folder, each bare repository (such as x.git/) and each store
 #      under .git/modules/ (a submodule, even one deinitialised). With --history:
 #      - every object in its store, from `git cat-file --batch-all-objects`. That is every file version,
@@ -44,7 +60,11 @@
 #      - every other file in the git folder, through the one step, its name too: config, packed-refs,
 #        refs/, logs/, COMMIT_EDITMSG, MERGE_MSG, SQUASH_MSG, description, hooks/, info/, index,
 #        worktrees/ and the rest. In these files "_", "." and "-" also join words, as in a file name.
-#      Without --history, the files in git folders are named as one counted line, and none is opened.
+#      Without --history, the files in git folders are named as one counted line, and none is opened;
+#      each one's name is still matched (branch, tag, stash and worktree names among them).
+#      With --history, git's object files are named on one counted line per store: git cat-file reads
+#      every object in them, but not the files' own bytes. A pack git cannot fully read is also
+#      searched as raw bytes.
 #      An object that a folder listing refers to but that is missing from the store is not reported:
 #      git lists only the objects that exist.
 #   3. The backstop: a file on disk that neither of the above accounts for is searched as raw bytes and
@@ -60,7 +80,8 @@
 #   - a straight apostrophe or a curly one.
 #   Whole words: a match may not touch an ASCII letter or digit. Everything else is a word edge,
 #   "_" and non-ASCII letters included. So "Al" matches in "Al_x" and in "caféAl", but not in "also"
-#   or "Al2". In a file name, "_", "." and "-" also join words.
+#   or "Al2". In a file name, "_", "." and "-" also join words. This can over-match: a Latin subject
+#   next to an accented letter matches too ("Jo" matches in "Joëlle"). It never hides a match.
 #   The number shown for each file or object is the number of matches.
 #   A pre-check makes this fast: it looks for a short piece of the subject in each encoding, and runs the
 #   full pattern only around the places it is found. Every match contains that piece, so the pre-check
@@ -76,7 +97,6 @@
 #   - a FIFO, socket or device (never opened); a file that cannot be read; a folder that cannot be
 #     read; a gitlink with nothing checked out; a git store git cannot fully read (a corrupt object);
 #     a repository whose store is outside Permanence;
-#   - machinery caches, as a count;
 #   - everything outside ~/permanence.
 # Flagged for the erasure tool: matched files with NUL bytes (they need whole-file removal), matches in
 # file names (they need a path rename), and every nested repository, worktree and git store.
@@ -138,9 +158,6 @@ for a in args:
 
 PRECHECK = os.environ.get("PERMA_FIND_NO_PRECHECK") != "1"
 TOP = os.path.realpath(PERMA)
-CACHE_DIRS = {"__pycache__", ".pytest_cache"}  # machinery caches, never notes
-CACHE_PREFIXES = ("runtime/search/.venv/", "runtime/search/.index/")
-CACHE_NAMES = (".pyc", ".lock", ".DS_Store")
 
 
 def nfc(s):
@@ -221,8 +238,11 @@ if people:
             if os.path.lexists(path):
                 unread.append("%s/PEOPLE.md (could not be read)" % folder)
             continue
-        text = nfc(as_text(data))
-        for i, ln in enumerate(text.splitlines(), 1):
+        if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+            lines = as_text(data).splitlines()
+        else:  # line by line, so one Latin-1 line does not garble the rest
+            lines = [as_text(ln) for ln in data.splitlines()]
+        for i, ln in enumerate(map(nfc, lines), 1):
             m = re.match(r"^##\s+(.+?)\s*$", ln)
             if not m or m.group(1).startswith("<"):
                 continue
@@ -430,20 +450,35 @@ def snippet(line, pos, width=110):
     return ("…" if start else "") + s + ("…" if start + width < len(line) else "")
 
 
+def line_breaks(data, enc, unit, off):
+    """Every line break (LF, CRLF or a lone CR) as (start, end), at the byte offset off modulo unit."""
+    def at(b):
+        out, i = set(), data.find(b)
+        while i != -1:
+            if i % unit == off:
+                out.add(i)
+            i = data.find(b, i + 1)
+        return out
+    cr, lf = "\r".encode(enc), "\n".encode(enc)
+    lfs, crs = at(lf), at(cr)
+    return sorted([(i, i + len(lf)) for i in lfs] + [(i, i + len(cr)) for i in crs if i + len(cr) not in lfs])
+
+
 def lines_of(data, found):
     """{line number: snippet} for match objects, one entry per line, in each match's own encoding."""
-    out, starts = {}, {}
+    out, breaks = {}, {}
     for m in sorted(found, key=lambda m: m.start()):
         enc, unit = ENCODINGS[int(m.lastgroup[1:])]
-        nl, key = "\n".encode(enc), (enc, m.start() % unit)
-        if key not in starts:
-            starts[key] = [0] + [x.end() for x in re.finditer(re.escape(nl), data) if x.start() % unit == key[1]]
-        st = starts[key]
+        key = (enc, m.start() % unit)
+        if key not in breaks:
+            breaks[key] = line_breaks(data, enc, unit, key[1])
+        br = breaks[key]
+        st = [0] + [e for _, e in br]
         i = bisect.bisect_right(st, m.start())
         if i in out:
             continue
         j = bisect.bisect_right(st, max(m.start(), m.end() - 1))  # the line the match ends on
-        end = st[j] - len(nl) if j < len(st) else len(data)
+        end = br[j - 1][0] if j - 1 < len(br) else len(data)
         seg = data[st[i - 1]:end]
         text = seg.decode(enc, errors="replace") if unit == 2 else as_text(seg)
         pre = data[st[i - 1]:m.start()]
@@ -465,14 +500,79 @@ def binary(data):
             or (b"\0" in data and data[:2] not in (b"\xff\xfe", b"\xfe\xff")))
 
 
-# ---- Source 1: the working tree, as git lists it ---------------------------------------------------
+# ---- The records: three sets, each filled where the action happens. The check compares them with find
+
+name_seen = set()     # every path whose name was matched (filled only in match_name)
+content_seen = set()  # every path whose bytes the matcher ran on (filled only in scan)
+named_seen = set()    # every path named, one by one or as a member of a counted line (filled only in name_one)
+named = []            # (kind, item): named, not searched (or not only searched)
+names = []            # every "File names that match" line (filled only in match_name)
+
 
 def rel_of(full):
     return os.path.relpath(full, TOP).replace(os.sep, "/")
 
 
-def key(rel):
-    return nfc(rel)  # git may list a name composed while the disk holds it decomposed
+def match_name(rel, full):
+    """The one place an entry's name is matched. Every entry on disk comes here first, before any other
+    test: files, folders, links and special files, .git folders included, with or without --history.
+    A link's target text is matched too. rel is the entry's exact path (no Unicode normalisation)."""
+    name_seen.add(rel)
+    if name_matches(os.fsencode(rel)):
+        names.append(rel)
+    if os.path.islink(full):
+        try:
+            text = os.readlink(full)
+        except OSError:
+            return
+        if name_matches(os.fsencode(text)):
+            names.append("%s → %s" % (rel, text))
+
+
+def name_one(kind, rels, show=None):
+    """The one place a file is named. rels: one path, or the members of a group named on one counted
+    line (show says how many and where; kind says why their contents were not searched)."""
+    rels = [rels] if isinstance(rels, str) else rels
+    named_seen.update(rels)
+    named.append((kind, show if show is not None else rels[0]))
+
+
+def scan(rel, data, names=False):
+    """The one call that runs the matcher on a file's bytes. It records the file's exact path."""
+    content_seen.add(rel)
+    return all_matches(data, names)
+
+
+# ---- The listing: every entry on disk, from os.walk ------------------------------------------------
+
+
+def git_at(gd, *a):
+    p = subprocess.run(["git", "--git-dir=" + gd, *a], capture_output=True)
+    return p.stdout if p.returncode == 0 else None
+
+
+unreadable_dirs = set()  # folders that cannot be listed or entered: name-matched, and named
+
+
+def walk_error(e):
+    unreadable_dirs.add(rel_of(e.filename))
+
+
+disk, gitdirs = [], []  # (rel, full) of every entry that is not a folder; every git folder
+for d, dirs, fs in os.walk(TOP, onerror=walk_error):
+    if d != TOP and not os.access(d, os.X_OK):  # listed but cannot be entered: its files cannot be read
+        unreadable_dirs.add(rel_of(d))
+    if (os.path.isfile(os.path.join(d, "HEAD")) and os.path.isdir(os.path.join(d, "objects"))
+            and git_at(d, "rev-parse", "--git-dir") is not None):
+        gitdirs.append(d)
+    for n in sorted(dirs + fs):
+        full = os.path.join(d, n)
+        rel = rel_of(full)
+        match_name(rel, full)
+        if n in fs or os.path.islink(full):  # a link to a folder is not followed: it is an entry like a file
+            disk.append((rel, full))
+
+# ---- What git lists: the working trees, nested repositories, and which files are ignored -----------
 
 
 def own_repo(full):
@@ -482,38 +582,13 @@ def own_repo(full):
     return top is not None and os.path.realpath(os.fsdecode(top.strip())) == os.path.realpath(full)
 
 
-def cache(rel):
-    return (any(part in CACHE_DIRS for part in rel.split("/")) or rel.startswith(CACHE_PREFIXES)
-            or rel.endswith(CACHE_NAMES))
-
-
-repos = []         # (work-tree folder, how it is held)
-checked = set()    # folders already checked for a repository of their own
-named = []         # (kind, item): named, not searched
-files = []         # (ignored?, rel, full)
-names = []         # paths (and link targets) whose name matches
-bucket = {}        # key(rel) -> where each file on disk is accounted for
-seen = set()
+repos = []      # (work-tree folder, how it is held)
+checked = set()  # folders already checked for a repository of their own
+listed = {}     # NFC path -> ignored?  Every path git lists (NFC only to join git's list to the disk)
 
 
 def ls(repo, *opts):
     return [p for p in (git(repo, "ls-files", "-z", *opts) or b"").split(b"\0") if p]
-
-
-def a_link(rel, full):
-    """A link is never followed. Its target text is matched like a name. A target outside Permanence
-    or a missing one is named; a target inside is searched where it sits."""
-    text = os.readlink(full)
-    if name_matches(os.fsencode(text)):
-        names.append("%s → %s" % (rel, text))
-    target = os.path.realpath(full)
-    if not os.path.exists(target):
-        named.append(("links to nothing", "%s → %s" % (rel, text)))
-        return "named"
-    if target != TOP and not target.startswith(TOP + os.sep):
-        named.append(("links that lead outside Permanence", "%s → %s" % (rel, target)))
-        return "named"
-    return "link"
 
 
 def walk(repo, how):
@@ -524,14 +599,9 @@ def walk(repo, how):
         for raw_rel in ls(repo, *opts):
             full = os.path.join(repo, os.fsdecode(raw_rel)).rstrip("/")
             rel = rel_of(full)
-            if rel in seen or not os.path.lexists(full):
+            if nfc(rel) in listed or not os.path.lexists(full):
                 continue  # listed twice (a merge conflict), or tracked but deleted from disk
-            seen.add(rel)
-            if ignored and cache(rel):
-                bucket[key(rel)] = "cache"
-                continue
-            if name_matches(os.fsencode(rel)):
-                names.append(rel)
+            listed[nfc(rel)] = ignored
             above = os.path.dirname(full)
             while above != repo and above not in checked:
                 checked.add(above)  # a repository made inside a folder the outer one already tracks
@@ -543,102 +613,9 @@ def walk(repo, how):
                     walk(full, kind)
                 else:
                     named.append(("gitlinks with nothing checked out (a store in .git/modules is a git store)", rel))
-            else:
-                files.append((ignored, rel, full))
 
 
 walk(TOP, "Permanence")
-
-hits = {}      # rel -> ({line: snippet}, number of matches)
-raw = {}       # rel -> [exact bytes matched]  (perma-forget, planned, erases exactly these)
-nul_files = []
-
-
-def account(rel, full, ignored=False, why=None, store=None, inside=None):
-    """The one step every file goes through, wherever it was found (working tree, ignored, git folder,
-    backstop). Only git's object files, read through git cat-file, skip it. Returns the file's bucket.
-    In order: a link (never followed); not a regular file (never opened); cannot be read; binary
-    (raw bytes searched and named); otherwise searched. store: the git folder it sits in, if any."""
-    if os.path.islink(full):
-        return a_link(rel, full)
-    try:
-        regular = stat.S_ISREG(os.lstat(full).st_mode)
-    except OSError:
-        regular = True  # read_bytes below names it as unreadable
-    if not regular:
-        named.append(("not regular files (FIFOs, sockets, devices), never opened", rel))
-        return "named"
-    data = read_bytes(full)
-    if data is None:
-        named.append(("files that could not be read", rel))
-        return "named"
-    if binary(data):
-        named.append((BINARY, rel))
-    if why:
-        named.append((why, rel))
-    if store is not None:  # a file in a git folder: listed with that store's history
-        found = all_matches(data, names=True)
-        if found or name_matches(os.fsencode(inside)):
-            n = len({m.span() for m in found})
-            show = "%s/%s" % (os.path.basename(store), inside)
-            past.append((stores[store][0], (4, show), "%s: %s" % (show, plural(n, "match", "matches") if found
-                                                                 else "its name matches"),
-                         [m.group() for m in found]))
-        return "gitfile"
-    found = all_matches(data)
-    if found:
-        hits[rel] = (lines_of(data, found), len({m.span() for m in found}))
-        raw[rel] = [m.group() for m in found]
-        if b"\0" in data:
-            nul_files.append(rel)
-        if ignored:
-            ign.add(rel)
-    return "searched"
-
-
-ign = set()
-for ignored, rel, full in files:
-    bucket[key(rel)] = account(rel, full, ignored)
-
-# ---- The accounting pass: every file on disk under Permanence, .git folders included ---------------
-
-
-def git_at(gd, *a):
-    p = subprocess.run(["git", "--git-dir=" + gd, *a], capture_output=True)
-    return p.stdout if p.returncode == 0 else None
-
-
-unreadable_dirs = set()  # folders os.walk or find could not list: named, and the count says so
-
-
-def walk_error(e):
-    unreadable_dirs.add(rel_of(e.filename))
-
-
-disk, gitdirs = {}, []  # key(rel) -> (rel, full); every git folder (".git", bare, .git/modules/...)
-for d, dirs, fs in os.walk(TOP, onerror=walk_error):
-    if not os.access(d, os.X_OK):  # listed but cannot be entered: its files cannot be read
-        unreadable_dirs.add(rel_of(d))
-    if (os.path.isfile(os.path.join(d, "HEAD")) and os.path.isdir(os.path.join(d, "objects"))
-            and git_at(d, "rev-parse", "--git-dir") is not None):
-        gitdirs.append(d)
-    for n in sorted(fs) + sorted(x for x in dirs if os.path.islink(os.path.join(d, x))):
-        full = os.path.join(d, n)
-        disk[key(rel_of(full))] = (rel_of(full), full)
-
-# The independent count: `find` (a different program, links not followed) lists every file on disk.
-# The last lines compare its list with the files that got a bucket, both ways.
-try:
-    fp = subprocess.run(["find", TOP, "!", "-type", "d", "-print0"], capture_output=True)
-    by_find = {key(rel_of(os.fsdecode(x))) for x in fp.stdout.split(b"\0") if x}
-    for ln in fp.stderr.decode("utf-8", errors="replace").splitlines():
-        m = re.match(r"^find: [‘'`]?(.+?)[’']?: ", ln)
-        if m:
-            unreadable_dirs.add(rel_of(m.group(1)))
-except OSError:
-    by_find = None
-for d in sorted(unreadable_dirs):
-    named.append(("folders that could not be read or entered (find does not count the files inside)", d))
 
 stores = {}     # git folder -> (label, how)
 worktrees = []  # a worktree inside Permanence: its store is the main repository's
@@ -668,9 +645,6 @@ def store_of(full):
     return best
 
 
-past = []      # (store label, sort key, line, exact bytes): what git history holds
-gitfiles = {}  # git folder -> [(key, rel, path inside it, full)]: its files other than git's object files
-store_files = 0
 def regular(full):
     try:
         return stat.S_ISREG(os.lstat(full).st_mode)
@@ -678,39 +652,101 @@ def regular(full):
         return False
 
 
+# ---- The one step: every file that is not one of git's object files --------------------------------
+
+hits = {}      # rel -> ({line: snippet}, number of matches)
+raw = {}       # rel -> [exact bytes matched]  (perma-forget, planned, erases exactly these)
+nul_files = []
+ign = set()
+past = []      # (store label, sort key, line, exact bytes): what git history holds
+
+
+def a_link(rel, full):
+    """A link is never followed (match_name has matched its target text). A target outside Permanence
+    or a missing one is named; a target inside is searched where it sits, and the link is named."""
+    text = os.readlink(full)
+    target = os.path.realpath(full)
+    if not os.path.exists(target):
+        name_one("links to nothing", rel, "%s → %s" % (rel, text))
+    elif target != TOP and not target.startswith(TOP + os.sep):
+        name_one("links that lead outside Permanence", rel, "%s → %s" % (rel, target))
+    else:
+        name_one("links to something inside Permanence, not followed (it is searched where it sits)", rel,
+                 "%s → %s" % (rel, text))
+
+
+def account(rel, full, ignored=False, why=None, store=None, inside=None):
+    """The one step every file goes through, wherever it was found (working tree, ignored, git folder,
+    not listed by git). Only git's object files, read through git cat-file, skip it.
+    In order: a link (never followed); not a regular file (never opened); cannot be read; binary
+    (raw bytes searched and named); otherwise searched. store: the git folder it sits in, if any."""
+    if os.path.islink(full):
+        return a_link(rel, full)
+    try:
+        is_regular = stat.S_ISREG(os.lstat(full).st_mode)
+    except OSError:
+        is_regular = True  # read_bytes below names it as unreadable
+    if not is_regular:
+        return name_one("not regular files (FIFOs, sockets, devices), never opened", rel)
+    data = read_bytes(full)
+    if data is None:
+        return name_one("files that could not be read", rel)
+    if binary(data):
+        name_one(BINARY, rel)
+    if why:
+        name_one(why, rel)
+    if store is not None:  # a file in a git folder: listed with that store's history
+        found = scan(rel, data, names=True)
+        if found:
+            n = len({m.span() for m in found})
+            show = "%s/%s" % (os.path.basename(store), inside)
+            past.append((stores[store][0], (4, show), "%s: %s" % (show, plural(n, "match", "matches")),
+                         [m.group() for m in found]))
+        return
+    found = scan(rel, data)
+    if found:
+        hits[rel] = (lines_of(data, found), len({m.span() for m in found}))
+        raw[rel] = [m.group() for m in found]
+        if b"\0" in data:
+            nul_files.append(rel)
+        if ignored:
+            ign.add(rel)
+
+
 # git cat-file opens every file among a store's objects itself, and would block on a FIFO there. So a
 # store with anything but regular files among its objects is not given to git: it is named instead.
-unsafe = {gd for gd in gitdirs for k, (rel, full) in disk.items()
+unsafe = {gd for gd in gitdirs for rel, full in disk
           if full.startswith(os.path.join(gd, "objects") + os.sep) and store_of(full) == gd and not regular(full)}
 for gd in sorted(unsafe):
     named.append(("git stores not read: something other than a regular file sits among the objects",
                   stores[gd][0]))
-for k, (rel, full) in sorted(disk.items()):
-    if k in bucket:
-        continue
+
+in_git = set()   # every file in a git folder
+not_opened = []  # without --history: every file in a git folder (one counted line)
+objfiles = {}    # git folder -> [(rel, path inside it, full)]: git's object files, read through git cat-file
+gitfiles = {}    # git folder -> [(rel, path inside it, full)]: every other file in it
+for rel, full in disk:
     gd = store_of(full)
-    if gd:
+    if nfc(rel) in listed:  # git lists it in a working tree (a bare repository's files too): searched as such
+        account(rel, full, listed[nfc(rel)])
+    elif gd:
+        in_git.add(rel)
         inside = os.path.relpath(full, gd).replace(os.sep, "/")
         loose = re.fullmatch(r"objects/[0-9a-f]{2}/[0-9a-f]{38,62}", inside)
         packed = re.fullmatch(r"objects/pack/pack-[0-9a-f]+\.pack", inside) and os.path.isfile(full[:-5] + ".idx")
-        if (loose or packed) and regular(full):  # git cat-file reads these; a FIFO or link goes to the one step
-            bucket[k] = "store" if history and gd not in unsafe else "named"
-            store_files += 1
-        else:  # every other file goes through the one step, with --history
-            bucket[k] = "named"
-            gitfiles.setdefault(gd, []).append((k, rel, inside, full))
-    elif cache(rel):
-        bucket[k] = "cache"
-    else:  # the backstop: on disk, but no source above accounts for it
-        if name_matches(os.fsencode(rel)):
-            names.append(rel)
-        bucket[k] = account(rel, full, why="files git does not list (raw bytes searched)")
-if not history and gitdirs:
-    named.append(("git stores and .git folders, not searched (add --history)",
-                  "%s in %s" % (plural(store_files + sum(map(len, gitfiles.values())), "file"),
-                                plural(len(gitdirs), "git folder"))))
+        if not history:
+            not_opened.append(rel)
+        elif (loose or packed) and regular(full):  # git cat-file reads these; a FIFO or link goes to the one step
+            objfiles.setdefault(gd, []).append((rel, inside, full))
+        else:
+            gitfiles.setdefault(gd, []).append((rel, inside, full))
+    else:  # on disk, but git lists it in no working tree
+        account(rel, full, why="files git does not list (raw bytes searched)")
+if not_opened:
+    name_one("git stores and .git folders, not searched (add --history)", not_opened,
+             "%s in %s" % (plural(len(not_opened), "file"), plural(len(gitdirs), "git folder")))
 
-# ---- Source 2: every object in each git store, and every other file in each git folder -------------
+# ---- With --history: every object in each git store, and every other file in each git folder -------
 
 objects = 0
 
@@ -797,20 +833,50 @@ def search_store(gd):
             as_ = ", ".join(sorted(seen_as.get(oid, ()))) or "in no folder listing"
             past.append((where, (1, oid), "blob %s (%s): %s%s" % (oid[:8], as_, plural(n, "match", "matches"),
                                                                      ", has NUL bytes" if nul else ""), rawb))
+    mine = sorted(objfiles.get(gd, []))
+    if mine:
+        name_one("git object files not given to git (see the store named above)" if gd in unsafe else
+                 "git object files, read through git cat-file (each object is searched; the file's own bytes are not)",
+                 [rel for rel, _, _ in mine], "%s in %s" % (plural(len(mine), "file"), where))
     if problems:
         named.append(("git stores only partly read", "%s: %s" % (where, "; ".join(problems[:3]))))
-    for pr in problems:  # a loose-object file git cannot read: its raw bytes go through the one step
-        m = re.match(r"^([0-9a-f]{40,64}) missing$", pr)
-        full = m and os.path.join(gd, "objects", m.group(1)[:2], m.group(1)[2:])
-        if full and key(rel_of(full)) in disk:
-            inside = os.path.relpath(full, gd).replace(os.sep, "/")
-            bucket[key(rel_of(full))] = account(rel_of(full), full, store=gd, inside=inside)
-    for k, rel, inside, full in sorted(gitfiles.get(gd, [])):
-        bucket[k] = account(rel, full, store=gd, inside=inside)
+    missing = {m.group(1) for m in (re.match(r"^([0-9a-f]{40,64}) missing$", pr) for pr in problems) if m}
+    whole = any(not re.match(r"^[0-9a-f]{40,64} missing$", pr) for pr in problems)
+    for rel, inside, full in mine:  # what git could not read: its raw bytes go through the one step too
+        oid = inside[8:10] + inside[11:] if inside.startswith("objects/") and inside[10:11] == "/" else None
+        if oid in missing or (whole and inside.endswith(".pack")):
+            account(rel, full, store=gd, inside=inside)
+    for rel, inside, full in sorted(gitfiles.get(gd, [])):
+        account(rel, full, store=gd, inside=inside)
+
 
 if history:
     for gd in gitdirs:
         search_store(gd)
+
+# ---- The check: find, a different program, lists every entry on disk; compared both ways -----------
+
+
+def find_list(*expr):
+    """The exact paths find lists under Permanence (links not followed), or None if it cannot run."""
+    try:
+        p = subprocess.run(["find", TOP, *expr, "-print0"], capture_output=True)
+    except OSError:
+        return None
+    for ln in p.stderr.decode("utf-8", errors="replace").splitlines():
+        m = re.match(r"^find: [‘'`]?(.+?)[’']?: ", ln)
+        if m:
+            unreadable_dirs.add(rel_of(m.group(1)))
+    return {rel_of(os.fsdecode(x)) for x in p.stdout.split(b"\0") if x and os.fsdecode(x) != TOP}
+
+
+find_names = find_list("-mindepth", "1")
+find_files = find_list("!", "-type", "d")
+if find_names is not None:
+    find_names |= unreadable_dirs
+for d in sorted(unreadable_dirs):
+    named.append(("folders that could not be read or entered (find does not count the files inside)", d))
+
 
 # ---- Output ----------------------------------------------------------------------------------------
 
@@ -903,28 +969,34 @@ if nul_files or names or nested or hist_nul or hist_names:
         listing(nested, "    ")
 
 total = count(current) + count(local)
-tally = {b: sum(1 for k in disk if bucket.get(k) == b) for b in ("searched", "store", "gitfile", "cache", "link", "named")}
 print("\nTotal: %s in files%s." % (plural(total, "match", "matches"),
                                    (", %s in git history" % plural(len(past), "item")) if history
                                    else " (add --history to search git history too)"))
-print("Searched: %s in %s%s; %s named, not searched; %s skipped." % (
-    plural(tally["searched"], "file"), plural(len(repos), "working tree"),
+print("Searched: %s in %s%s; %s named, not searched." % (
+    plural(len(content_seen - in_git), "file"), plural(len(repos), "working tree"),
     (", %s in %s and %s in git folders" % (plural(objects, "object"), plural(len(gitdirs), "git store"),
-                                           plural(tally["gitfile"], "other file"))) if history
+                                           plural(len(content_seen & in_git), "other file"))) if history
     else " (not git history)",
-    plural(len(named), "item"), plural(tally["cache"], "machinery cache file")))
-# The check: find's list of files on disk against the files that got a bucket, both ways.
-accounted = {k for k in disk if bucket.get(k) in tally}
-if by_find is None:
-    print("WARNING: `find` could not run, so the files on disk were not counted a second way.")
+    plural(len(named), "item")))
+# The check: find's lists against the records, both ways, on exact paths. Names: every entry, folders
+# included, against the paths match_name saw. Content: every entry that is not a folder, against the
+# paths scan read and the paths name_one named. No label counts; only these records do.
+accounted = content_seen | named_seen
+if find_names is None or find_files is None:
+    print("WARNING: `find` could not run, so the entries on disk were not counted a second way.")
 else:
-    print("On disk (counted by find): %s = %d searched + %d in git stores + %d other git files + %d caches"
-          " + %d links not followed + %d named." % ((plural(len(by_find), "file"),) + tuple(tally.values())))
-    for keys, why in ((by_find - accounted, "on disk, but accounted for nowhere"),
-                      (accounted - by_find, "accounted for, but find does not see them on disk")):
-        if keys:
-            print("WARNING: %s %s: %s" % (plural(len(keys), "file"), why, ", ".join(sorted(keys))))
+    print("On disk (counted by find): %s, every name matched; %s that %s not folders = %d searched"
+          " + %d searched and named + %d named." % (
+              plural(len(find_names), "entry", "entries"), plural(len(find_files), "file"),
+              "is" if len(find_files) == 1 else "are", len(content_seen - named_seen),
+              len(content_seen & named_seen), len(named_seen - content_seen)))
+    for paths, what, why in ((find_names - name_seen, ("entry", "entries"), "on disk, but its name was not matched"),
+                             (name_seen - find_names, ("entry", "entries"), "name matched, but find does not see it on disk"),
+                             (find_files - accounted, ("file", "files"), "on disk, but neither searched nor named"),
+                             (accounted - find_files, ("file", "files"), "searched or named, but find does not see it on disk")):
+        if paths:
+            print("WARNING: %s %s: %s" % (plural(len(paths), *what), why, ", ".join(sorted(paths))))
 if unreadable_dirs:
-    print("WARNING: %s could not be read; the files inside are neither searched nor counted: %s" % (
+    print("Not readable: %s (the entries inside are neither searched nor named): %s" % (
         plural(len(unreadable_dirs), "folder"), ", ".join(sorted(unreadable_dirs))))
 PY

@@ -1,5 +1,5 @@
 ---
-description: "Find where a person (or any sensitive string) appears in Permanence — every file git lists (ignored files too, except machinery caches), every file name, each nested repository, and with --history every object in git history and every file in each .git folder. Every file on disk is searched or named. Read-only. Trigger phrases: \"where does Permanence mention\", \"find everything about\", \"who is in Permanence\"."
+description: "Find where a person (or any sensitive string) appears in Permanence — every file git lists (ignored files too), every file and folder name, each nested repository, and with --history every object in git history and every file in each .git folder. Every entry on disk has its name matched, and every file is searched or named. Read-only. Trigger phrases: \"where does Permanence mention\", \"find everything about\", \"who is in Permanence\"."
 ---
 
 # /perma-find — where does someone appear?
@@ -23,9 +23,11 @@ everything before erasing or correcting it.
    A PEOPLE.md that is a link to a file outside Permanence, or to nothing, is named, not read; repeat that.
 3. **Show the output as it is.** Don't summarise away the counts, the lists, or the lines at the end:
    "Total", "Searched", "On disk" and any "WARNING" lines.
-   The line "On disk (counted by find): ..." shows where every file on disk went. `find`, a separate
-   program, counts them. If a line starting "WARNING" appears, repeat it: some files were not
-   accounted for, or a folder could not be read.
+   The line "On disk (counted by find): ..." shows that every entry's name was matched, and where
+   every file went (searched, named, or both). `find`, a separate program, lists them. If a line
+   starting "WARNING" appears, repeat it: an entry `find` sees was not matched, searched or named, or
+   the other way round. If a line starting "Not readable:" appears, repeat it: those folders' names
+   were matched, but nothing inside them could be seen.
 4. **Repeat two sections plainly**, after the output:
    - "Named, not searched": what it saw but could not fully search (links, binary and compressed
      files, FIFOs and other special files, unreadable files, folders it cannot read or enter, git
@@ -48,7 +50,10 @@ everything before erasing or correcting it.
 - A non-ASCII letter also matches in JSON's `\u00e9` form.
 - Each file's number is its number of matches.
 - Whole words: a match may not touch an ASCII letter or digit. So "Al" matches "Al_x" and "caféAl",
-  but not "also". This can give an extra match; it never hides one.
+  but not "also". This can give an extra match; it never hides one. A Latin subject next to an
+  accented letter matches too: "Jo" matches in "Joëlle".
+- There is no exception by name, suffix or kind: `.DS_Store`, `*.lock`, `__pycache__/` and `*.pyc` are
+  searched like any other file, and every folder's name is matched, empty or not.
 
 ## Guardrails
 

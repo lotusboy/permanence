@@ -199,9 +199,10 @@ class Find(Base):
         self.write("runtime/__pycache__/x.pyc", "Alice Smith\n")
         out = self.find("Alice Smith")
         self.assertIn("acme/shop/clone/README.md: 1 match", out)
-        self.assertIn("In local files git ignores (never in history, but on this disk): 1 match in 1 file\n"
+        # v1.17.0 round 4: no cache rule; an ignored .pyc is searched like any file
+        self.assertIn("In local files git ignores (never in history, but on this disk): 2 matches in 2 files\n"
                       "    .claude/settings.local.json: 1 match", out)
-        self.assertNotIn("x.pyc", out)
+        self.assertIn("    runtime/__pycache__/x.pyc: 1 match", out)
         self.assertIn("File names that match: 1\n    acme/shop/people/alice-smith.md", out)
 
     # -- restored from 61e1b9e, changed on purpose in v1.17.0 (each says what changed) --
@@ -442,16 +443,18 @@ class Find(Base):
                       "    acme/shop/notes.gz\n    acme/shop/scan.pdf\n"
                       "  Git stores and .git folders, not searched (add --history): 1\n    ", out)
         self.assertIn("  Links to nothing: 1\n    acme/shop/gone.md → %s\n" % (self.base / "missing.md"), out)
-        self.assertIn("\nSearched: 5 files in 1 working tree (not git history); 4 items named, not searched; "
-                      "2 machinery cache files skipped.\n", out)
-        # every file on disk lands in one place, and the places add up
-        ledger = re.search(r"On disk \(counted by find\): (\d+) files = (\d+) searched \+ (\d+) in git stores \+ (\d+) other git files "
-                           r"\+ (\d+) caches \+ (\d+) links not followed \+ (\d+) named\.", out)
+        # v1.17.0 round 4: no cache rule; both .pyc files are searched
+        self.assertIn("runtime/__pycache__/x.pyc: 1 match", out)
+        self.assertIn("\nSearched: 7 files in 1 working tree (not git history); 4 items named, not searched.\n", out)
+        # every entry on disk is name-matched, and every file is searched or named; the parts add up
+        ledger = re.search(r"On disk \(counted by find\): (\d+) entries, every name matched; (\d+) files that are "
+                           r"not folders = (\d+) searched \+ (\d+) searched and named \+ (\d+) named\.", out)
         n = [int(x) for x in ledger.groups()]
-        self.assertEqual((n[0], sum(n[1:]), n[1], n[4]), (len([p for p in self.perma.rglob("*") if not p.is_dir()
-                                                                 or p.is_symlink()]), n[0], 5, 2))
+        entries = list(self.perma.rglob("*"))
+        self.assertEqual((n[0], n[1], sum(n[2:]), n[2] + n[3]),
+                         (len(entries), len([p for p in entries if not p.is_dir() or p.is_symlink()]), n[1], 7))
         self.assertNotIn("WARNING", out)
-        self.assertRegex(self.find("--history", "Una Packed"), r"\nSearched: 5 files in 1 working tree, \d+ objects in 1 git store and ")
+        self.assertRegex(self.find("--history", "Una Packed"), r"\nSearched: 7 files in 1 working tree, \d+ objects in 1 git store and ")
 
     def test_flags_for_the_erasure_tool(self):
         self.write("acme/shop/PROJECT.md", "# p\n")
@@ -588,7 +591,7 @@ class Find(Base):
         out = self.find("--history", "--all", "Xan Dropped")
         self.assertEqual([rel for rel, shows in places.items() if shows not in out], [], out)
         self.assertIn("acme/shop/mod/stray.md: 1 match", out)
-        self.assertIn(" + 1 caches + ", out)
+        self.assertIn("runtime/__pycache__/stray.pyc: 1 match", out)  # round 4: no cache rule
         self.assertNotIn("WARNING", out)
 
     def test_json_escapes_are_matched(self):
@@ -613,8 +616,10 @@ class Find(Base):
                                    "| tr '\\n' '\\0'\nprintf '%%s\\0' \"$PERMA_DIR/acme/ghost.md\"\n" % shutil.which("find"))
         (stub / "find").chmod(0o755)
         out = self.find("Nobody", env=dict(self.env, PATH="%s:%s" % (stub, self.env["PATH"])))
-        self.assertIn("WARNING: 1 file on disk, but accounted for nowhere: acme/ghost.md\n", out)
-        self.assertIn("WARNING: 1 file accounted for, but find does not see them on disk: acme/shop/PROJECT.md\n", out)
+        self.assertIn("WARNING: 1 file on disk, but neither searched nor named: acme/ghost.md\n", out)
+        self.assertIn("WARNING: 1 file searched or named, but find does not see it on disk: acme/shop/PROJECT.md\n", out)
+        self.assertIn("WARNING: 1 entry on disk, but its name was not matched: acme/ghost.md\n", out)
+        self.assertIn("WARNING: 1 entry name matched, but find does not see it on disk: acme/shop/PROJECT.md\n", out)
         if os.geteuid() != 0:  # root reads any folder
             locked = self.perma / "acme/locked"
             locked.mkdir()
@@ -625,8 +630,8 @@ class Find(Base):
             finally:
                 locked.chmod(0o755)
             self.assertIn("  Folders that could not be read or entered (find does not count the files inside): 1\n    acme/locked\n", out)
-            self.assertIn("WARNING: 1 folder could not be read; the files inside are neither searched nor counted: "
-                          "acme/locked", out)
+            self.assertIn("Not readable: 1 folder (the entries inside are neither searched nor named): acme/locked\n",
+                          out)
 
     def test_every_file_in_a_git_folder_goes_through_the_one_step(self):
         self.write("acme/shop/PROJECT.md", "# p\n")
@@ -722,8 +727,343 @@ class Find(Base):
             folder.chmod(0o755)
         self.assertIn("  Folders that could not be read or entered (find does not count the files inside): 1\n"
                       "    acme/rfolder\n", out)
-        self.assertIn("WARNING: 1 folder could not be read; the files inside are neither searched nor counted: "
-                      "acme/rfolder", out)
+        self.assertIn("Not readable: 1 folder (the entries inside are neither searched nor named): acme/rfolder\n",
+                      out)
+
+
+    # -- fix round 4: every entry on disk is listed once, name-matched, and searched or named --
+
+    def outcome(self, out, slot, path):
+        """True when the exact path shows the outcome its slot predicts. A name: the path is a line of
+        its own under "File names that match" and in the erasure tool's rename list. Content: a match
+        line for that exact path (working tree, ignored files or git history)."""
+        if slot == "name":
+            if "\nFile names that match:" not in out or "For the erasure tool" not in out:
+                return False
+            line = "\n    %s\n" % path
+            return (line in self.section(out, "File names that match:") + "\n"
+                    and line in self.section(out, "  Names that match (a path rename):") + "\n")
+        return re.search(r"^ +%s: \d+ match" % re.escape(path), out, re.M) is not None
+
+    def test_gate_every_entry_is_listed_matched_and_searched(self):
+        """The 12 shapes of the exceptions inventory (rows 1-10 here; 11-12 are the mutation runs) and
+        the PR review's 4 reproductions. Each row has its own made-up subject, in a name or in content."""
+        p = self.perma
+        self.write(".gitignore", "__pycache__/\nruntime/search/\n.DS_Store\n*.lock\n")
+        self.write("acme/PROJECT.md", "# p\n")
+        self.commit("start")
+        self.git("branch", "xia-branch")
+        rows = [  # (row, subject, slot, exact path)
+            ("1 a note in __pycache__/", "Una Hidden", "content", "notes/__pycache__/memo.md"),
+            ("2 an ignored runtime/search/.index/ file", "Nia Index", "content", "runtime/search/.index/chunks.json"),
+            ("3 an ignored UTF-16BE .DS_Store", "Yul Dsbe", "content", "acme/.DS_Store"),
+            ("3 an ignored x.lock", "Ray Lockign", "content", "acme/x.lock"),
+            ("4 a folder holding only a .DS_Store", "Qiu Onlyds", "name", "acme/qiu-onlyds"),
+            ("5 lone/.git/memo.lock", "Kit Broken", "content", "lone/.git/memo.lock"),
+            ("6 an empty folder", "Pim Emptydir", "name", "acme/pim-emptydir"),
+            ("6 an empty folder in .git/refs/tags/", "Lia Tagdir", "name", ".git/refs/tags/lia-tagdir"),
+            ("8 a branch name", "Xia Branch", "name", ".git/refs/heads/xia-branch"),
+            ("9 a link in .git/refs/heads/", "Mo Link", "name", ".git/refs/heads/mo-link"),
+            ("PR 1 .DS_Store", "Yan Dsstore", "content", "beta/.DS_Store"),
+            ("PR 2 an ignored .lock", "Rae Lockfile", "content", "beta/app.lock"),
+            ("PR 3 an empty folder", "Pia Filename", "name", "beta/pia-filename"),
+            ("PR 4 a folder holding only a .DS_Store", "Quin Folder", "name", "beta/quin-folder"),
+        ]
+        self.write("notes/__pycache__/memo.md", "Una Hidden\n")
+        self.write("runtime/search/.index/chunks.json", '{"t": "Nia Index"}\n')
+        (p / "acme/.DS_Store").write_bytes("Bud1 Yul Dsbe".encode("utf-16-be"))
+        self.write("acme/x.lock", "Ray Lockign\n")
+        (p / "acme/qiu-onlyds").mkdir()
+        (p / "acme/qiu-onlyds/.DS_Store").write_bytes(b"\0\0\0\1Bud1")
+        self.write("lone/.git/memo.lock", "Kit Broken\n")
+        (p / "acme/pim-emptydir").mkdir()
+        (p / ".git/refs/tags/lia-tagdir").mkdir(parents=True)
+        os.symlink("../../HEAD", p / ".git/refs/heads/mo-link")
+        (p / "beta").mkdir()
+        (p / "beta/.DS_Store").write_bytes("Yan Dsstore".encode("utf-16-be"))
+        self.write("beta/app.lock", "Rae Lockfile\n")
+        (p / "beta/pia-filename").mkdir()
+        (p / "beta/quin-folder").mkdir()
+        (p / "beta/quin-folder/.DS_Store").write_bytes(b"\0\0\0\1Bud1")
+        if os.geteuid() != 0:  # root enters any folder
+            rows.append(("7 an unreadable folder", "Vic Locked", "name", "acme/vic-locked"))
+            (p / "acme/vic-locked").mkdir()
+            (p / "acme/vic-locked").chmod(0)
+        failed = []
+        try:
+            for opts in ((), ("--history",)):
+                out = self.find(*opts, "--all", *[r[1] for r in rows])
+                failed += ["%s %s" % (opts, r[0]) for r in rows if not self.outcome(out, r[2], r[3])]
+                if "WARNING" in out:
+                    failed.append("%s WARNING: %s" % (opts, out[out.index("WARNING"):]))
+        finally:
+            if (p / "acme/vic-locked").exists():
+                (p / "acme/vic-locked").chmod(0o755)
+        self.assertEqual(failed, [], "rows that fail: %s" % failed)
+        if os.geteuid() != 0:
+            self.assertIn("\nNot readable: 1 folder (the entries inside are neither searched nor named): "
+                          "acme/vic-locked\n", out)
+
+    def test_gate_two_names_that_differ_only_in_unicode_form(self):
+        """Row 10: two files whose names differ only NFC/NFD are two entries, each searched."""
+        a, b = unicodedata.normalize("NFC", "acme/rené.md"), unicodedata.normalize("NFD", "acme/rené.md")
+        self.write("acme/PROJECT.md", "# p\n")
+        self.commit()
+        self.write(a, "Ona Composed\n")
+        try:
+            self.write(b, "Ola Decomposed\n")
+        except OSError:
+            self.skipTest("this file system cannot write the decomposed name")
+        if len({unicodedata.normalize("NFC", n) for n in os.listdir(self.perma / "acme")} ^ set(os.listdir(self.perma / "acme"))) == 0 \
+                or (self.perma / a).read_text() == (self.perma / b).read_text():
+            self.skipTest("this file system keeps one name for both forms")
+        out = self.find("--all", "Ona Composed", "Ola Decomposed")
+        self.assertTrue(self.outcome(out, "content", a), out)
+        self.assertTrue(self.outcome(out, "content", b), out)
+        self.assertNotIn("WARNING", out)
+
+    def test_people_decodes_each_line_on_its_own(self):
+        """P2: one Latin-1 line does not garble the UTF-8 lines or lose a role."""
+        self.write("acme/PROJECT.md", "# p\n")
+        (self.perma / "acme/PEOPLE.md").write_bytes("## Zoë Quill — lead\n".encode() + "## Renée Old\n".encode("cp1252"))
+        self.commit()
+        out = self.find("--people")
+        self.assertIn("  acme · PEOPLE.md:1 · Zoë Quill — lead\n  acme · PEOPLE.md:2 · Renée Old\n", out)
+
+    def test_a_lone_cr_ends_a_line(self):
+        """P3-1: CR-only line ends count as line breaks for line numbers and snippets, as in 61e1b9e."""
+        self.write("acme/PROJECT.md", "# p\n")
+        (self.perma / "acme/old.txt").write_bytes(b"one\rtwo\rMet Ada Crline here\rfour\r")
+        (self.perma / "acme/wide.txt").write_bytes("one\rtwo\rMet Ada Crline here\r".encode("utf-16"))
+        self.commit()
+        out = self.find("Ada Crline")
+        self.assertIn("acme/old.txt: 1 match\n      3  Met Ada Crline here\n", out)
+        self.assertIn("acme/wide.txt: 1 match\n      3  Met Ada Crline here\n", out)
+
+    def test_a_pack_git_cannot_fully_read_is_searched_as_bytes(self):
+        """Row 18: a pack git could not fully read also goes through the one step, as raw bytes."""
+        self.write("acme/PROJECT.md", "# p\n" * 50)
+        self.commit()
+        self.git("gc", "-q")
+        pack = next((self.perma / ".git/objects/pack").glob("pack-*.pack"))
+        data = bytearray(pack.read_bytes())
+        data[40:56] = b" Zed Quorra 1234"  # inside the first object's compressed data: git cannot read it
+        pack.chmod(0o644)
+        pack.write_bytes(bytes(data))
+        out = self.find("--history", "Zed Quorra")
+        self.assertIn("  Git stores only partly read: 1\n", out)
+        rel = pack.relative_to(self.perma).as_posix()
+        self.assertIn("    %s: 1 match" % rel, self.section(out, "In git history:"))
+
+    KINDS = ("file", "empty folder", "folder of folders", "link inside", "link outside", "broken link", "FIFO",
+             "unreadable folder", "unreadable file", "nested repo", "bare repo", "file in .git", "branch",
+             ".DS_Store", "x.lock", "__pycache__/", "compressed")
+    NAMED_ONLY = {"FIFO": "  Not regular files (FIFOs, sockets, devices), never opened:",
+                  "unreadable file": "  Files that could not be read:",
+                  "compressed": "  Binary files (raw bytes searched; compressed content not seen):"}
+
+    def plant(self, rng, seed, log):
+        """One random tree. Returns [(kind, slot, subject, exact path)]: each subject is planted once, in
+        one entry's name or in one file's content."""
+        import gzip as gz
+        p, out, made = self.perma, [], []
+        root = os.geteuid() == 0
+        count = iter(range(10 ** 6))
+
+        def subject():
+            i = next(count)
+            tag = chr(97 + i // 26 % 26) + chr(97 + i % 26)
+            return "Rq%s Wv%s%s" % (tag, tag, "é" if rng.random() < 0.3 else "")
+
+        def form(s):
+            return unicodedata.normalize(rng.choice(("NFC", "NFD")), s)
+
+        def as_name(s):
+            return form(s.lower().replace(" ", rng.choice((" ", "-", "_", "."))))
+
+        def parent():
+            return rng.choice(("", "acme/", "acme/deep/er/", ".hidden/", "two words/", "-dash/", self.cafe))
+
+        def free(rel):
+            forms = {unicodedata.normalize(f, rel) for f in ("NFC", "NFD")} | {rel}
+            if any(os.path.lexists(p / f) for f in forms):
+                log.append("seed %d: skipped %r (exists in another Unicode form)" % (seed, rel))
+                return False
+            (p / rel).parent.mkdir(parents=True, exist_ok=True)
+            return True
+
+        def content(s):
+            eol = rng.choice(("\n", "\r", "\r\n"))
+            text = "first line%sa note on %s here%slast" % (eol, s, eol)
+            enc = rng.choice(("utf-8", "cp1252", "utf-16-le", "utf-16-be", "bom-le", "bom-be", "json"))
+            if enc == "json":
+                return __import__("json").dumps({"note": text}).encode()
+            if enc.startswith("bom"):
+                return (b"\xff\xfe" + text.encode("utf-16-le")) if enc == "bom-le" else (b"\xfe\xff" + text.encode("utf-16-be"))
+            return text.encode(enc)
+
+        def leaf():
+            return form(rng.choice(("", ".", "-", "two words ", "é-")))
+
+        def add(kind, slot, s, rel):
+            out.append((kind, slot, s, rel))
+
+        self.cafe = form("café/")
+        self.write(".gitignore", "__pycache__/\n.DS_Store\n*.lock\n")
+        self.write("acme/PROJECT.md", "# p\n")
+        self.commit("start")
+        kinds = list(self.KINDS) + ["file"] * 10
+        rng.shuffle(kinds)
+        for kind in kinds:
+            s = subject()
+            if kind == "file":
+                if rng.random() < 0.5:
+                    rel = parent() + leaf() + "n%d.md" % next(count)
+                    if free(rel):
+                        (p / rel).write_bytes(content(s))
+                        add(kind, "content", s, rel)
+                else:
+                    rel = parent() + leaf() + as_name(s) + ".md"
+                    if free(rel):
+                        (p / rel).write_bytes(b"nothing\n")
+                        add(kind, "name", s, rel)
+            elif kind in ("empty folder", "folder of folders"):
+                rel = parent() + leaf() + as_name(s)
+                if free(rel):
+                    (p / rel).mkdir()
+                    if kind == "folder of folders":
+                        (p / rel / "sub" / "deeper").mkdir(parents=True)
+                        (p / rel / "sub" / "x.md").write_text("x\n")
+                    add(kind, "name", s, rel)
+            elif kind in ("link inside", "link outside", "broken link"):
+                rel = parent() + as_name(s) + ".md"
+                target = {"link inside": p / "acme/PROJECT.md", "link outside": self.base / "outside.md",
+                          "broken link": self.base / "nowhere.md"}[kind]
+                (self.base / "outside.md").write_text("x\n")
+                if free(rel):
+                    os.symlink(target, p / rel)
+                    add(kind, "name", s, rel)
+            elif kind == "FIFO":
+                rel = parent() + as_name(s)
+                if free(rel):
+                    os.mkfifo(p / rel)
+                    add(kind, "name", s, rel)
+                    add(kind, "named", s, rel)
+            elif kind == "unreadable folder":
+                rel = parent() + as_name(s)
+                if not root and free(rel):
+                    s2 = subject()
+                    (p / rel).mkdir()
+                    (p / rel / "inside.md").write_text("a note on %s\n" % s2)
+                    made.append(p / rel)
+                    add(kind, "name", s, rel)
+                    add(kind, "inside an unreadable folder", s2, rel)
+            elif kind == "unreadable file":
+                rel = parent() + "locked%d.md" % next(count)
+                if not root and free(rel):
+                    (p / rel).write_bytes(content(s))
+                    made.append(p / rel)
+                    add(kind, "named", s, rel)
+            elif kind == "nested repo":
+                rel = "nest%d/notes.md" % next(count)
+                if free(rel):
+                    (p / rel).write_bytes(content(s))
+                    self.nested(os.path.dirname(rel), commit=rng.random() < 0.5)
+                    add(kind, "content", s, rel)
+            elif kind == "bare repo":
+                rel = parent() + as_name(s) + ".git"
+                if free(rel):
+                    subprocess.run(["git", "init", "-q", "--bare", str(p / rel)], check=True)
+                    s2 = subject()
+                    (p / rel / "description").write_bytes(content(s2))
+                    add(kind, "name", s, rel)
+                    add(kind, "content", s2, rel + "/description")
+            elif kind == "file in .git":
+                rel = ".git/n%d.txt" % next(count)
+                (p / rel).write_bytes(content(s))
+                add(kind, "git content", s, rel)
+            elif kind == "branch":
+                name = s.lower().replace(" ", "-").replace("é", "e")
+                s = name.replace("-", " ")
+                self.git("branch", name)
+                add(kind, "name", s, ".git/refs/heads/" + name)
+            elif kind == ".DS_Store":
+                rel = parent() + "box%d/.DS_Store" % next(count)
+                if free(rel):
+                    (p / rel).write_bytes(b"\0\0\0\1Bud1" + s.encode("utf-16-be"))
+                    add(kind, "content", s, rel)
+            elif kind == "x.lock":
+                rel = parent() + leaf() + "x%d.lock" % next(count)
+                if free(rel):
+                    (p / rel).write_bytes(content(s))
+                    add(kind, "content", s, rel)
+            elif kind == "__pycache__/":
+                rel = parent() + "__pycache__/memo%d.md" % next(count)
+                if free(rel):
+                    (p / rel).write_bytes(content(s))
+                    add(kind, "content", s, rel)
+            elif kind == "compressed":
+                rel = parent() + "pack%d.gz" % next(count)
+                if free(rel):
+                    (p / rel).write_bytes(gz.compress(("a note on %s" % s).encode()))
+                    add(kind, "named", s, rel)
+        twin = "acme/twin-é.md"  # two names that differ only in Unicode form: planted where the disk keeps both
+        a, b = unicodedata.normalize("NFC", twin), unicodedata.normalize("NFD", twin)
+        s, s2 = subject(), subject()
+        (p / a).write_text("a note on %s\n" % s)
+        add("NFC/NFD twin", "content", s, a)
+        if free(b):
+            (p / b).write_text("a note on %s\n" % s2)
+            add("NFC/NFD twin", "content", s2, b)
+        return out, made
+
+    def test_random_trees_every_entry_is_found_or_named(self):
+        """D: random trees of every kind of entry, names and encodings. Each planted subject is unique to
+        one entry and one slot; the expected outcome follows from the entry's kind."""
+        import random
+        failures, kinds, log = [], set(), []
+        for seed in (11, 23, 47):
+            self.make_perma(self.base / ("seed%d" % seed) / "permanence")
+            planted, made = self.plant(random.Random(seed), seed, log)
+            kinds |= {k for k, *_ in planted}
+            for m in made:
+                m.chmod(0)
+            try:
+                for opts in ((), ("--history",)):
+                    code, out, err = self.run_script(FIND, *opts, "--all", *[s for _, _, s, _ in planted])
+                    if (code, err) != (0, ""):
+                        failures.append((seed, opts, "exit %d" % code, err))
+                    if "WARNING" in out:
+                        failures.append((seed, opts, "no WARNING", out[out.index("WARNING"):]))
+                    for kind, slot, s, rel in planted:
+                        if slot == "git content" and not opts:
+                            ok = (re.search(r"^ +%s: \d+ match" % re.escape(rel), out, re.M) is None
+                                  and "  Git stores and .git folders, not searched (add --history): 1\n" in out)
+                            want = "named on the counted git line, not opened"
+                        elif slot == "git content":
+                            ok, want = self.outcome(out, "content", rel), "a match line for this path in git history"
+                        elif slot == "named":
+                            ok = ("\n    %s\n" % rel) in (self.section(out, self.NAMED_ONLY[kind]) + "\n")
+                            want = "named under %r" % self.NAMED_ONLY[kind].strip()
+                        elif slot == "inside an unreadable folder":
+                            ok = ("Not readable: " in out and rel in out.split("Not readable: ")[1].split("\n")[0]
+                                  and rel + "/inside.md" not in out)
+                            want = "the folder on the Not readable line; nothing inside matched"
+                        else:
+                            ok = self.outcome(out, slot, rel)
+                            want = "a name match for this path" if slot == "name" else "a match line for this path"
+                        if not ok:
+                            failures.append((seed, opts, kind, rel, s, want))
+            finally:
+                for m in made:
+                    m.chmod(0o755)
+        for line in log:
+            print(line)
+        expect = set(self.KINDS) | {"NFC/NFD twin"}
+        if os.geteuid() == 0:
+            expect -= {"unreadable folder", "unreadable file"}
+        self.assertEqual(expect - kinds, set(), "kinds never generated")
+        self.assertEqual(failures, [], "\n".join(map(str, failures)))
 
 
 class Check(Base):
