@@ -513,7 +513,6 @@ class Subject:
 
     def __init__(self, text):
         self.text, self.words = text, text.split()
-        seps = JOINERS
         branches, self.pieces, self.reach = [], set(), 0
         for k, (enc, unit) in enumerate(ENCODINGS):
             alts = []
@@ -533,7 +532,7 @@ class Subject:
                 alts.append(word)
             if not alts:
                 continue  # the subject cannot be written in this encoding
-            sep = joins(seps, enc)
+            sep = joins(JOINERS, enc)
             body = sep.join(b"".join(b"(?:" + b"|".join(map(re.escape, a)) + b")" for a in word) for word in alts)
             if not partial:
                 letter = (b"[A-Za-z0-9]", b"[A-Za-z0-9]\\x00", b"\\x00[A-Za-z0-9]")[(k > 1) + (k > 2)]
@@ -583,18 +582,17 @@ def matches(subj, data, low):
     return [m for a, b in windows(subj, data, low) for m in subj.rx.finditer(data, a, b)]
 
 
-TEXT = [Subject(t) for t in terms]
-NAME = TEXT  # one rule for contents and names (v1.17.2)
+TEXT = [Subject(t) for t in terms]  # one rule for contents and names (v1.17.2)
 
 
-def all_matches(data, names=False):
-    """Every match in raw bytes. names is kept for callers; contents and names share one rule now."""
+def all_matches(data):
+    """Every match in raw bytes."""
     low = data.lower()
     return [m for s in TEXT for m in matches(s, data, low)]
 
 
 def name_matches(name):
-    return any(s.rx is not None and s.rx.search(name) for s in NAME)
+    return any(s.rx is not None and s.rx.search(name) for s in TEXT)
 
 
 def snippet(line, pos, width=110):
@@ -705,10 +703,10 @@ def name_one(kind, rels, show=None):
     named_rels[len(named) - 1] = rels
 
 
-def scan(rel, data, names=False):
+def scan(rel, data):
     """The one call that runs the matcher on a file's bytes. It records the file's exact path."""
     content_seen.add(rel)
-    return all_matches(data, names)
+    return all_matches(data)
 
 
 # ---- The listing: every entry on disk, from os.walk ------------------------------------------------
@@ -864,7 +862,7 @@ def account(rel, full, ignored=False, why=None, store=None, inside=None):
     if why:
         name_one(why, rel)
     if store is not None:  # a file in a git folder: listed with that store's history
-        found = scan(rel, data, names=True)
+        found = scan(rel, data)
         if found:
             n = len({m.span() for m in found})
             show = "%s/%s" % (os.path.basename(store), inside)
