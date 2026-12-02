@@ -1201,6 +1201,29 @@ class Find(Base):
         self.assertIn("    acme/t/hit.jsonl: 1 match\n", out)
         self.assertNotIn("miss.jsonl", out)
 
+    def test_a_backslash_that_starts_a_json_escape_does_not_join(self):
+        """A backslash on its own joins two words, but not where it starts a JSON escape: in "Bo\\tom" the
+        escape's letter is not the first letter of a second word (v1.17.2 PR review). A backslash before a
+        capital letter, or before another backslash (JSON inside JSON), still joins."""
+        self.write("acme/PROJECT.md", "# p\n")
+        rows = [  # (file, text, subject, matches)
+            ("acme/bs/tab.jsonl", '{"t": "Escbo\\tescom"}\n', "Escbo Tescom", 0),
+            ("acme/bs/nl.jsonl", '{"t": "Escsam\\nescancy"}\n', "Escsam Nescancy", 0),
+            ("acme/bs/bsp.jsonl", '{"t": "Escbe\\bescom"}\n', "Escbe Bescom", 0),
+            ("acme/bs/uni.jsonl", '{"t": "Escfu\\u0041esc"}\n', "Escfu U0041esc", 0),
+            ("acme/bs/path.txt", "C:\\Escwin\\Nescpath\n", "Escwin Nescpath", 1),
+            ("acme/bs/nested.jsonl", '{"t": "Escnest\\\\nNescjson"}\n', "Escnest Nescjson", 1),
+        ]
+        for rel, text, _, _ in rows:
+            self.write(rel, text)
+        self.commit("add")
+        for rel, _, subject, n in rows:
+            out = self.find("--all", subject)
+            if n:
+                self.assertIn("    %s: 1 match\n" % rel, out)
+            else:
+                self.assertNotIn(rel, out)
+
     def test_terms_on_standard_input(self):
         """With "-", the terms are read one per line from standard input, so they stay out of shell
         history. Blank lines are skipped. Terms on the command line still win."""

@@ -43,6 +43,13 @@ stop inside a run of multi-byte joiners ("…" twelve times) and miss the second
 every joiner, 12 in a row, in each encoding, gives the same result with and without the pre-check; a
 run of 40 doubly escaped line breaks finishes in 0.5 s (the test allows 30 s).
 
+A third was found in the pull request's review and fixed: a backslash joined two words even where it
+starts a JSON escape, so the escape's letter began the second word (`"Bo\tom"`, a TAB then "om", matched
+"Bo Tom"). A backslash now joins only where it is not followed by `b`, `f`, `n`, `r`, `t`, or `u` and four
+hex digits. `C:\Sam\Nancy` and JSON inside JSON (`\\n` between the words) still match. A Windows path
+whose next folder starts with one of those letters (`sam\nancy` for "Sam Nancy") does not; v1.17.1 did
+not find it either.
+
 Over-matching grows a little: "Alice.Smith" and "Alice—Smith" now match "Alice Smith". Still not
 matched: HTML entities (`&nbsp;`) and %-encoding (`%20`).
 

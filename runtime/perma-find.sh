@@ -408,14 +408,21 @@ def alt(strings, enc):
 
 def joins(seps, enc):
     """What may join two words, in this encoding: a run of any of these, mixed.
-    - A joiner (JOINERS): whitespace, punctuation, or an ASCII character that is not a letter or digit.
+    - A joiner (JOINERS): whitespace, punctuation, or an ASCII character that is not a letter or digit. A
+      backslash joins only where it does not start a JSON escape.
     - JSON-escaped whitespace: a backslash, then an escape from ESCAPES. More backslashes before it (JSON
       inside JSON) are joiners themselves, so a run of backslashes can be read only one way: with "one
       or more" here as well, a long run could be split in exponentially many ways (a hang, v1.17.2 review).
     - A line break, then the line-number prefix of Claude Code's file-read output: spaces, digits, then
       a TAB or the arrow. The line break, the TAB and the arrow may each be raw or JSON-escaped."""
-    raw = b"|".join(re.escape(b) for b in sorted({encode(s, enc) for s in seps} - {None}))
     one = re.escape(encode("\\", enc))
+    # A backslash on its own joins only where it does not start a JSON escape (b, f, n, r, t, or u and four
+    # hex digits, as in edge_before). Else in "Bo\tom" the backslash would join and the escape's letter would
+    # start the next word ("Bo Tom", v1.17.2 PR review). Fixed width, so a backslash run is still read one way.
+    lone = (one + b"(?!" + alt("bfnrt", enc) + b"|" + alt(["u"], enc) + alt("0123456789abcdefABCDEF", enc)
+            + b"{4})")
+    raw = b"|".join([re.escape(b) for b in sorted({encode(s, enc) for s in seps if s != "\\"} - {None})]
+                    + [lone])
     bs = b"(?:" + one + b")+"  # only after the digits of a prefix, where no other joiner can start
     arrow = b"|".join(x for x in (alt([ARROW, "\t"], enc), bs + alt(["u%04x" % ord(ARROW), "t", "u0009"], enc)) if x)
     prefix = (b"(?:" + alt(["\n"], enc) + b"|" + one + alt(["n"], enc) + b")" + alt([" "], enc) + b"*"
