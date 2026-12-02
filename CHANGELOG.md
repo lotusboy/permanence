@@ -14,9 +14,7 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
-## [Unreleased]
-
-### 1.17.0 (in progress) — `/perma-find`: where does a person appear?
+## [1.17.0] — `/perma-find`: where does a person appear?
 
 **New: `/perma-find`.** It shows where a person (or any string) appears in Permanence. It is read-only.
 It is for minimisation, and for finding everything before an erasure.
@@ -74,6 +72,9 @@ path, so two names that differ only in Unicode form are two entries.
 
 **For the erasure tool (perma-forget, planned).** It flags files with NUL bytes, file names that match,
 and every nested repository. Each needs different handling when erasing.
+
+`/perma-forget` (erasure) is not in this release. v1.16.0 said the two would ship together; perma-find
+ships alone because it is useful on its own, for minimisation. perma-forget comes in a later release.
 
 **Complete output.** Every list shows its count. `--all` shows every item of every list. The last line
 counts the files and objects searched, the items named, and the repositories.
