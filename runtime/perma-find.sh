@@ -346,9 +346,17 @@ SPACES = sorted(set(re.findall(r"\s", ALL)))  # every whitespace character (the 
 # ASCII character that is not a letter or digit ("+", "|", "~" ...). A rule, not a list of cases.
 JOINERS = sorted(set(SPACES) | {c for c in ALL if unicodedata.category(c).startswith("P")}
                  | {chr(i) for i in range(32, 127) if not chr(i).isalnum()})
-# JSON's escaped form of each whitespace character, as it follows the backslash: n, r, t, f, and the
-# \uXXXX form in lower- or upper-case hex. JSON inside a JSON string has more backslashes before it.
-ESCAPES = sorted({"n", "r", "t", "f"} | {h % ord(c) for c in SPACES for h in ("u%04x", "u%04X")})
+# JSON's escaped form of each whitespace character and each non-ASCII joiner, as it follows the backslash:
+# n, r, t, f, and the \uXXXX form in lower- or upper-case hex (a character above U+FFFF as a surrogate
+# pair, 🐀). json.dumps writes every non-ASCII character so by default: "Zed—Quorn" holds
+# "Zed Quorn" (v1.17.2 PR review). JSON inside a JSON string has more backslashes before it.
+def _json_u(c, h):
+    u = c.encode("utf-16-be")
+    return "u" + "\\u".join(h % int.from_bytes(u[i:i + 2], "big") for i in range(0, len(u), 2))
+
+
+ESCAPES = sorted({"n", "r", "t", "f"} | {_json_u(c, h) for c in set(SPACES) | {c for c in JOINERS if not c.isascii()}
+                                         for h in ("%04x", "%04X")})
 ARROW = "→"  # Claude Code's file-read output: spaces, the line number, then a TAB (today) or this arrow (older)
 COMPOSED = {}  # a character -> the other single characters that normalise to it (the Ohm sign -> Omega)
 for _x in ALL:
@@ -410,7 +418,7 @@ def joins(seps, enc):
     """What may join two words, in this encoding: a run of any of these, mixed.
     - A joiner (JOINERS): whitespace, punctuation, or an ASCII character that is not a letter or digit. A
       backslash joins only where it does not start a JSON escape.
-    - JSON-escaped whitespace: a backslash, then an escape from ESCAPES. More backslashes before it (JSON
+    - JSON-escaped whitespace or non-ASCII punctuation: a backslash, then an escape from ESCAPES. More backslashes before it (JSON
       inside JSON) are joiners themselves, so a run of backslashes can be read only one way: with "one
       or more" here as well, a long run could be split in exponentially many ways (a hang, v1.17.2 review).
     - A line break, then the line-number prefix of Claude Code's file-read output: spaces, digits, then

@@ -326,6 +326,13 @@ class Find(Base):
         ("Latin-1: an en dash", "acme/join/uni-latin1.txt", "Bo–Escendash\n".encode("cp1252"), "Bo Escendash"),
         ("JSON: a dash right after an escaped line break", "acme/join/esc.jsonl",
          b'{"t": "x\\nCy-Escjson"}\n', "Cy Escjson"),
+        # v1.17.2 PR review: JSON-escaped punctuation joins too (json.dumps writes non-ASCII so by default).
+        ("JSON: an escaped em dash", "acme/join/escdash.jsonl", b'{"t": "Ivo\\u2014Escjsondash"}\n',
+         "Ivo Escjsondash"),
+        ("JSON: an escaped curly apostrophe", "acme/join/escapos.jsonl", b'{"t": "Jem\\u2019Escjsonapos"}\n',
+         "Jem Escjsonapos"),
+        ("JSON: escaped punctuation above U+FFFF (a surrogate pair, upper-case hex)", "acme/join/escastral.jsonl",
+         b'{"t": "Kai\\uD800\\uDD00Escjsonastral"}\n', "Kai Escjsonastral"),
     ]
 
     def test_guard_working_tree_every_shape_in_every_place(self):

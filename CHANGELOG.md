@@ -25,7 +25,8 @@ names. Two words of a subject are joined by any run of:
 - whitespace (a line break and a non-breaking space included);
 - any punctuation character: Unicode category P, so `-`, `_`, `/`, `.`, `'`, `—`, `–`, `·` and the rest;
 - any other ASCII character that is not a letter or digit: `+`, `|`, `~`, `$`, `<`, `=`, `>`, `^`, `` ` ``;
-- the escaped and file-read forms v1.17.1 added.
+- the escaped and file-read forms v1.17.1 added, and now JSON's escaped form of any non-ASCII
+  punctuation too (`—`, `’`: `json.dumps` writes every non-ASCII character so by default).
 
 It holds in every encoding perma-find reads, in the working tree and in git history. The change only
 adds matches: every earlier guard row passes unchanged; 11 new guard rows (link, path, slash, dot, plus,
@@ -50,7 +51,11 @@ hex digits. `C:\Sam\Nancy` and JSON inside JSON (`\\n` between the words) still 
 whose next folder starts with one of those letters (`sam\nancy` for "Sam Nancy") does not; v1.17.1 did
 not find it either.
 
-Over-matching grows a little: "Alice.Smith" and "Alice—Smith" now match "Alice Smith". Still not
+Over-matching grows: any joiner now joins, so a match can cross a comma ("attendees: Sam, Lee and
+Ann" matches "Sam Lee"), the end of a sentence ("I met Sam. Lee said hi."), adjacent table cells
+(`| Sam | Lee |`) or folders in a path: `acme/sam/lee.md` is listed under "File names that match" and as
+a path rename, though neither `sam` nor `lee.md` holds the name. For a find tool an extra match is the
+safe direction; read these before acting on them. "Alice.Smith" and "Alice—Smith" match too. Still not
 matched: HTML entities (`&nbsp;`) and %-encoding (`%20`).
 
 ## [1.17.1] — `/perma-find`: names in JSON and file-read text are found, and terms stay out of shell history; the PM role watches agent spend
