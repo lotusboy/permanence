@@ -409,15 +409,18 @@ def alt(strings, enc):
 def joins(seps, enc):
     """What may join two words, in this encoding: a run of any of these, mixed.
     - A joiner (JOINERS): whitespace, punctuation, or an ASCII character that is not a letter or digit.
-    - JSON-escaped whitespace: one or more backslashes, then an escape from ESCAPES.
+    - JSON-escaped whitespace: a backslash, then an escape from ESCAPES. More backslashes before it (JSON
+      inside JSON) are joiners themselves, so a run of backslashes can be read only one way: with "one
+      or more" here as well, a long run could be split in exponentially many ways (a hang, v1.17.2 review).
     - A line break, then the line-number prefix of Claude Code's file-read output: spaces, digits, then
       a TAB or the arrow. The line break, the TAB and the arrow may each be raw or JSON-escaped."""
     raw = b"|".join(re.escape(b) for b in sorted({encode(s, enc) for s in seps} - {None}))
-    bs = b"(?:" + re.escape(encode("\\", enc)) + b")+"
+    one = re.escape(encode("\\", enc))
+    bs = b"(?:" + one + b")+"  # only after the digits of a prefix, where no other joiner can start
     arrow = b"|".join(x for x in (alt([ARROW, "\t"], enc), bs + alt(["u%04x" % ord(ARROW), "t", "u0009"], enc)) if x)
-    prefix = (b"(?:" + alt(["\n"], enc) + b"|" + bs + alt(["n"], enc) + b")" + alt([" "], enc) + b"*"
+    prefix = (b"(?:" + alt(["\n"], enc) + b"|" + one + alt(["n"], enc) + b")" + alt([" "], enc) + b"*"
               + alt("0123456789", enc) + b"+(?:" + arrow + b")")
-    return b"(?:" + raw + b"|" + bs + alt(ESCAPES, enc) + b"|" + prefix + b")+"
+    return b"(?:" + raw + b"|" + one + alt(ESCAPES, enc) + b"|" + prefix + b")+"
 
 
 def edge_before(k, enc):
@@ -437,26 +440,38 @@ ONEBYTE = {f for f in _FORMS if len(f) == 1}
 JOINFORMS = {f for f in _FORMS if len(f) > 1}  # 2 to 4 bytes each
 
 
+def covering(data, i):
+    """The start and end of a whole multi-byte joiner form (any encoding) that holds the byte at i, or
+    None. It may start before i: a single-byte step can leave the edge inside a joiner ("…" is E2 80 A6
+    in UTF-8, and 80 is a one-byte joiner elsewhere), so the step looks around i, not only from it."""
+    for k in (4, 3, 2):
+        for s in range(max(0, i - k + 1), i + 1):
+            if data[s:s + k] in JOINFORMS:
+                return s, s + k
+    return None
+
+
 def widen(data, a, b, sepbytes):
-    """a moved back and b moved forward over any run of joiner bytes: a byte in sepbytes, or a whole
-    multi-byte form of a joiner in any encoding."""
+    """a moved back and b moved forward over any run of joiners: a whole multi-byte joiner form that
+    holds the next byte (tried first), or a byte in sepbytes. Never narrower than v1.17.1's window,
+    which stepped over sepbytes alone."""
     while a > 0:
-        if data[a - 1] in sepbytes:
+        c = covering(data, a - 1)
+        if c:
+            a = c[0]
+        elif data[a - 1] in sepbytes:
             a -= 1
-            continue
-        k = next((k for k in (2, 3, 4) if a >= k and data[a - k:a] in JOINFORMS), 0)
-        if not k:
+        else:
             break
-        a -= k
     n = len(data)
     while b < n:
-        if data[b] in sepbytes:
+        c = covering(data, b)
+        if c:
+            b = c[1]
+        elif data[b] in sepbytes:
             b += 1
-            continue
-        k = next((k for k in (2, 3, 4) if data[b:b + k] in JOINFORMS), 0)
-        if not k:
+        else:
             break
-        b += k
     return a, b
 
 

@@ -29,8 +29,19 @@ names. Two words of a subject are joined by any run of:
 
 It holds in every encoding perma-find reads, in the working tree and in git history. The change only
 adds matches: every earlier guard row passes unchanged; 11 new guard rows (link, path, slash, dot, plus,
-pipe, em dash, middle dot, UTF-16, Windows-1252, JSON) each fail on v1.17.1; on 1,500 fuzzed files no file lost
-a match and about twice as many were found. Speed: unchanged (a 5,600-entry store with history: 12.1 s before, 11.5 s after).
+pipe, em dash, middle dot, UTF-16, Windows-1252, JSON) each fail on v1.17.1; on 3,000 fuzzed files no file lost
+a match and about twice as many were found. Speed: unchanged (a 5,600-entry store with history: 12.9 s before and after).
+
+One count can fall: in a file inside a git folder, two overlapping matches of a subject with a repeated
+word were each counted before, one by the contents rule and one by the name rule ("Bo Bo" in
+`Bo_Bo Bo`: 2), and are counted once now (1).
+The file is still listed.
+
+Two faults in the first build of this release were found in review and fixed before release: a long
+run of backslashes (JSON inside JSON) made the match slow down exponentially, and the pre-check could
+stop inside a run of multi-byte joiners ("…" twelve times) and miss the second word. Each has a test:
+every joiner, 12 in a row, in each encoding, gives the same result with and without the pre-check; a
+run of 40 doubly escaped line breaks finishes in 0.5 s (the test allows 30 s).
 
 Over-matching grows a little: "Alice.Smith" and "Alice—Smith" now match "Alice Smith". Still not
 matched: HTML entities (`&nbsp;`) and %-encoding (`%20`).
