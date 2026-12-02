@@ -41,8 +41,9 @@ row, in the working tree and in history.
 
 **New: terms at a prompt.** Run `perma-find.sh` with no terms in a terminal, and it asks for them, one per
 line; a blank line starts the search. The terms then stay out of shell history. A term typed on the
-command line is saved there. With `-` in place of the terms, it reads them from standard input, one per
-line, to its end (`printf '%s\n' "Alice Smith" | perma-find.sh -`). With no terms, no `-` and no
+command line is saved there. With `-`, it reads terms from standard input, one per line, to its end, and
+adds them to any terms on the command line (`printf '%s\n' "Alice Smith" | perma-find.sh -`). A term
+read there that is not valid UTF-8 stops the run (exit 2), since it would match nothing. With no terms, no `-` and no
 terminal, it prints its usage line and exits 2: it never waits on standard input unasked, so a caller
 whose input stays open (ssh, a script) cannot hang it. Terms on the command line still work, and
 `--people` is unchanged.

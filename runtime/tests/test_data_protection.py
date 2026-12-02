@@ -1158,6 +1158,15 @@ class Find(Base):
         code, out, err = self.run_script(FIND, "Wes Nobody", input="Yara Stdin\n")
         self.assertIn('perma-find: "Wes Nobody"\n', out)
         self.assertIn("In Permanence's files: no matches.", out)
+        # With "-", terms from standard input add to the command-line terms; none is dropped.
+        code, out, err = self.run_script(FIND, "Wes Nobody", "-", input="Yara Stdin\nWes Nobody\n")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn('perma-find: "Wes Nobody", "Yara Stdin"\n', out)
+        self.assertIn("acme/LOG.md: 1 match", out)
+        # A term that is not valid UTF-8 would match nothing: it stops the run instead.
+        p = subprocess.run(["bash", str(FIND), "-"], input=b"Yara \xff\n", capture_output=True, env=self.env)
+        self.assertEqual(p.returncode, 2)
+        self.assertIn(b"not valid UTF-8", p.stderr)
         p = subprocess.run(["bash", "-c", 'exec <&-; bash "$0" "Yara Stdin"', str(FIND)], capture_output=True,
                            text=True, env=self.env)  # a closed standard input: terms on the command line work
         self.assertEqual((p.returncode, p.stderr), (0, ""))

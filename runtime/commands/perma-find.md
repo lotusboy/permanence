@@ -14,8 +14,8 @@ everything before erasing or correcting it.
    - If the owner runs it in a terminal themselves, tell them to run it with no terms:
      `~/permanence/runtime/perma-find.sh` asks for them at a prompt, one per line, and a blank line
      starts the search. The terms then stay out of shell history; a term typed on the command line is
-     saved there. With `-` in place of the terms, it reads them from standard input, one per line,
-     to its end. With no terms, no `-` and no terminal, it prints its usage line and exits 2.
+     saved there. With `-`, it reads terms from standard input, one per line, to its end, and adds
+     them to any terms on the command line. A term read that is not valid UTF-8 stops it (exit 2). With no terms, no `-` and no terminal, it prints its usage line and exits 2.
    - When you (the agent) run it, always pass the terms on the command line. Never run it with no
      terms: it would print its usage line and stop.
    - Add `--history` to search git history too. It reads every object in each git store: every old

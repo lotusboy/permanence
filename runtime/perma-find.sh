@@ -9,7 +9,8 @@
 #       Every alias is searched (a person may be a name, initials and an email).
 #       With no subject on the command line, in a terminal, it asks for the terms at a prompt, one per
 #       line, and a blank line starts the search. With "-", it reads them one per line from standard
-#       input, to its end (printf '%s\n' "Alice Smith" "AS" | perma-find.sh -). Otherwise, with no
+#       input, to its end (printf '%s\n' "Alice Smith" "AS" | perma-find.sh -), and adds them to any
+#       terms on the command line. A term read that is not valid UTF-8 stops it (exit 2). Otherwise, with no
 #       subject, it prints the usage line and exits 2: it never waits on standard input unasked. In a
 #       terminal, run it with no terms, so they stay out of shell history: a term typed on the command
 #       line is saved there.
@@ -205,8 +206,13 @@ def read_terms():
             out.append(unicodedata.normalize("NFC", line.strip()))
 
 
-if not people and not terms:
-    terms = read_terms()
+if not people and (not terms or from_stdin):
+    read = read_terms()
+    if any("�" in t for t in read):  # input that is not UTF-8 would become a term that matches nothing
+        print("perma-find: a term read from standard input is not valid UTF-8; nothing was searched.",
+              file=sys.stderr)
+        sys.exit(2)
+    terms += [t for t in read if t not in terms]  # with "-", these add to the command-line terms
 
 PRECHECK = os.environ.get("PERMA_FIND_NO_PRECHECK") != "1"
 TOP = os.path.realpath(PERMA)
