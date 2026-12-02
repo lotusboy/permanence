@@ -46,8 +46,7 @@ everything before erasing or correcting it.
      inside it. An entry whose own name also matches is listed on its own line.
 5. **Say what it cannot find**, once. It cannot find: a person it wasn't told about; a description that
    identifies someone without naming them; anything outside `~/permanence`; text inside compressed
-   files; a name split by anything but whitespace (raw or JSON-escaped) or a file-read line prefix; a
-   name in an encoding other than UTF-8, Windows-1252 (Latin-1), UTF-16 or JSON's `\uXXXX` escapes; a
+   files; a name whose words touch with nothing between them (`AliceSmith`); a name in an encoding other than UTF-8, Windows-1252 (Latin-1), UTF-16 or JSON's `\uXXXX` escapes; a
    name written as HTML entities (`&eacute;`, `&nbsp;`) or %-encoding (`%C3%A9`, `%20`); an object
    git's folder listings refer to but that is missing from the store. Without `--history`, it does
    not search git history.
@@ -57,10 +56,16 @@ everything before erasing or correcting it.
 - Case does not matter, letter by letter (non-ASCII letters too). It is not full case folding:
   "ß" does not match "SS".
 - An accented letter matches however it is stored (composed or decomposed).
-- Words match across a line break or a non-breaking space.
-- Words match across whitespace in JSON's escaped form: `\n`, `\r`, `\t`, `\f`, and `\uXXXX` for any
-  whitespace character, in either case of hex (`\u00a0`, `\u00A0`). JSON inside a JSON string has more
-  backslashes (`\\n`); any number match.
+- Words match across any run of whitespace (a line break and a non-breaking space too), punctuation
+  (`-`, `_`, `/`, `.`, `—`, `·` and the rest), or any other ASCII character that is not a letter or
+  digit (`+`, `|`). So a name in a link or a path is found: `[notes](alice-smith.md)`, `/alice_smith/`.
+- Because any of these joins two words, a match can cross a comma ("Sam, Lee and Ann" matches "Sam
+  Lee"), the end of a sentence ("met Sam. Lee said"), table cells (`| Sam | Lee |`) or folders in a path
+  (`acme/sam/lee.md`). These are extra matches; read them before acting on them.
+- Words match across JSON's escaped form of whitespace or non-ASCII punctuation: `\n`, `\r`, `\t`, `\f`,
+  and `\uXXXX` (`\u00A0`, `\u2014`), in either case of hex. JSON inside a JSON string has more
+  backslashes (`\\n`); any number match. A backslash on its own joins too, but not where it starts an
+  escape: `Bo\tom` does not match "Bo Tom".
 - Words match across a line break and the line-number prefix of Claude Code's file-read output: spaces,
   the line number, then a TAB (or "→" in older versions), raw or JSON-escaped (`\n    13\t`). So a name
   that wraps in a note is found where a file-read output of that note was saved.

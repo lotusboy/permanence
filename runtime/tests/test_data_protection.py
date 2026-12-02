@@ -312,6 +312,27 @@ class Find(Base):
          "    12\tmet Tam\n    13\tEsctabsix\n".encode("utf-16"), "Tam Esctabsix"),
         ("Latin-1: file-read lines in JSON, TAB escaped", "acme/esc/readtab-latin1.txt",
          '{"t": "12\\tmet Tèo\\n    13\\tEsctablat"}\n'.encode("cp1252"), "Tèo Esctablat"),
+        # v1.17.2: words joined by punctuation or an ASCII symbol, in contents as in names (one rule).
+        ("a link to a file named with a dash", "acme/join/link.md", b"see [notes](uma-escdash-notes.md)\n",
+         "Uma Escdash"),
+        ("a folder path with an underscore", "acme/join/path.md", b"in /x/vic_escunder/y\n", "Vic Escunder"),
+        ("a path with a slash", "acme/join/slash.md", b"at wes/escslash/z\n", "Wes Escslash"),
+        ("a dot, as in an address", "acme/join/dot.md", b"mail to xia.escdot today\n", "Xia Escdot"),
+        ("a plus", "acme/join/plus.md", b"with Yul+Escplus\n", "Yul Escplus"),
+        ("a pipe", "acme/join/pipe.md", b"| Dax|Escpipe |\n", "Dax Escpipe"),
+        ("an em dash", "acme/join/uni.md", "Zed—Escemdash\n".encode(), "Zed Escemdash"),
+        ("a middle dot", "acme/join/mid.md", "Fen·Escmiddot\n".encode(), "Fen Escmiddot"),
+        ("UTF-16: an em dash", "acme/join/uni16.txt", "Abe—Escemsix\n".encode("utf-16"), "Abe Escemsix"),
+        ("Latin-1: an en dash", "acme/join/uni-latin1.txt", "Bo–Escendash\n".encode("cp1252"), "Bo Escendash"),
+        ("JSON: a dash right after an escaped line break", "acme/join/esc.jsonl",
+         b'{"t": "x\\nCy-Escjson"}\n', "Cy Escjson"),
+        # v1.17.2 PR review: JSON-escaped punctuation joins too (json.dumps writes non-ASCII so by default).
+        ("JSON: an escaped em dash", "acme/join/escdash.jsonl", b'{"t": "Ivo\\u2014Escjsondash"}\n',
+         "Ivo Escjsondash"),
+        ("JSON: an escaped curly apostrophe", "acme/join/escapos.jsonl", b'{"t": "Jem\\u2019Escjsonapos"}\n',
+         "Jem Escjsonapos"),
+        ("JSON: escaped punctuation above U+FFFF (a surrogate pair, upper-case hex)", "acme/join/escastral.jsonl",
+         b'{"t": "Kai\\uD800\\uDD00Escjsonastral"}\n', "Kai Escjsonastral"),
     ]
 
     def test_guard_working_tree_every_shape_in_every_place(self):
@@ -1140,6 +1161,75 @@ class Find(Base):
         self.assertEqual(fast, self.find(*subjects, env=dict(self.env, PERMA_FIND_NO_PRECHECK="1")))
         missed = [rel for _, rel, _, _ in self.ESCAPED_ROWS if "    %s: 3 matches\n" % rel not in fast]
         self.assertEqual(missed, [], fast)
+
+    # -- v1.17.2 --
+
+    def test_every_joiner_in_a_long_run_is_found_with_and_without_the_pre_check(self):
+        """Every joiner the rule names, 12 in a row between the two words, in each encoding, and runs
+        that mix escaped line breaks with a dash. The pre-check's windows must step over every one."""
+        joiners = sorted({c for c in map(chr, range(0x110000)) if not 0xD800 <= ord(c) < 0xE000
+                          and (c.isspace() or unicodedata.category(c).startswith("P"))}
+                         | {chr(i) for i in range(32, 127) if not chr(i).isalnum()})
+        self.write("acme/PROJECT.md", "# p\n")
+        expect = {}
+        for enc in ("utf-8", "cp1252", "utf-16-le", "utf-16-be"):
+            lines = []
+            for c in joiners + ["\\\\n–\\n", "\\n—\\\\\\\\n"]:
+                line = "x Wyn" + (c * 12 if len(c) == 1 else c) + "Escrun x\n"
+                try:
+                    lines.append(line.encode(enc))
+                except UnicodeEncodeError:
+                    continue
+            rel = "acme/run/%s.txt" % enc
+            (self.perma / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.perma / rel).write_bytes(b"".join(lines))
+            expect[rel] = len(lines)
+        self.commit("add")
+        fast = self.find("--all", "Wyn Escrun")
+        self.assertEqual(fast, self.find("--all", "Wyn Escrun", env=dict(self.env, PERMA_FIND_NO_PRECHECK="1")))
+        for rel, n in expect.items():
+            self.assertIn("    %s: %d matches\n" % (rel, n), fast)
+
+    def test_long_backslash_runs_finish_quickly(self):
+        """A run of backslashes can be read one way only. v1.17.2's first build split it in exponentially
+        many ways when the second word did not follow: 21 s on one 63-byte line, doubling per group."""
+        self.write("acme/PROJECT.md", "# p\n")
+        group = b"\\\\\\\\n"
+        # the first word is the longer one, so the pre-check lets the file through to the full match
+        self.write("acme/t/miss.jsonl", (b'{"t": "Escslowyan' + group * 40 + b'end"}\n').decode())
+        self.write("acme/t/hit.jsonl", (b'{"t": "Escslowyan' + group * 40 + b'Bo"}\n').decode())
+        self.commit("add")
+        try:
+            p = subprocess.run(["bash", str(FIND), "--all", "Escslowyan Bo"], capture_output=True, text=True,
+                               env=self.env, input="", timeout=30)
+        except subprocess.TimeoutExpired:
+            self.fail("a backslash run made the matcher backtrack: over 30 s")
+        out = p.stdout
+        self.assertIn("    acme/t/hit.jsonl: 1 match\n", out)
+        self.assertNotIn("miss.jsonl", out)
+
+    def test_a_backslash_that_starts_a_json_escape_does_not_join(self):
+        """A backslash on its own joins two words, but not where it starts a JSON escape: in "Bo\\tom" the
+        escape's letter is not the first letter of a second word (v1.17.2 PR review). A backslash before a
+        capital letter, or before another backslash (JSON inside JSON), still joins."""
+        self.write("acme/PROJECT.md", "# p\n")
+        rows = [  # (file, text, subject, matches)
+            ("acme/bs/tab.jsonl", '{"t": "Escbo\\tescom"}\n', "Escbo Tescom", 0),
+            ("acme/bs/nl.jsonl", '{"t": "Escsam\\nescancy"}\n', "Escsam Nescancy", 0),
+            ("acme/bs/bsp.jsonl", '{"t": "Escbe\\bescom"}\n', "Escbe Bescom", 0),
+            ("acme/bs/uni.jsonl", '{"t": "Escfu\\u0041esc"}\n', "Escfu U0041esc", 0),
+            ("acme/bs/path.txt", "C:\\Escwin\\Nescpath\n", "Escwin Nescpath", 1),
+            ("acme/bs/nested.jsonl", '{"t": "Escnest\\\\nNescjson"}\n', "Escnest Nescjson", 1),
+        ]
+        for rel, text, _, _ in rows:
+            self.write(rel, text)
+        self.commit("add")
+        for rel, _, subject, n in rows:
+            out = self.find("--all", subject)
+            if n:
+                self.assertIn("    %s: 1 match\n" % rel, out)
+            else:
+                self.assertNotIn(rel, out)
 
     def test_terms_on_standard_input(self):
         """With "-", the terms are read one per line from standard input, so they stay out of shell

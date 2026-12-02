@@ -14,6 +14,50 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [1.17.2] — `/perma-find`: a name joined by punctuation is found
+
+**Fixed: a name joined by a dash, an underscore, a slash or other punctuation was missed in file
+contents, with no warning.** v1.17.1 joined the words of a subject, inside a file, only by whitespace
+(raw or escaped). File names already allowed `_`, `.` and `-`. So `[notes](alice-smith-notes.md)` in a
+note, or `/x/alice_smith/` in a path, held the name and perma-find found nothing there. Each review had
+found the next missing joiner; this release replaces the list with one rule, the same for contents and
+names. Two words of a subject are joined by any run of:
+- whitespace (a line break and a non-breaking space included);
+- any punctuation character: Unicode category P, so `-`, `_`, `/`, `.`, `'`, `—`, `–`, `·` and the rest;
+- any other ASCII character that is not a letter or digit: `+`, `|`, `~`, `$`, `<`, `=`, `>`, `^`, `` ` ``;
+- the escaped and file-read forms v1.17.1 added, and now JSON's escaped form of any non-ASCII
+  punctuation too (`—`, `’`: `json.dumps` writes every non-ASCII character so by default).
+
+It holds in every encoding perma-find reads, in the working tree and in git history. The change only
+adds matches: every earlier guard row passes unchanged; 11 new guard rows (link, path, slash, dot, plus,
+pipe, em dash, middle dot, UTF-16, Windows-1252, JSON) each fail on v1.17.1; on 3,000 fuzzed files no file lost
+a match and about twice as many were found. Speed: unchanged (a 5,600-entry store with history: 12.9 s before and after).
+
+One count can fall: in a file inside a git folder, two overlapping matches of a subject with a repeated
+word were each counted before, one by the contents rule and one by the name rule ("Bo Bo" in
+`Bo_Bo Bo`: 2), and are counted once now (1).
+The file is still listed.
+
+Two faults in the first build of this release were found in review and fixed before release: a long
+run of backslashes (JSON inside JSON) made the match slow down exponentially, and the pre-check could
+stop inside a run of multi-byte joiners ("…" twelve times) and miss the second word. Each has a test:
+every joiner, 12 in a row, in each encoding, gives the same result with and without the pre-check; a
+run of 40 doubly escaped line breaks finishes in 0.5 s (the test allows 30 s).
+
+A third was found in the pull request's review and fixed: a backslash joined two words even where it
+starts a JSON escape, so the escape's letter began the second word (`"Bo\tom"`, a TAB then "om", matched
+"Bo Tom"). A backslash now joins only where it is not followed by `b`, `f`, `n`, `r`, `t`, or `u` and four
+hex digits. `C:\Sam\Nancy` and JSON inside JSON (`\\n` between the words) still match. A Windows path
+whose next folder starts with one of those letters (`sam\nancy` for "Sam Nancy") does not; v1.17.1 did
+not find it either.
+
+Over-matching grows: any joiner now joins, so a match can cross a comma ("attendees: Sam, Lee and
+Ann" matches "Sam Lee"), the end of a sentence ("I met Sam. Lee said hi."), adjacent table cells
+(`| Sam | Lee |`) or folders in a path: `acme/sam/lee.md` is listed under "File names that match" and as
+a path rename, though neither `sam` nor `lee.md` holds the name. For a find tool an extra match is the
+safe direction; read these before acting on them. "Alice.Smith" and "Alice—Smith" match too. Still not
+matched: HTML entities (`&nbsp;`) and %-encoding (`%20`).
+
 ## [1.17.1] — `/perma-find`: names in JSON and file-read text are found, and terms stay out of shell history; the PM role watches agent spend
 
 **Fixed: a name that wraps in JSON or in file-read output was missed, with no warning.** v1.17.0 joined
