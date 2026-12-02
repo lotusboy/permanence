@@ -14,7 +14,72 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
-## [Unreleased]
+## [1.17.0] — `/perma-find`: where does a person appear?
+
+**New: `/perma-find`.** It shows where a person (or any string) appears in Permanence. It is read-only.
+It is for minimisation, and for finding everything before an erasure.
+
+**What it searches.**
+- Every file git lists: tracked, new and ignored. There is no exception by name, suffix or kind:
+  `.DS_Store`, `*.lock`, `__pycache__/` and `*.pyc` are searched like any other file.
+- The same in each nested repository: a gitlink, an untracked repository, or one inside a tracked folder.
+- Every name on disk: every file, folder, link and special file, `.git` folders included, with or
+  without `--history` (so branch, tag, stash and worktree names too). A link's target text too.
+- With `--history`: every object in each git store. A git store is a `.git` folder, a bare repository,
+  or a submodule's store in `.git/modules`, even a deinitialised one. That is every old file version,
+  every old file name, every commit message and author line, the stash, the reflog and dangling
+  objects. It also searches every other file in each git folder: config, refs, logs, messages.
+- Without `--history`, the git folders are named as one counted line.
+
+**Every entry on disk is accounted for.** Every entry under Permanence has its name matched, and every
+file is searched or named, `.git` folders included. An entry is identified by the exact bytes of its
+path, so two names that differ only in Unicode form are two entries.
+- Every file goes through one step. A link is never followed. A FIFO or other special file is named
+  and never opened. A binary file is searched as raw bytes and named.
+- `find`, a separate program, lists the disk twice: every entry, and every file. The first list is
+  checked against the names matched, the second against the files searched or named, both ways. The
+  records are made where each action happens, not from a label. A WARNING line lists every difference.
+- A folder that cannot be read, or can be listed but not entered, is named and its name is matched.
+  A "Not readable:" line lists it.
+- A pack git cannot fully read is also searched as raw bytes.
+- A loose-object file git cannot read is searched as raw bytes. A store with a FIFO or another special
+  file among its objects is not given to git, which would block; the store is named.
+- `--people` decodes PEOPLE.md line by line (UTF-8, else Windows-1252), so one Latin-1 line does not
+  garble the rest.
+- `--people` reads a PEOPLE.md link at its target if that is inside Permanence. A link leading outside
+  or to nothing is named, not read.
+- A worktree inside Permanence is a nested repository. Its store is the main repository's.
+- An object that git's folder listings refer to but that is missing is not reported.
+
+**What counts as a match.**
+- Bytes in UTF-8, Windows-1252 (Latin-1), UTF-16 LE or UTF-16 BE.
+- JSON's `\uXXXX` form of a non-ASCII letter.
+- Any case, letter by letter, non-ASCII letters too. It is not full case folding: "ß" does not match "SS".
+- An accented letter composed or decomposed.
+- Words joined by any whitespace, a line break or a non-breaking space. A lone CR is a line break too, for
+  line numbers and snippets.
+- A straight or a curly apostrophe.
+- Whole words: a match may not touch an ASCII letter or digit. "_" is a word edge. This can over-match:
+  a Latin subject next to an accented letter matches too ("Jo" matches in "Joëlle").
+
+**What it names but does not search.**
+- Links. A link is never followed. Its target text is matched like a file name. A link leading outside
+  Permanence is named. A link to nothing is named with its target.
+- Binary files: NUL bytes, compressed formats, git packs, bundles and zlib. Their raw bytes are
+  searched; what is compressed inside is not seen.
+- Files it cannot read, and git stores git cannot fully read.
+- Without `--history`, the files in git folders, on one counted line (each one's name is still matched).
+
+**For the erasure tool (perma-forget, planned).** It flags files with NUL bytes, file names that match,
+and every nested repository. Each needs different handling when erasing.
+
+`/perma-forget` (erasure) is not in this release. v1.16.0 said the two would ship together; perma-find
+ships alone because it is useful on its own, for minimisation. perma-forget comes in a later release.
+
+**Complete output.** Every list shows its count. `--all` shows every item of every list. The last line
+counts the files and objects searched, the items named, and the repositories.
+
+No migration notes: nothing in your streams has to change.
 
 ## [1.16.1] — a v1.16.0 test failed inside installs without `example/`
 
