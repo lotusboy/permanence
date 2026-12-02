@@ -103,6 +103,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Scan for accidentally-personal content
+        env:
+          REDACTION_TERMS: ${{ secrets.REDACTION_TERMS }}
         run: |
           set -euo pipefail
           FAIL=0
@@ -110,9 +112,17 @@ jobs:
           # committed filename. Low real-world odds against this repo's own file list, but cheap
           # and correct to fix.
 
-          # the pre-rebrand machine username this project's history involved — should never appear
-          if git ls-files -z '*.md' '*.sh' '*.py' '*.txt' ':!:example/**' | xargs -0 grep -nF "sloftus"; then
-            echo "Found a stale 'sloftus' username reference"; FAIL=1
+          # private terms that should never appear (such as a former machine username). They live in
+          # the REDACTION_TERMS repository secret, one per line, so this file does not have to name
+          # them. A pull request from a fork gets no secrets: there the check is skipped with a notice.
+          if [ -n "${REDACTION_TERMS:-}" ]; then
+            TERMS=$(mktemp)
+            printf '%s\n' "$REDACTION_TERMS" | sed '/^[[:space:]]*$/d' > "$TERMS"
+            if git ls-files -z '*.md' '*.sh' '*.py' '*.txt' ':!:example/**' | xargs -0 grep -nF -f "$TERMS"; then
+              echo "Found a private term from the REDACTION_TERMS secret"; FAIL=1
+            fi
+          else
+            echo "::notice::REDACTION_TERMS is not set; the private-term check was skipped"
           fi
 
           # email addresses, excluding the known-safe ones this repo legitimately uses
