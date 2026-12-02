@@ -117,8 +117,11 @@ jobs:
           # them. A pull request from a fork gets no secrets: there the check is skipped with a notice.
           if [ -n "${REDACTION_TERMS:-}" ]; then
             TERMS=$(mktemp)
-            printf '%s\n' "$REDACTION_TERMS" | sed '/^[[:space:]]*$/d' > "$TERMS"
-            if git ls-files -z '*.md' '*.sh' '*.py' '*.txt' ':!:example/**' | xargs -0 grep -nF -f "$TERMS"; then
+            # one term per line: drop Windows line endings, surrounding spaces and blank lines
+            printf '%s\n' "$REDACTION_TERMS" | tr -d '\r' \
+              | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; /^$/d' > "$TERMS"
+            # -l prints file names only, so a matching line (and the term) never reaches the public log
+            if git ls-files -z '*.md' '*.sh' '*.py' '*.txt' ':!:example/**' | xargs -0 grep -liF -f "$TERMS"; then
               echo "Found a private term from the REDACTION_TERMS secret"; FAIL=1
             fi
           else
