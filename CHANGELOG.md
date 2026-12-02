@@ -57,6 +57,11 @@ and also named. The heading now counts only the items not searched, and gives th
 the other Unicode form found the first twin itself. The check is now by exact bytes, so the twin is
 planted where the file system keeps both forms (CI's Linux job), and the test asserts it was.
 
+**PM role: watch an agent's spend.** An agent cannot see its own token use, so a brief's stop line was a
+guess, and agents' own counts ran well under the harness's. The PM role (`runtime/roles/pm.md` §1) now reads
+the size of the agent's transcript file while it runs (about 9 bytes per token), and tells the agent to
+stop and write up at its stop line.
+
 No migration notes: nothing in your streams has to change.
 
 ## [1.17.0] — `/perma-find`: where does a person appear?
