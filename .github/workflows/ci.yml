@@ -113,8 +113,13 @@ jobs:
           # and correct to fix.
 
           # every tracked file outside example/, whatever its extension (scripts without one,
-          # workflow .yml files and dotfiles included); -I skips binary files
-          scan() { git ls-files -z ':!:example/**' | xargs -0 grep -I "$@"; }
+          # workflow .yml files and dotfiles included); -I skips binary files.
+          # Each check decides on what grep printed, not on its exit status: grep exits 2 when it
+          # cannot read one entry (a dangling symlink, a submodule) even if it found a match
+          # elsewhere, and that would hide the match. Read errors are kept in $ERRS instead, and
+          # any read error fails the job, so a file that was not scanned is never silent.
+          ERRS=$(mktemp)
+          scan() { { git ls-files -z ':!:example/**' | xargs -0 grep -I "$@"; } 2>>"$ERRS" || true; }
 
           # private terms that should never appear (such as a former machine username). They live in
           # the REDACTION_TERMS repository secret, one per line, so this file does not have to name
@@ -125,22 +130,34 @@ jobs:
             printf '%s\n' "$REDACTION_TERMS" | tr -d '\r' \
               | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; /^$/d' > "$TERMS"
             # -l prints file names only, so a matching line (and the term) never reaches the public log
-            if scan -liF -f "$TERMS"; then
+            HITS=$(scan -liF -f "$TERMS")
+            if [ -n "$HITS" ]; then
+              printf '%s\n' "$HITS"
               echo "Found a private term from the REDACTION_TERMS secret"; FAIL=1
             fi
           else
             echo "::notice::REDACTION_TERMS is not set; the private-term check was skipped"
           fi
 
-          # email addresses, excluding the known-safe ones this repo legitimately uses
-          if scan -nE '[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}' \
-              | grep -vE 'ci@example\.com|users\.noreply\.github\.com|@fsf\.org'; then
+          # email addresses, excluding the known-safe ones this repo legitimately uses. -o prints
+          # each address on its own line, so an allowed address cannot hide another on the same line.
+          HITS=$(scan -noE '[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}' \
+            | { grep -vE '(:ci@example\.com|@users\.noreply\.github\.com|@fsf\.org)$' || true; })
+          if [ -n "$HITS" ]; then
+            printf '%s\n' "$HITS"
             echo "Found an email address outside the allow-list"; FAIL=1
           fi
 
           # common secret/API-key shapes
-          if scan -nE '(AKIA[0-9A-Z]{16}|sk-[a-zA-Z0-9]{20,}|ghp_[a-zA-Z0-9]{36})'; then
+          HITS=$(scan -nE '(AKIA[0-9A-Z]{16}|sk-[a-zA-Z0-9]{20,}|ghp_[a-zA-Z0-9]{36})')
+          if [ -n "$HITS" ]; then
+            printf '%s\n' "$HITS"
             echo "Found a string matching a known API-key pattern"; FAIL=1
+          fi
+
+          if [ -s "$ERRS" ]; then
+            cat "$ERRS"
+            echo "grep could not read some tracked files, so they were not scanned"; FAIL=1
           fi
 
           if [ "$FAIL" -eq 0 ]; then echo "Redaction scan passed"; fi
