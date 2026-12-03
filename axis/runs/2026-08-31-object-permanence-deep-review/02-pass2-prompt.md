@@ -6,7 +6,7 @@ analytical lenses — you will never see its output and it will never see yours.
 
 ## Repository
 
-`/Users/lotusboy/workspaces/object-permanence`
+`~/workspaces/object-permanence`
 
 All paths below are relative to that root.
 

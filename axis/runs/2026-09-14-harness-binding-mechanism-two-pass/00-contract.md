@@ -5,7 +5,7 @@ AXES:         Pass 1: Seven Factors of Awakening + Genba, Fowler's Refactoring C
               Pre-mortem + Muda, MECE + Pyramid Principle
               Pass 2: Genba + Shoshin, Andon + Chaos Engineering, Poka-yoke
 TARGET:       PR #13 — the full diff from `main` (81eef19) to `add-roadmap-and-adapter-designs`
-              (1a43d4c) in /Users/lotusboy/workspaces/permanence. 33 files, ~2,700 insertions,
+              (1a43d4c) in ~/workspaces/permanence. 33 files, ~2,700 insertions,
               41 commits. Primary: the mechanism and its five implementations —
               runtime/lib/block-merge.sh, runtime/install.sh, runtime/bindings/**/* (detect/wire
               scripts and hook translators for claude-code, antigravity, devin, cursor),

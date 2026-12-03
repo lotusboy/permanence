@@ -1,6 +1,6 @@
 # Pass 1 — Analytical (First Principles · MECE · Genba)
 
-Target: `/Users/lotusboy/workspaces/object-permanence` @ `680e3d5`. `example/` excluded.
+Target: `~/workspaces/object-permanence` @ `680e3d5`. `example/` excluded.
 
 ## 1. BLUF
 

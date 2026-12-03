@@ -9,7 +9,7 @@ Reconciled from `04-pass1-output.md` and `05-pass2-output.md` following the Axis
 | Field | Value |
 |---|---|
 | **Date** | 2026-08-31 |
-| **Target** | `/Users/lotusboy/workspaces/object-permanence` @ `v1.0.5` |
+| **Target** | `~/workspaces/object-permanence` @ `v1.0.5` |
 | **Pass 1 finding count** | 6 (FP 2 · M 2 · G 3 minus M-1/M-2 positive verifications = 5) |
 | **Pass 2 finding count** | 6 (PM 2 · Chaos 2 · PY 2 = 6) |
 | **Merged count** | **7 unique findings** — P0: 0 · P1: 2 · P2: 3 · P3: 2 |

@@ -6,7 +6,7 @@ into a single, authoritative findings report.
 
 ## Target
 
-The Object Permanence codebase at `v1.0.5` (`/Users/lotusboy/workspaces/object-permanence`).
+The Object Permanence codebase at `v1.0.5` (`~/workspaces/object-permanence`).
 
 ## Your inputs
 

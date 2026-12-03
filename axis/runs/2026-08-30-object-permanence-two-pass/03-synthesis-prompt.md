@@ -11,7 +11,7 @@ is to deduplicate, reconcile and produce one severity-ordered finding list.
 | **Pass 1 (analytical)** | `axis/runs/2026-08-30-object-permanence-two-pass/04-pass1-output.md` |
 | **Pass 2 (adversarial)** | `axis/runs/2026-08-30-object-permanence-two-pass/05-pass2-output.md` |
 
-Relative to `/Users/lotusboy/workspaces/object-permanence`.
+Relative to `~/workspaces/object-permanence`.
 
 **Do NOT read the reviewed repository.** Not `runtime/`, not `SPEC.md`, not the README, not
 the contract or the prompt files, not `.git`. Each pass already cites `file:line` for its own

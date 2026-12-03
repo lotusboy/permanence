@@ -7,7 +7,7 @@ Do not try to guess what it will find or leave gaps for it to fill.
 
 ## Repository
 
-`/Users/lotusboy/workspaces/object-permanence`
+`~/workspaces/object-permanence`
 
 All paths below are relative to that root. Read files directly; do not rely on the README's
 description of what a script does.

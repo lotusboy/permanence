@@ -5,7 +5,7 @@ AXES:         Dispositional: Genba (go to the actual source) + Shoshin (read fre
               the release's own testing notes). Adversarial: Andon (stop on first critical
               finding) + Chaos Engineering (null/empty/malformed/concurrent inputs). Contextual:
               Poka-yoke (are the claimed safety guards actually in place?).
-TARGET:       PR #14 (`v1.5.0` vs `ecbc5b9`/v1.4.0) in /Users/lotusboy/workspaces/permanence.
+TARGET:       PR #14 (`v1.5.0` vs `ecbc5b9`/v1.4.0) in ~/workspaces/permanence.
               12 files, ~360 insertions. Primary: runtime/update.sh (claims: never deletes
               owner-added files, applies renames instead of dropping them, stops flagging
               owner-only customizations "needs review"), runtime/nightly-consolidate.sh (the new

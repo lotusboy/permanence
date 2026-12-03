@@ -20,7 +20,7 @@ open any file in it other than to write your own output at the end.
 
 ## Target
 
-Repo: `/Users/lotusboy/workspaces/permanence` (a git repo on disk — use `git` and normal file
+Repo: `~/workspaces/permanence` (a git repo on disk — use `git` and normal file
 tools directly, read-only).
 
 Review the full diff introduced by branch `add-roadmap-and-adapter-designs` against `main`:
@@ -90,7 +90,7 @@ review to miss because it only shows up under adversarial/runtime conditions.
 ## Output
 
 Write your complete findings, verbatim, to:
-`/Users/lotusboy/workspaces/permanence/axis/runs/2026-09-14-harness-binding-mechanism-two-pass/05-pass2-output.md`
+`~/workspaces/permanence/axis/runs/2026-09-14-harness-binding-mechanism-two-pass/05-pass2-output.md`
 
 Structure: BLUF (2-4 sentences), then findings ranked most-severe-first, each with a one-line
 summary, `file:line` citation(s), the concrete failure scenario, and a suggested fix. End with your

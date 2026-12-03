@@ -60,7 +60,7 @@ All reproductions below were run in a scratch directory
 (`/private/tmp/claude-501/-Users-lotusboy-workspaces-permanence/38b41717-830d-4b71-a750-0f85a6e0da16/scratchpad/update-sh-review/`),
 against fake "template" and "install" git repos built for this review, using an unmodified copy
 of the real `runtime/update.sh` / `runtime/nightly-consolidate.sh` under test. No file in
-`/Users/lotusboy/workspaces/permanence` or `~/permanence` was written to.
+`~/workspaces/permanence` or `~/permanence` was written to.
 
 ---
 

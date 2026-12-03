@@ -9,7 +9,7 @@ written. Where a citation looked suspicious, that is noted rather than checked.
 | Field | Value |
 |---|---|
 | Date | 2026-08-30 |
-| Target | `/Users/lotusboy/workspaces/object-permanence` @ `680e3d5` (Pass 1's stated commit; Pass 2 did not restate a commit) |
+| Target | `~/workspaces/object-permanence` @ `680e3d5` (Pass 1's stated commit; Pass 2 did not restate a commit) |
 | Pass 1 finding count | 22 (FP 4 · M 7 · G 11) |
 | Pass 2 finding count | 19 (PM 5 · Chaos 9 · PY 5) |
 | Merged count | **29** — P0: 3 · P1: 6 · P2: 11 · P3: 9 |
