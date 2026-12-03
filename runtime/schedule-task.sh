@@ -86,7 +86,7 @@ _perma_home() { printf '%s' "${PERMA:-${PERMA_DIR:-$HOME/permanence}}"; }
 # the account's home folder cannot be found; both act as before.
 _perma_account_home() {  # -> the account's home folder from the user database, or empty
   local u; u="$(id -un 2>/dev/null)"
-  case "$u" in ''|*[!A-Za-z0-9._-]*) return 0 ;; esac   # expand only a plain user name
+  case "$u" in ''|*[!A-Za-z0-9._@-]*) return 0 ;; esac   # expand only a plain name (@: Linux SSSD names)
   eval "printf '%s' ~$u"
 }
 
@@ -94,6 +94,7 @@ _perma_in_account_home() {  # <label> -> 0 when $HOME is the account's home fold
   [ "$(_perma_os)" = windows ] && return 0
   local acct acct_real home_real
   acct="$(_perma_account_home)"
+  [ -n "$acct" ] || return 0   # unknown: act as before (`cd ""` succeeds and stays in the current folder)
   acct_real="$(cd "$acct" 2>/dev/null && pwd -P)" || return 0
   home_real="$(cd "$HOME" 2>/dev/null && pwd -P)"
   [ -n "$home_real" ] && [ "$home_real" = "$acct_real" ] && return 0

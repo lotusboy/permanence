@@ -68,6 +68,26 @@ class ScheduleHomeGuard(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stdout)
         self.assertEqual(p.stdout, "")
 
+    def test_an_unreadable_user_name_acts_as_before_from_any_folder(self):
+        """PR #45 review: with no usable name, the guard compared HOME with the current folder."""
+        home = self.account_home()
+        stubs = Path(self.tmp.name) / "id-bin"
+        stubs.mkdir()
+        elsewhere = Path(self.tmp.name) / "elsewhere"
+        elsewhere.mkdir()
+        real_id = subprocess.run(["sh", "-c", "command -v id"], capture_output=True, text=True).stdout.strip()
+        for name, line in (("an @ name", "echo 'alice@corp.example'"), ("no name", "exit 1")):
+            (stubs / "id").write_text(f'#!/bin/sh\nif [ "$1" = -un ]; then {line}; fi\nexec {real_id} "$@"\n')
+            (stubs / "id").chmod(0o755)
+            for cwd in (elsewhere, home):
+                with self.subTest(name=name, cwd=str(cwd)):
+                    p = subprocess.run(["bash", "-c", f'source "{SCHEDULE}"; _perma_in_account_home perma-test'],
+                                       capture_output=True, text=True, cwd=cwd,
+                                       env={"HOME": str(home), "PERMA": str(self.perma), "STUB_LOG": str(self.log),
+                                            "PATH": f"{stubs}{os.pathsep}{self.path}"})
+                    self.assertEqual(p.returncode, 0, p.stdout)
+                    self.assertEqual(p.stdout, "")
+
     def test_a_link_to_the_account_home_passes(self):
         link = Path(self.tmp.name) / "home-link"
         link.symlink_to(self.account_home())
