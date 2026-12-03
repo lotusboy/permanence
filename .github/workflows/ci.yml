@@ -112,6 +112,10 @@ jobs:
           # committed filename. Low real-world odds against this repo's own file list, but cheap
           # and correct to fix.
 
+          # every tracked file outside example/, whatever its extension (scripts without one,
+          # workflow .yml files and dotfiles included); -I skips binary files
+          scan() { git ls-files -z ':!:example/**' | xargs -0 grep -I "$@"; }
+
           # private terms that should never appear (such as a former machine username). They live in
           # the REDACTION_TERMS repository secret, one per line, so this file does not have to name
           # them. A pull request from a fork gets no secrets: there the check is skipped with a notice.
@@ -121,7 +125,7 @@ jobs:
             printf '%s\n' "$REDACTION_TERMS" | tr -d '\r' \
               | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; /^$/d' > "$TERMS"
             # -l prints file names only, so a matching line (and the term) never reaches the public log
-            if git ls-files -z '*.md' '*.sh' '*.py' '*.txt' ':!:example/**' | xargs -0 grep -liF -f "$TERMS"; then
+            if scan -liF -f "$TERMS"; then
               echo "Found a private term from the REDACTION_TERMS secret"; FAIL=1
             fi
           else
@@ -129,13 +133,13 @@ jobs:
           fi
 
           # email addresses, excluding the known-safe ones this repo legitimately uses
-          if git ls-files -z '*.md' '*.sh' '*.py' '*.txt' ':!:example/**' | xargs -0 grep -nE '[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}' \
+          if scan -nE '[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}' \
               | grep -vE 'ci@example\.com|users\.noreply\.github\.com|@fsf\.org'; then
             echo "Found an email address outside the allow-list"; FAIL=1
           fi
 
           # common secret/API-key shapes
-          if git ls-files -z '*.md' '*.sh' '*.py' '*.txt' ':!:example/**' | xargs -0 grep -nE '(AKIA[0-9A-Z]{16}|sk-[a-zA-Z0-9]{20,}|ghp_[a-zA-Z0-9]{36})'; then
+          if scan -nE '(AKIA[0-9A-Z]{16}|sk-[a-zA-Z0-9]{20,}|ghp_[a-zA-Z0-9]{36})'; then
             echo "Found a string matching a known API-key pattern"; FAIL=1
           fi
 
