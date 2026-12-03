@@ -1,6 +1,6 @@
 # Pass 2 — Adversarial Report
 
-**Target:** `/Users/lotusboy/workspaces/object-permanence` @ `v1.0.5`  
+**Target:** `~/workspaces/object-permanence` @ `v1.0.5`  
 **Lenses:** Pre-mortem · Chaos Engineering · Poka-yoke  
 **Auditor:** Axis Pass 2 Agent (Adversarial)
 

@@ -15,7 +15,7 @@ fresh; do not assume anything about this repo's quality from its name or its oth
 
 ## Target
 
-Repo: `/Users/lotusboy/workspaces/permanence` (a git repo on disk — use `git` and normal file
+Repo: `~/workspaces/permanence` (a git repo on disk — use `git` and normal file
 tools directly, read-only).
 
 Review the diff introduced by `v1.5.0` against `ecbc5b9` (tagged `v1.4.0`):
@@ -77,7 +77,7 @@ the BLUF.
 ## Output
 
 Write your complete findings, verbatim, to:
-`/Users/lotusboy/workspaces/permanence/axis/runs/2026-09-28-v1.5.0-update-sh-review/02-review-output.md`
+`~/workspaces/permanence/axis/runs/2026-09-28-v1.5.0-update-sh-review/02-review-output.md`
 
 Structure: BLUF (2-4 sentences — does the PR's central safety claim hold up or not?), then
 findings ranked most-severe-first, each with a one-line summary, `file:line` citation(s), the

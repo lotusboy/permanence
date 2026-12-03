@@ -14,7 +14,7 @@ no prior context on this task or codebase beyond what's in this prompt — that'
 
 ## Target
 
-Repo: `/Users/lotusboy/workspaces/permanence` (a git repo on disk — use `git` and normal file
+Repo: `~/workspaces/permanence` (a git repo on disk — use `git` and normal file
 tools directly, read-only).
 
 Review the full diff introduced by branch `add-roadmap-and-adapter-designs` against `main`:
@@ -75,7 +75,7 @@ confirmation), flag it as CRITICAL at the very top of your output, above the BLU
 ## Output
 
 Write your complete findings, verbatim, to:
-`/Users/lotusboy/workspaces/permanence/axis/runs/2026-09-14-harness-binding-mechanism-two-pass/04-pass1-output.md`
+`~/workspaces/permanence/axis/runs/2026-09-14-harness-binding-mechanism-two-pass/04-pass1-output.md`
 
 Structure: BLUF (2-4 sentences), then findings ranked most-severe-first, each with a one-line
 summary, `file:line` citation(s), the concrete failure scenario, and a suggested fix. End with your

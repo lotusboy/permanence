@@ -142,7 +142,7 @@ ladder. **All five now have real answers.**
    correctly — live-tested, the earlier same-day concern that it might not was wrong (§2).
    `workspacePaths` needs the explicit `--add-dir` flag in headless mode; **the GUI IDE
    populates it automatically** just from opening a real folder (live-tested: opening
-   `~/workspaces/modo` produced `"workspacePaths":["/Users/lotusboy/workspaces/modo"]`) — the
+   `~/workspaces/modo` produced `"workspacePaths":["/Users/<you>/workspaces/modo"]`) — the
    realistic day-to-day case works with zero configuration.
 
 Material-shift is what (2) and (3) produce together, not a sixth question — see `SPEC.md` §3.

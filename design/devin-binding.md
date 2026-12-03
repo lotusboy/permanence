@@ -85,7 +85,7 @@ condition attached:**
 - `devin rules list` on this machine, with no Devin-specific Permanence code written at all,
   already showed `CLAUDE [Claude] always-on`.
 - `devin rules show CLAUDE` confirmed the exact source: `Path:
-  "/Users/lotusboy/.claude/CLAUDE.md"` — the real, global file, with Permanence's own delimited
+  "/Users/<you>/.claude/CLAUDE.md"` — the real, global file, with Permanence's own delimited
   block quoted back verbatim, content and all.
 - **The condition**: this only works on a machine that *also* has Claude Code's own binding
   installed, since that's what writes `~/.claude/CLAUDE.md` in the first place. A Devin-only

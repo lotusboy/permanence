@@ -1,6 +1,6 @@
 # Pass 2 — Focused Verification (Adversarial) — Harness Binding Mechanism
 
-Reviewer: fresh pass, no prior context, no access to Pass 1. Target: `git diff main...add-roadmap-and-adapter-designs` (33 files, ~2,700 insertions, 41 commits) in `/Users/lotusboy/workspaces/permanence`. Every claim below marked "verified" was actually executed against extracted or reproduced code in an isolated scratch directory — never touching the real `$HOME` install — before being written down; the exact repro commands are described inline so they can be re-run.
+Reviewer: fresh pass, no prior context, no access to Pass 1. Target: `git diff main...add-roadmap-and-adapter-designs` (33 files, ~2,700 insertions, 41 commits) in `~/workspaces/permanence`. Every claim below marked "verified" was actually executed against extracted or reproduced code in an isolated scratch directory — never touching the real `$HOME` install — before being written down; the exact repro commands are described inline so they can be re-run.
 
 ## CRITICAL — data loss possible with no backup path
 

@@ -10,7 +10,7 @@ exactly the impulse to refuse. Approach the code fresh.
 
 ## Repository
 
-`/Users/lotusboy/workspaces/object-permanence`
+`~/workspaces/object-permanence`
 
 All paths relative to that root.
 

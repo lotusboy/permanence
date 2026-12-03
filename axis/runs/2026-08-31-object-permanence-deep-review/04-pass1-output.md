@@ -1,6 +1,6 @@
 # Pass 1 — Analytical Report
 
-**Target:** `/Users/lotusboy/workspaces/object-permanence` @ `v1.0.5`  
+**Target:** `~/workspaces/object-permanence` @ `v1.0.5`  
 **Lenses:** First Principles · MECE · Genba  
 **Auditor:** Axis Pass 1 Agent (Analytical)
 
