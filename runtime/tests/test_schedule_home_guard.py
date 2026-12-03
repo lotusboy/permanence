@@ -76,7 +76,7 @@ class ScheduleHomeGuard(unittest.TestCase):
         elsewhere = Path(self.tmp.name) / "elsewhere"
         elsewhere.mkdir()
         real_id = subprocess.run(["sh", "-c", "command -v id"], capture_output=True, text=True).stdout.strip()
-        for name, line in (("an @ name", "echo 'alice@corp.example'"), ("no name", "exit 1")):
+        for name, line in (("an @ name", "echo 'alice@corp'"), ("no name", "exit 1")):
             (stubs / "id").write_text(f'#!/bin/sh\nif [ "$1" = -un ]; then {line}; fi\nexec {real_id} "$@"\n')
             (stubs / "id").chmod(0o755)
             for cwd in (elsewhere, home):
