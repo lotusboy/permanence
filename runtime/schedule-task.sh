@@ -78,6 +78,30 @@ _schtasks_args() {
 # still matched against the right directory rather than the default.
 _perma_home() { printf '%s' "${PERMA:-${PERMA_DIR:-$HOME/permanence}}"; }
 
+# HOME GUARD. launchd and cron keep one job list per user account, whatever $HOME says. A run with
+# $HOME set to a scratch folder (a test install, an upgrade tried out in a temp folder) still
+# replaced the account's real job, and the ownership guard below could not see that job: on macOS it
+# looks for the job's plist under $HOME. So both functions do nothing when $HOME is not the account's
+# home folder, read from the user database. Not checked on Windows (no such lookup there), or when
+# the account's home folder cannot be found; both act as before.
+_perma_account_home() {  # -> the account's home folder from the user database, or empty
+  local u; u="$(id -un 2>/dev/null)"
+  case "$u" in ''|*[!A-Za-z0-9._-]*) return 0 ;; esac   # expand only a plain user name
+  eval "printf '%s' ~$u"
+}
+
+_perma_in_account_home() {  # <label> -> 0 when $HOME is the account's home folder; 1 after explaining
+  [ "$(_perma_os)" = windows ] && return 0
+  local acct acct_real home_real
+  acct="$(_perma_account_home)"
+  acct_real="$(cd "$acct" 2>/dev/null && pwd -P)" || return 0
+  home_real="$(cd "$HOME" 2>/dev/null && pwd -P)"
+  [ -n "$home_real" ] && [ "$home_real" = "$acct_real" ] && return 0
+  echo "  $1: scheduling skipped — HOME ($HOME) is not this account's home folder ($acct)."
+  echo "      The system keeps one scheduled-task list per account, so a scratch HOME must not change it."
+  return 1
+}
+
 _existing_job_command() {  # <label> -> the command an already-scheduled job runs, or empty
   case "$(_perma_os)" in
     darwin)
@@ -127,6 +151,7 @@ _perma_owns_job() {  # <label> <command-or-"remove">
 schedule_task() {
   local label="$1" command="$2" spec="$3"
   local perma_home; perma_home="$(_perma_home)"
+  _perma_in_account_home "$label" || return 0
   _perma_owns_job "$label" "$command" || return 0
   case "$(_perma_os)" in
     darwin)
@@ -197,6 +222,7 @@ schedule_task() {
 unschedule_task() {
   local label="$1"
   # Removing another Permanence's job is as damaging as overwriting it — same guard, same refusal.
+  _perma_in_account_home "$label" || return 0
   _perma_owns_job "$label" "remove" || return 0
   case "$(_perma_os)" in
     darwin)

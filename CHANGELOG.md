@@ -14,6 +14,23 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [1.17.3] — a scratch HOME no longer changes your scheduled nightly job
+
+**Fixed: an install or upgrade run with `HOME` set to a temp folder replaced the account's real
+nightly job.** launchd (macOS) and cron (Linux) keep one job list per user account, whatever `HOME`
+says. On macOS, a test install or an upgrade tried out in a temp folder unloaded the real
+`perma-consolidate` job and loaded one pointing at the temp copy. The guard that stops one Permanence
+taking another's job could not see this: it looks for the job's file under `HOME`, and a temp `HOME`
+has none. On Linux the guard reads the account's crontab and saw the real job, but where none existed
+yet, a temp install added one pointing at the temp copy. Now `schedule_task` and `unschedule_task` do
+nothing when `HOME` is not the account's home folder (read from the user database), and say so. A `HOME` that is a link
+to the home folder counts as the home folder. Not checked on Windows, or when the home folder cannot be
+found; both act as before.
+
+If you ran a test or a trial upgrade with a temp `HOME` before this release, check that your nightly
+job runs from your own Permanence. Re-running `runtime/install.sh` from your Permanence points it back
+there.
+
 ## [1.17.2] — `/perma-find`: a name joined by punctuation is found
 
 **Fixed: a name joined by a dash, an underscore, a slash or other punctuation was missed in file
