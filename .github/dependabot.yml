@@ -7,6 +7,9 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # wait 7 days after a release before proposing it, so a compromised release has time to be spotted
+    cooldown:
+      default-days: 7
     # one pull request per week for all action updates, not one per action
     groups:
       github-actions:
