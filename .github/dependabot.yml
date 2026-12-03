@@ -1,0 +1,17 @@
+# Dependabot opens a pull request when an action used in .github/workflows has a newer version,
+# so a retired runtime (such as Node 20) is caught before the action stops working.
+# Its pull requests go through CI and review like any other; nothing merges on its own.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    # wait 7 days after a release before proposing it, so a compromised release has time to be spotted
+    cooldown:
+      default-days: 7
+    # one pull request per week for all action updates, not one per action
+    groups:
+      github-actions:
+        patterns:
+          - "*"
