@@ -8,6 +8,11 @@ on:
 jobs:
   tag-release:
     name: Tag Release
+    # Tag and publish only after every other job on this commit has passed, so a commit that fails a
+    # check is never released. A job-level `if:` with no status function also requires success() of
+    # every job in `needs`. If a job fails or is cancelled (for example, no macOS runner was found),
+    # nothing is tagged: re-run the failed jobs, and this job runs again once they pass.
+    needs: [markdown-lint, link-check, redaction-scan, upgrade-path, tests, lint, install-matrix]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
