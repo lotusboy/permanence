@@ -155,6 +155,34 @@ class TestGuard(Fixture):
         self.assertEqual(self.push(ref="old")[0], 0)
         self.assertEqual(self.push("--delete", ref="old")[0], 0)
 
+    # -- a force push over a remote tip this clone does not have (review 2026-12-04, S-1) --
+    def move_public_elsewhere(self):
+        """Another clone moves the public branch, as the host's 'Update branch' button would. This
+        clone does not fetch, so it never sees the new tip."""
+        other = Path(self.tmp.name) / "other"
+        self.git("clone", "-q", "-b", "main", str(self.public), str(other), cwd=self.tmp.name)
+        (other / "elsewhere.txt").write_text("moved on the host\n")
+        self.git("add", "-A", cwd=other)
+        self.git("commit", "-qm", "moved elsewhere", cwd=other)
+        self.git("push", "-q", "origin", "main", cwd=other)
+        return self.on_public()
+
+    def test_a_force_push_over_an_unfetched_remote_tip_is_still_checked(self):
+        moved = self.move_public_elsewhere()
+        self.commit("add notes", {"notes.md": "we met ACME widgets today\n"})
+        code, out = self.push("--force")
+        self.assertEqual(code, 1, out)
+        self.assertIn("STOPPED", out)
+        self.assertIn("acme widgets today", out.lower())
+        self.assertEqual(self.on_public(), moved)
+
+    def test_a_clean_force_push_over_an_unfetched_remote_tip_goes_through(self):
+        self.move_public_elsewhere()
+        self.commit("add a thing", {"a.txt": "nothing private\n"})
+        code, out = self.push("--force")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.on_public(), self.head())
+
 
 if __name__ == "__main__":
     unittest.main()
