@@ -39,7 +39,18 @@ norm() {
 [ -n "$remote_url" ] || remote_url="$(git remote get-url "$remote_name" 2>/dev/null)"
 [ "$(norm "$remote_url")" = "$(norm "$(cat "$src_file")")" ] || exit 0
 
-tmp="$(mktemp -d)" || exit 0
+# The remote's name, for --remotes= below. Git passes the URL itself as the name when the push names
+# a URL, so find the remote whose URL is this one. With none, every commit is scanned (safe, slower).
+track="$remote_name"
+if ! git remote get-url "$track" >/dev/null 2>&1; then
+  track=""
+  for r in $(git remote); do
+    if [ "$(norm "$(git remote get-url "$r" 2>/dev/null)")" = "$(norm "$remote_url")" ]; then track="$r"; break; fi
+  done
+fi
+
+# From here on the push goes to the public template, so every failure stops it: a guard fails closed.
+tmp="$(mktemp -d)" || { echo "pre-push: STOPPED. Could not make a temporary folder, so this push cannot be checked." >&2; exit 1; }
 trap 'rm -rf "$tmp"' EXIT
 grep -v -E '^[[:space:]]*(#|$)' "$words" > "$tmp/patterns" || true
 [ -s "$tmp/patterns" ] || exit 0
@@ -63,7 +74,7 @@ while read -r _ local_sha remote_ref remote_sha; do
   # force push without a fetch): scan every commit the clone's copy of the remote lacks. Before, the
   # second case ran `git rev-list <unknown>..<sha>`, which fails, so nothing was scanned.
   if [ "$remote_sha" = "$zero" ] || ! git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
-    range=("$local_sha" --not "--remotes=$remote_name")
+    if [ -n "$track" ]; then range=("$local_sha" --not "--remotes=$track"); else range=("$local_sha"); fi
   else
     range=("$remote_sha..$local_sha")
   fi

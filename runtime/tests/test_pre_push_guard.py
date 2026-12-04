@@ -176,6 +176,28 @@ class TestGuard(Fixture):
         self.assertIn("acme widgets today", out.lower())
         self.assertEqual(self.on_public(), moved)
 
+    def test_a_force_push_by_url_does_not_report_commits_already_public(self):
+        """PR #50 review: a push naming the URL, not the remote, used to rescan the whole history."""
+        self.commit("published on purpose", {"ok.md": "Acme Widgets, cleared to publish\n"})
+        self.assertEqual(self.push(env={"PERMA_PUSH_PRIVATE_OK": "1"})[0], 0)
+        self.move_public_elsewhere()
+        self.commit("add a thing", {"a.txt": "nothing private\n"})
+        code, out = self.push("--force", remote=str(self.public))
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.on_public(), self.head())
+
+    def test_no_temporary_folder_stops_the_push(self):
+        self.commit("add a thing", {"a.txt": "nothing private\n"})
+        before = self.on_public()
+        stubs = Path(self.tmp.name) / "bin"
+        stubs.mkdir()
+        (stubs / "mktemp").write_text("#!/bin/sh\nexit 1\n")   # mktemp fails
+        (stubs / "mktemp").chmod(0o755)
+        code, out = self.push(env={"PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}"})
+        self.assertEqual(code, 1, out)
+        self.assertIn("Could not make a temporary folder", out)
+        self.assertEqual(self.on_public(), before)
+
     def test_a_clean_force_push_over_an_unfetched_remote_tip_goes_through(self):
         self.move_public_elsewhere()
         self.commit("add a thing", {"a.txt": "nothing private\n"})

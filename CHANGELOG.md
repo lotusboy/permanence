@@ -26,6 +26,14 @@ refuses it.) Now the guard scans every commit the clone's copy of the remote lac
 and if the commits cannot be listed at all it stops the push and says why. Found by the
 2026-12-04 whole-repo review (`axis/runs/2026-12-04-permanence-whole-repo-two-pass/`, S-1).
 
+Also from the pull-request review:
+
+- Once a push is known to go to the public template, every failure inside the guard now stops it.
+  Before, a failure to make its temporary folder let the push through unchecked.
+- A push that names the URL instead of the remote is matched to the remote with that URL, so
+  commits already public (for example, ones pushed earlier with `PERMA_PUSH_PRIVATE_OK=1`) are not
+  reported again as new.
+
 ## [1.17.3] — a scratch HOME no longer changes your scheduled nightly job
 
 **Fixed: an install or upgrade run with `HOME` set to a temp folder replaced the account's real
