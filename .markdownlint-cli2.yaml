@@ -1,3 +1,4 @@
+# .github/blocks.markdownlint-cli2.yaml copies these rules for the runtime/*-md-block.md files; change the two together.
 config:
   MD013: false
   MD031: false
