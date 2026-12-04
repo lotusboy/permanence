@@ -1,0 +1,16 @@
+# Lint settings for the four runtime/*-md-block.md files, used by CI's second lint step.
+# Each file is a block that install.sh merges into another tool's instruction file
+# (CLAUDE.md, AGENTS.md, GEMINI.md), so it starts with its managed-block marker and a
+# second-level heading, not a top-level one. MD041 is off for these files only; the rest
+# matches .markdownlint-cli2.yaml.
+config:
+  MD013: false
+  MD031: false
+  MD022: false
+  MD032: false
+  MD040: false
+  MD058: false
+  MD060: false
+  MD024:
+    siblings_only: true
+  MD041: false

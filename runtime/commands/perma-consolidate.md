@@ -41,8 +41,8 @@ For each stream, read `PROJECT.md`, `STRATEGY.md`, `PEOPLE.md`, `QUESTIONS.md`, 
 the **tail** of `LOG.md` (recent entries — don't re-read full history; git carries
 it). Look for the six decay modes:
 
-| # | Mode | What to look for |
-|---|---|---|
+| Mode | What to look for |
+|---|---|
 | **1. PROJECT behind LOG** | A `PROJECT.md` whose current-state blocks lag what the LOG already records. The fix is to refresh the block **from existing LOG entries** and bump `Last updated`. |
 | **2. Stale inferences** | Dated reads on people (in `PEOPLE.md` etc.) older than ~3 weeks that were never closed. The README's people-rule: revisit and mark confirmed / revised / wrong / prune. |
 | **3. Superseded claims** | A `PROJECT`/`STRATEGY`/`PEOPLE` claim a later LOG entry contradicts (the cheese-recipe failure). Internal contradictions inside one file count too. |
