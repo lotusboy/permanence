@@ -17,7 +17,7 @@ streams, never applied without your say-so (SPEC.md invariant 5).
 ## [1.17.5] — an upgrade that fails says so
 
 **Fixed: `update.sh --apply` reported success after git failed.** Two defects, both found by the
-2026-12-04 whole-repo review (`axis/runs/2026-12-04-permanence-whole-repo-two-pass/`, S-3 and S-5):
+2026-12-04 whole-repo review (`.claude/axis/runs/2026-12-04-permanence-whole-repo-two-pass/`, S-3 and S-5):
 
 - **A failed checkout was hidden.** If git could not write the release's files (a common cause is a
   stale `.git/index.lock` left by a git process that was stopped), the error was discarded.
@@ -53,7 +53,7 @@ have. That listing failed, its error was discarded, and no commit was scanned, s
 could reach the public repository. (`--force-with-lease` without a fetch was already safe: git
 refuses it.) Now the guard scans every commit the clone's copy of the remote lacks in that case,
 and if the commits cannot be listed at all it stops the push and says why. Found by the
-2026-12-04 whole-repo review (`axis/runs/2026-12-04-permanence-whole-repo-two-pass/`, S-1).
+2026-12-04 whole-repo review (`.claude/axis/runs/2026-12-04-permanence-whole-repo-two-pass/`, S-1).
 
 Also from the pull-request review:
 
@@ -764,7 +764,7 @@ names the expertise in the brief. It advises and never rules. The `dev-team` ski
 These came from a project that has used the team daily since v1.6.0. Its domain wording was taken
 out before release.
 
-**Reviewed before release** (`axis/runs/2026-10-16-v1.11.0-skills-and-gates-review/`). The first cut's
+**Reviewed before release** (`.claude/axis/runs/2026-10-16-v1.11.0-skills-and-gates-review/`). The first cut's
 gates refused the tools' own header examples, accepted "." as evidence, and could be dodged by
 repeating a fix-round number; the PM role and the step-back skill disagreed on when to step back; and
 the skills installer could report a copy as kept when the move had failed. All fixed; `03-fixes.md`
@@ -857,7 +857,7 @@ Where the changes are: the PM role (`runtime/roles/pm.md`, opt-in); two team com
 (`/perma-health`, `/perma-change`); and the bodies of two agents, which load only when that agent is
 dispatched. Nothing every session loads has changed, and no hook was added.
 
-Reviewed before release: `axis/runs/2026-10-12-v1.9.0-ponytail-ideas-review/`. The first draft
+Reviewed before release: `.claude/axis/runs/2026-10-12-v1.9.0-ponytail-ideas-review/`. The first draft
 contradicted the refactor engineer's verbatim rule and claimed that nothing was copied when three
 tokens were identical. Both are corrected above; `03-fixes.md` there lists every finding.
 
@@ -1097,7 +1097,7 @@ than taking them as read:
 **CI** now runs the test suite (`python3 -m unittest discover -s runtime/tests`), compiles every
 standalone Python file, and checks that a fresh install places the agents.
 
-**Reviewed before release.** One adversarial pass (record: `axis/runs/2026-10-11-v1.6.0-team-layer-review/`)
+**Reviewed before release.** One adversarial pass (record: `.claude/axis/runs/2026-10-11-v1.6.0-team-layer-review/`)
 found that the first cut could delete a user's own agent file, replace a same-named agent, and act on
 plain agent names in repositories with no binding. All fifteen findings are fixed in this release;
 `03-fixes.md` in that folder lists each one and what stayed unknown.
@@ -1417,7 +1417,7 @@ success path for three of the five bindings (now covered via no-op tool shims in
 finding described, not just re-read. Full detail, both raw review passes, and the merge contract
 that reconciled one genuine disagreement between them (a theoretical Pass 1 claim that didn't hold
 up under Pass 2's live test of the same scenario):
-`axis/runs/2026-09-14-harness-binding-mechanism-two-pass/`.
+`.claude/axis/runs/2026-09-14-harness-binding-mechanism-two-pass/`.
 
 No **Migration notes** — nothing in any existing stream changes shape; this is all machinery.
 
@@ -1732,8 +1732,8 @@ the install path are removed — that confusion no longer exists now that
 named. `runtime/.update-source` now points at the new repo URL.
 
 Historical records are untouched on purpose: past CHANGELOG entries and the
-`axis/runs/2026-08-30-object-permanence-two-pass/` and
-`axis/runs/2026-08-31-object-permanence-deep-review/` folders correctly keep
+`.claude/axis/runs/2026-08-30-object-permanence-two-pass/` and
+`.claude/axis/runs/2026-08-31-object-permanence-deep-review/` folders correctly keep
 the old name — that's what the repo was actually called when those releases
 shipped and those reviews ran, and rewriting them would falsify the record.
 
@@ -1745,7 +1745,7 @@ clones and links keep working.
 Google Antigravity ran its own Two-Pass Axis Engineering review of this repo — the
 same methodology and protocol as the `v1.0.3` review, independently applied by a
 different tool — and shared seven findings. The run is documented at
-`axis/runs/2026-08-31-object-permanence-deep-review/`. Each finding was
+`.claude/axis/runs/2026-08-31-object-permanence-deep-review/`. Each finding was
 independently re-verified against the actual code before anything was changed
 here; six were real and are fixed (one, on inspection, turned out to already be
 fixed in `stop-listen.sh` — only `events-listen.sh` had the gap). No migration
@@ -1798,7 +1798,7 @@ say to it day to day.
 
 ## [1.0.3] — fixes from an Axis Engineering Two-Pass review
 
-A Two-Pass review (`axis/runs/2026-08-30-object-permanence-two-pass/`) found 29
+A Two-Pass review (`.claude/axis/runs/2026-08-30-object-permanence-two-pass/`) found 29
 issues in the machinery; this release fixes everything through P2 (19 of them).
 No migration notes — nothing here requires a stream to change shape, and every
 fix degrades safely for an already-configured install (see the review's own

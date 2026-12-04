@@ -30,3 +30,8 @@ factual claim it builds on and to settle conflicts between the passes; it labels
 not check. This does not weaken the convergence rate: each merged finding still records which pass
 found it, and the synthesis lists anything found by neither pass separately. Runs before
 2026-12-04 used the older rule: the synthesis read only the two pass outputs.
+
+## Where runs live
+
+Since 2026-12-04 this folder is `.claude/axis/runs/`; before that it was `axis/runs/`. The prompts
+and outputs of earlier runs are kept as they were given, so they still name the old path.
