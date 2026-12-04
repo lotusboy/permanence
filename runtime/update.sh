@@ -60,6 +60,30 @@ fi
 CURRENT=$(tr -d '[:space:]' 2>/dev/null < "$PERMA/_meta/VERSION" || echo "")
 [ -n "$CURRENT" ] || CURRENT="unknown"
 
+# A failure must stop the run and say so; it must never be followed by a success line (review
+# 2026-12-04, S-3 and S-5). Before v1.17.5 a failed checkout was hidden by `|| true`: install.sh ran,
+# _meta/VERSION named the new release, and every file that never arrived was then listed as "yours"
+# for good. A failed commit was not tested at all: the run printed "✅ ... committed" and exited 0.
+stop_before_install() {  # stop_before_install <what failed> <git's message>
+  printf '%s\n' "$2" >&2
+  echo "❌ Upgrade stopped: git could not $1 (git's message is above)." >&2
+  echo "   install.sh did not run, _meta/VERSION was not changed, and nothing was committed." >&2
+  echo "   Fix the cause (often a stale $PERMA/.git/index.lock left by a git process that was stopped), then run --apply again." >&2
+  echo "   If that run reports staged or uncommitted machinery changes, git -C \"$PERMA\" status lists the files this run changed." >&2
+  exit 1
+}
+commit_or_stop() {  # commit_or_stop <message>
+  local err
+  if ! err=$(git -C "$PERMA" commit -q -m "$1" 2>&1); then
+    printf '%s\n' "$err" >&2
+    echo "❌ Upgrade not committed: git commit failed (git's message is above)." >&2
+    echo "   The upgrade's changes are staged in $PERMA, not committed. Fix the cause, then commit them:" >&2
+    echo "   git -C \"$PERMA\" commit -m \"$1\"" >&2
+    echo "   and run --apply again to check that nothing is left." >&2
+    exit 1
+  fi
+}
+
 echo "fetching from $SRC ($BRANCH) ..."
 # Explicit if/else, not `get-url && set-url || add`: that chain falls through to `add` (which then
 # fails — "remote already exists") whenever the remote exists but set-url itself fails for an
@@ -122,7 +146,7 @@ if [ -z "$CHANGED" ]; then
       printf '%s' "$LATEST_TAG" > "$PERMA/_meta/VERSION"
       git -C "$PERMA" add "$PERMA/_meta/VERSION" 2>/dev/null
       if ! git -C "$PERMA" diff --cached --quiet; then
-        git -C "$PERMA" commit -q -m "perma-upgrade: machinery already matches $LATEST_TAG; version recorded ($SRC)"
+        commit_or_stop "perma-upgrade: machinery already matches $LATEST_TAG; version recorded ($SRC)"
       fi
       echo "✅ Machinery matches $LATEST_TAG; version recorded. Start a fresh session so the new hooks load."
     else
@@ -320,11 +344,13 @@ done
 # every array below, rather than relying on the `:-` fallback (which itself needs the `-n` guards
 # above to skip the one spurious empty-string element it introduces).
 if [ "${#APPLY_FILES[@]}" -gt 0 ]; then
-  git -C "$PERMA" checkout -q "$TARGET" -- "${APPLY_FILES[@]}" 2>/dev/null || true
+  err=$(git -C "$PERMA" checkout -q "$TARGET" -- "${APPLY_FILES[@]}" 2>&1) \
+    || stop_before_install "write the new machinery files" "$err"
 fi
 # Deletions always apply, unconditionally — see the note where DELETED_FILES is built above.
 if [ "${#DELETED_FILES[@]}" -gt 0 ]; then
-  git -C "$PERMA" rm -q -- "${DELETED_FILES[@]}" 2>/dev/null || true
+  err=$(git -C "$PERMA" rm -q -- "${DELETED_FILES[@]}" 2>&1) \
+    || stop_before_install "remove the files this release deletes" "$err"
 fi
 
 # If update.sh itself just landed, everything computed above (PATHS, CHANGED_FILES, CONFLICTS)
@@ -349,7 +375,7 @@ if $self_updated; then
   chmod_applied_scripts "${APPLY_FILES[@]:-}"
   git -C "$PERMA" add "${APPLY_FILES[@]}" 2>/dev/null
   if ! git -C "$PERMA" diff --cached --quiet; then
-    git -C "$PERMA" commit -q -m "perma-upgrade: machinery refreshed (update.sh itself changed — continuing with the updated script) ($SRC)"
+    commit_or_stop "perma-upgrade: machinery refreshed (update.sh itself changed — continuing with the updated script) ($SRC)"
   fi
   DEPTH="${_PERMA_UPDATE_REEXEC_DEPTH:-0}"
   if [ "$DEPTH" -ge 3 ]; then
@@ -413,10 +439,10 @@ if git -C "$PERMA" diff --cached --quiet; then
     echo "Already up to date — no machinery changes."
   fi
 elif [ "${#CONFLICTS[@]}" -eq 0 ]; then
-  git -C "$PERMA" commit -q -m "perma-upgrade: machinery refreshed to ${LATEST_TAG:-$TARGET} ($SRC)"
+  commit_or_stop "perma-upgrade: machinery refreshed to ${LATEST_TAG:-$TARGET} ($SRC)"
   echo "✅ Machinery updated to ${LATEST_TAG:-$TARGET} and committed; your streams are untouched. Start a fresh session so the new hooks load."
 else
-  git -C "$PERMA" commit -q -m "perma-upgrade: partial machinery update, ${#CONFLICTS[@]} file(s) left for review ($SRC)"
+  commit_or_stop "perma-upgrade: partial machinery update, ${#CONFLICTS[@]} file(s) left for review ($SRC)"
   echo "✅ ${#APPLY_FILES[@]} non-conflicting file(s) updated and committed; recorded version stays $CURRENT until the ${#CONFLICTS[@]} flagged file(s) below are resolved."
 fi
 if [ "${#CONFLICTS[@]}" -gt 0 ]; then

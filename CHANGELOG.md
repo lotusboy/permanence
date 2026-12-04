@@ -14,6 +14,33 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [1.17.5] — an upgrade that fails says so
+
+**Fixed: `update.sh --apply` reported success after git failed.** Two defects, both found by the
+2026-12-04 whole-repo review (`axis/runs/2026-12-04-permanence-whole-repo-two-pass/`, S-3 and S-5):
+
+- **A failed checkout was hidden.** If git could not write the release's files (a common cause is a
+  stale `.git/index.lock` left by a git process that was stopped), the error was discarded.
+  `install.sh` still ran, `_meta/VERSION` named the new release, and the files that never arrived
+  were then treated as files you had customised, so no later upgrade delivered them. Now the run
+  stops before `install.sh` and before the version is written, shows git's message, and says what
+  to do. The same applies when git cannot remove the files a release deletes.
+- **A failed commit printed "✅ … committed".** If the upgrade's commit failed (a blocking
+  pre-commit hook, no git identity, a locked index), the run still printed the success line and
+  exited 0, leaving the changes staged and the next run refusing over them. Now it shows git's
+  message, says the changes are staged and not committed, prints the command that finishes the
+  commit, and exits 1.
+
+If you hit either case on an earlier release:
+
+- A failed commit leaves the upgrade staged. `git -C ~/permanence status` shows it; commit it by
+  hand, then run `/perma-upgrade` again.
+- A hidden failed checkout shows up later as machinery files `/perma-upgrade` calls customised
+  when you never edited them. `git -C ~/permanence diff "$(cat ~/permanence/_meta/VERSION)" --
+  runtime .githooks` lists every file that differs from your recorded release; for one you never
+  edited, `git -C ~/permanence checkout "$(cat ~/permanence/_meta/VERSION)" -- <file>` takes the
+  release's copy. Commit it.
+
 ## [1.17.4] — the pre-push guard checks a force push over a branch moved elsewhere
 
 **Fixed: the private-words guard let a force push through unchecked.** When the public branch had
