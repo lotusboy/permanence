@@ -43,6 +43,11 @@ wants it to become (the file at the latest tag). Ask, per file:
 - **I'll merge by hand** — you want both changes; don't touch the file, note it in the summary as needing
   manual reconciliation after the upgrade.
 
+A file `update.sh` lists as **never committed, at a path this release adds** is the owner's own file that
+git has never held. It has no starting version: compare the owner's file with the template's. Because no
+copy exists in git, **Take theirs** would lose it for good: before checking out the template's copy, move
+the owner's file somewhere they choose (or commit it first), and say where it went.
+
 This is a discussion, not a menu dump — describe what actually changed in each version in plain terms so
 the owner can decide without reading a raw diff themselves, the same spirit as `/perma-consolidate-review`
 Phase 2. Record each decision; don't touch any file yet.

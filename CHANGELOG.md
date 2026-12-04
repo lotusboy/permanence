@@ -14,6 +14,26 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [1.17.6] — an upgrade leaves your uncommitted files alone
+
+Two defects in `update.sh --apply`, found by the 2026-12-04 whole-repo review
+(`.claude/axis/runs/2026-12-04-permanence-whole-repo-two-pass/`, S-2 and S-7):
+
+- **Fixed: a file of yours that was never committed could be overwritten and lost.** If you had a new,
+  uncommitted file under `runtime/`, `docs/`, `design/` or `templates/`, and a release added a file at
+  the same path, the upgrade replaced yours with the template's. Git had no copy, so it was gone, and
+  the dry run listed the path as a plain addition. Now the dry run names such a file, and it is flagged
+  for review in `/perma-upgrade` like any other conflict, unless it already holds exactly the
+  release's content. `/perma-upgrade` moves your file to a place you choose before taking the
+  template's copy.
+- **Fixed: the upgrade commit swept in your untracked files.** It staged everything under the
+  machinery paths with `git add -A`, so a half-written note in `design/` or a per-install setting such
+  as `runtime/.role` was committed as "machinery refreshed". Now it stages only files git already
+  tracks. Files committed this way by earlier upgrades stay in your history; nothing needs undoing.
+
+Also: every `git add` in the upgrade is now checked. If one fails, the run stops with git's message
+instead of going on to report "Already up to date".
+
 ## [1.17.5] — an upgrade that fails says so
 
 **Fixed: `update.sh --apply` reported success after git failed.** Two defects, both found by the
