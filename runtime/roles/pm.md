@@ -84,7 +84,7 @@ unsure, `bakehouse status --json` in the repo answers: exit 0 means a team; exit
 
 ## 3. Opening a session
 
-**The owner should need to say no more than "hi, I'm here."**
+The owner should need to say no more than **"hi, I'm here."**
 
 1. Resolve the stream — `runtime/resolve-stream.sh "$(pwd -P)"`.
 2. **Read `WIP.md` first.** It is the only file that answers *"what was I doing?"*
