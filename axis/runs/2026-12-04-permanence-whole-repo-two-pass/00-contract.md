@@ -55,6 +55,14 @@ every real file the installer writes was checked by modification time: none chan
 started, and the nightly job's file still runs from the owner's own Permanence. The synthesis prompt
 forbids these scripts even on a copy.
 
+Two more departures from `axis/runs/README.md` as it stood when the run started:
+
+- The synthesis read the reviewed files, as Axis v2.3.0's merge contract says ("Read the reviewed
+  files. Spot-check every factual claim"), to re-check evidence and settle conflicts. The README
+  then said it reads only the two pass outputs. The README was updated in the same pull request.
+- The prompts were committed together with the outputs, after the run, not before the agents ran.
+  They are the prompts the agents were given, apart from the placeholder paths.
+
 ## Severity
 
 The Axis scale: P0 critical (data loss, security hole, outage, harmful guidance), P1 high (wrong
