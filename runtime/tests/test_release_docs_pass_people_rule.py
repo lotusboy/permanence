@@ -6,6 +6,7 @@ would therefore stop every owner's upgrade. This test stages every Markdown file
 PATHS, as wholly new files, in a scratch repo and runs the hook on them: a stricter check than an
 upgrade's diff, which holds only the changed lines. Standard library only.
 """
+import os
 import re
 import shutil
 import subprocess
@@ -15,6 +16,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 HOOK = ROOT / ".githooks" / "pre-commit"
+# git must use the scratch repo, not a repo named by the caller's environment (inside a git hook, say).
+ENV = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
 
 
 def upgrade_paths():
@@ -30,30 +33,30 @@ class ReleaseDocsPassPeopleRule(unittest.TestCase):
 
     def test_no_delivered_markdown_line_trips_the_hook(self):
         files = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z", "--", *upgrade_paths()],
-                               capture_output=True, text=True, check=True).stdout.split("\0")
+                               capture_output=True, text=True, check=True, env=ENV).stdout.split("\0")
         md = [f for f in files if f.endswith(".md")]
         self.assertGreater(len(md), 20)
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
-            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            subprocess.run(["git", "init", "-q", str(repo)], check=True, env=ENV)
             for rel in md:
                 (repo / rel).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(ROOT / rel, repo / rel)
-            subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
-            p = subprocess.run(["bash", str(HOOK)], cwd=str(repo), capture_output=True, text=True)
+            subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True, env=ENV)
+            p = subprocess.run(["bash", str(HOOK)], cwd=str(repo), capture_output=True, text=True, env=ENV)
             self.assertEqual(p.returncode, 0,
                              "A delivered Markdown line trips the people-rule hook, so every owner's "
-                             "upgrade commit would stop. Reword it (the hook's own README.md and "
+                             "upgrade commit would stop. Reword it (the top-level README.md and "
                              ".githooks/ are exempt):\n" + p.stderr)
 
     def test_the_check_can_fail(self):
         """The same run on a file holding a phrase the hook flags (about a thing, not a person)."""
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
-            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            subprocess.run(["git", "init", "-q", str(repo)], check=True, env=ENV)
             (repo / "CHANGELOG.md").write_text("The parser has a character flaw in its error path.\n")
-            subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
-            p = subprocess.run(["bash", str(HOOK)], cwd=str(repo), capture_output=True, text=True)
+            subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True, env=ENV)
+            p = subprocess.run(["bash", str(HOOK)], cwd=str(repo), capture_output=True, text=True, env=ENV)
             self.assertEqual(p.returncode, 1, p.stderr)
 
 
