@@ -68,8 +68,40 @@ stop_before_install() {  # stop_before_install <what failed> <git's message>
   printf '%s\n' "$2" >&2
   echo "❌ Upgrade stopped: git could not $1 (git's message is above)." >&2
   echo "   install.sh did not run, _meta/VERSION was not changed, and nothing was committed." >&2
+  # git may have written some files before it failed. This run started with nothing staged and no
+  # uncommitted machinery edit (the guard at the top), so every machinery file that now differs
+  # from HEAD, staged or not, was changed by this run: put them back, so the next run starts clean.
+  local f written files=()
+  while IFS= read -r -d '' f; do files+=("$f"); done < <( {
+    git -C "$PERMA" diff -z --name-only HEAD -- "${PATHS[@]}"
+    git -C "$PERMA" diff -z --cached --name-only -- "${PATHS[@]}"
+  } 2>/dev/null | sort -zu)
+  # File by file. A working copy that matches the index was written by git (or removed by git rm):
+  # take it back to HEAD, or delete it when HEAD has no such file (git added it). One that does not
+  # match was never written: only the index changed, so unstaging is all it needs, and the file on
+  # disk (yours, or the old copy) is left alone.
+  local undone=0 stuck=()
+  [ "${#files[@]}" -gt 0 ] && for f in "${files[@]}"; do
+    written=0
+    git -C "$PERMA" diff --quiet -- "$f" 2>/dev/null && written=1
+    if git -C "$PERMA" restore --source=HEAD --staged -- "$f" 2>/dev/null; then
+      if [ "$written" = 0 ]; then :
+      elif git -C "$PERMA" cat-file -e "HEAD:$f" 2>/dev/null; then
+        git -C "$PERMA" restore --source=HEAD --worktree -- "$f" 2>/dev/null || { stuck+=("$f"); continue; }
+      else
+        rm -f -- "$PERMA/$f" || { stuck+=("$f"); continue; }
+      fi
+      undone=$((undone + 1))
+    else
+      stuck+=("$f")
+    fi
+  done
+  [ "$undone" -gt 0 ] && echo "   The $undone file(s) git had already changed were put back as they were." >&2
+  if [ "${#stuck[@]}" -gt 0 ]; then
+    echo "   ${#stuck[@]} file(s) git changed could not be put back; git -C \"$PERMA\" status shows them:" >&2
+    printf '     %s\n' "${stuck[@]}" >&2
+  fi
   echo "   Fix the cause (often a stale $PERMA/.git/index.lock left by a git process that was stopped), then run --apply again." >&2
-  echo "   If that run reports staged or uncommitted machinery changes, git -C \"$PERMA\" status lists the files this run changed." >&2
   exit 1
 }
 commit_or_stop() {  # commit_or_stop <message>

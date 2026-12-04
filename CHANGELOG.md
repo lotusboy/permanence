@@ -24,7 +24,9 @@ streams, never applied without your say-so (SPEC.md invariant 5).
   `install.sh` still ran, `_meta/VERSION` named the new release, and the files that never arrived
   were then treated as files you had customised, so no later upgrade delivered them. Now the run
   stops before `install.sh` and before the version is written, shows git's message, and says what
-  to do. The same applies when git cannot remove the files a release deletes.
+  to do. If git wrote some files before it failed, they are put back as they were, so the next run
+  starts clean; a file git never wrote is left alone. The same applies when git cannot remove the
+  files a release deletes.
 - **A failed commit printed "✅ … committed".** If the upgrade's commit failed (a blocking
   pre-commit hook, no git identity, a locked index), the run still printed the success line and
   exited 0, leaving the changes staged and the next run refusing over them. Now it shows git's

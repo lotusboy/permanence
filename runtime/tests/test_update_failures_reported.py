@@ -22,6 +22,7 @@ def git(repo, *args):
 class UpdateFailuresReported(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)                      # runs after any later cleanup
         base = Path(os.path.realpath(self.tmp.name))
         self.src, self.inst, home, stubs = base / "src", base / "install", base / "home", base / "bin"
         files = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-co", "--exclude-standard"],
@@ -45,9 +46,6 @@ class UpdateFailuresReported(unittest.TestCase):
             (stubs / tool).chmod(0o755)
         self.env = {"HOME": str(home), "PERMA_DIR": str(self.inst), "PERMA_UPDATE_SOURCE": str(self.src),
                     "PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}"}
-
-    def tearDown(self):
-        self.tmp.cleanup()
 
     def release(self, version, change=None):
         """The template's next release. change: a repo-relative file that gets one more line."""
@@ -87,6 +85,33 @@ class UpdateFailuresReported(unittest.TestCase):
         self.assertEqual(git(self.inst, "rev-parse", "HEAD"), before)
         # Once the cause is gone, the next run delivers the release; nothing is left listed as "yours".
         lock.unlink()
+        code, out = self.apply()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.recorded(), "v97.0.1")
+        self.assertEqual(git(self.inst, "diff", "HEAD", "v97.0.1", "--", "runtime"), "")
+
+    def test_a_checkout_that_fails_partway_is_put_back_and_the_next_run_finishes(self):
+        """PR #51 review: git wrote one file, then failed on another. Before the undo, the next run
+        refused over the staged files, and committing them left a stale working copy that the run
+        after that refused too."""
+        with open(self.src / "runtime/commands/perma-brief.md", "a") as f:
+            f.write("\n# changed in v97.0.1\n")
+        (self.src / "runtime/commands/added-by-release.md").write_text("new in v97.0.1\n")
+        self.release("v97.0.1", CHANGED)                       # commands/ is written before roles/
+        before = git(self.inst, "rev-parse", "HEAD")
+        roles = self.inst / "runtime" / "roles"
+        os.chmod(roles, 0o555)                                 # git cannot replace a file in here
+        self.addCleanup(os.chmod, roles, 0o755)
+        code, out = self.apply()
+        self.assertEqual(code, 1, out)
+        self.assertIn("Upgrade stopped: git could not write the new machinery files", out)
+        self.assertIn("were put back as they were", out)
+        self.assertNotIn("✅", out)
+        self.assertEqual(self.recorded(), "v97.0.0")
+        self.assertEqual(git(self.inst, "rev-parse", "HEAD"), before)
+        self.assertEqual(git(self.inst, "status", "--short", "--", "runtime"), "")   # nothing left behind
+        self.assertFalse((self.inst / "runtime/commands/added-by-release.md").exists())
+        os.chmod(roles, 0o755)
         code, out = self.apply()
         self.assertEqual(code, 0, out)
         self.assertEqual(self.recorded(), "v97.0.1")
