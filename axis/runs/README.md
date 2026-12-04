@@ -20,7 +20,13 @@ the outputs are whatever came back, unedited.
 
 ## Isolation rule
 
-Each of the three agents runs in a **fresh context**. Pass 2 never sees Pass 1. The synthesis
-agent reads only the two pass outputs — never the reviewed artefacts, and never a prior
-synthesis. That isolation is what makes the convergence rate meaningful: when both passes
-independently reach the same finding, it is genuine agreement rather than an echo.
+Each of the three agents runs in a **fresh context**. Pass 2 never sees Pass 1. That isolation is
+what makes the convergence rate meaningful: when both passes independently reach the same finding,
+it is genuine agreement rather than an echo.
+
+The synthesis agent reads the two pass outputs and never a prior synthesis. From Axis v2.3.0's
+merge contract (runs from 2026-12-04 on), it also reads the reviewed artefacts, to spot-check every
+factual claim it builds on and to settle conflicts between the passes; it labels anything it did
+not check. This does not weaken the convergence rate: each merged finding still records which pass
+found it, and the synthesis lists anything found by neither pass separately. Runs before
+2026-12-04 used the older rule: the synthesis read only the two pass outputs.
