@@ -3,7 +3,9 @@ CONTENTS.md
 .perma-lock
 runtime/logs/
 .DS_Store
-.claude/
+# Claude Code's local settings stay out; the Axis review records (.claude/axis/) are published.
+.claude/*
+!.claude/axis/
 __pycache__/
 *.pyc
 

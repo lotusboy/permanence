@@ -55,7 +55,7 @@ fi
 # left-to-right order — with 2>/dev/null written after it (the original order here), that report
 # already escaped to the real terminal/log before the suppression took effect. Verified
 # empirically, not just reasoned about. Found by adversarial review, 2026-09-28
-# (axis/runs/2026-09-28-v1.5.0-update-sh-review) — pre-existing since before v1.5.0, out of that
+# (.claude/axis/runs/2026-09-28-v1.5.0-update-sh-review) — pre-existing since before v1.5.0, out of that
 # PR's own diff, fixed here anyway since it's the same file and the same review pass.
 CURRENT=$(tr -d '[:space:]' 2>/dev/null < "$PERMA/_meta/VERSION" || echo "")
 [ -n "$CURRENT" ] || CURRENT="unknown"
@@ -234,7 +234,7 @@ while IFS=$'\t' read -r status path; do
       # that unconditionally would silently destroy your edit — no flag, no warning — exactly the
       # case a modified-but-not-deleted file is already protected from below. Route it to
       # CONFLICTS instead. Found by adversarial review, 2026-09-28
-      # (axis/runs/2026-09-28-v1.5.0-update-sh-review), live-reproduced twice: a template deletion
+      # (.claude/axis/runs/2026-09-28-v1.5.0-update-sh-review), live-reproduced twice: a template deletion
       # and a template rename-away of a file the owner had customised were both previously applied
       # silently.
       if ! content_differs "$CURRENT" HEAD "$path"; then
@@ -309,7 +309,7 @@ if [ "${#YOURS_FILES[@]}" -gt 0 ]; then
   # or removed this path yourself since $CURRENT (the template never touched it either way), this
   # script made no change to it — nothing lost, your content survives wherever you put it, but the
   # path below may no longer exist here. Wording loosened after adversarial review, 2026-09-28
-  # (axis/runs/2026-09-28-v1.5.0-update-sh-review) found the old blanket phrasing was inaccurate
+  # (.claude/axis/runs/2026-09-28-v1.5.0-update-sh-review) found the old blanket phrasing was inaccurate
   # for that case.
   echo "🛡  ${#YOURS_FILES[@]} file(s) you customised that the template did not change — this script made no change to them (if you've since renamed or removed one yourself, that's untouched too — it just may not exist at the path below anymore):"
   printf '  %s\n' "${YOURS_FILES[@]}"
@@ -343,7 +343,7 @@ fi
 # leaving the working tree dirty after every --apply and blocking the very next --apply (which
 # refuses to run over uncommitted changes) — exactly the "resolve a conflict, then re-run"
 # workflow this release is built around. Found by adversarial review, 2026-09-28
-# (axis/runs/2026-09-28-v1.5.0-update-sh-review), live-reproduced.
+# (.claude/axis/runs/2026-09-28-v1.5.0-update-sh-review), live-reproduced.
 #
 # The executable bit comes from the release itself, not from the file's name (v1.13.1). The old
 # pattern `runtime/*.sh` also matched `runtime/lib/*.sh` (in a case pattern, * crosses /), so a
@@ -450,7 +450,7 @@ fi
 # this script started (the uncommitted-changes guard at the top), so anything dirty now was
 # caused by this run; stage it, scoped to the machinery paths this script is allowed to touch, so
 # it lands in this same commit instead of blocking the very next --apply. Found by adversarial
-# review, 2026-09-28 (axis/runs/2026-09-28-v1.5.0-update-sh-review), live-reproduced.
+# review, 2026-09-28 (.claude/axis/runs/2026-09-28-v1.5.0-update-sh-review), live-reproduced.
 #
 # `git add -A -- <pathspecs>` is all-or-nothing: ONE pathspec in the list that matches nothing
 # (a genuinely empty PATHS entry, e.g. no design/ on an older install) makes git stage NOTHING at

@@ -164,7 +164,7 @@ export CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=1800000
 # below (`RC -ne 0`) says "most likely the subscription token expired" — actively wrong and
 # misleading for this specific cause, sending the owner to re-authenticate when the real fix is
 # unrelated. Found by adversarial review, 2026-09-28
-# (axis/runs/2026-09-28-v1.5.0-update-sh-review), live-reproduced (RC 127, generic message fired).
+# (.claude/axis/runs/2026-09-28-v1.5.0-update-sh-review), live-reproduced (RC 127, generic message fired).
 if ! command -v caffeinate >/dev/null 2>&1; then
   note "ERROR: caffeinate not found on PATH — cannot hold off idle sleep for this run, so it did not start"
   alert "Nightly consolidate did NOT run on $(date '+%Y-%m-%d') — caffeinate is not on PATH (macOS-only tool; check PATH or the machine itself). NOT a token/auth problem. Log: runtime/logs/nightly-consolidate.log."
