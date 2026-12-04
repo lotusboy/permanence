@@ -19,7 +19,9 @@ def git(repo, *args):
                            *args], capture_output=True, text=True, check=True).stdout
 
 
-class UpdateFailuresReported(unittest.TestCase):
+class UpgradeFixture(unittest.TestCase):
+    """A scratch template at v97.0.0 and a scratch install of it; shared with test_update_untracked_files."""
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)                      # runs after any later cleanup
@@ -70,6 +72,8 @@ class UpdateFailuresReported(unittest.TestCase):
         git(self.inst, "config", "commit.gpgsign", "true")
         git(self.inst, "config", "gpg.program", "false")
 
+
+class UpdateFailuresReported(UpgradeFixture):
     def test_a_failed_checkout_stops_the_run_and_records_nothing(self):
         self.release("v97.0.1", CHANGED)
         before = git(self.inst, "rev-parse", "HEAD")

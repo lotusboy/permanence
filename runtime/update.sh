@@ -116,6 +116,18 @@ commit_or_stop() {  # commit_or_stop <message>
   fi
 }
 
+add_or_stop() {  # add_or_stop <git add arguments>...
+  local err
+  if ! err=$(git -C "$PERMA" add "$@" 2>&1); then
+    printf '%s\n' "$err" >&2
+    echo "❌ Upgrade not committed: git add failed (git's message is above)." >&2
+    echo "   The release's files are in place in $PERMA but not committed. Fix the cause; then" >&2
+    echo "   git -C \"$PERMA\" status shows the changes: commit the machinery paths and _meta/VERSION," >&2
+    echo "   and run --apply again to check that nothing is left." >&2
+    exit 1
+  fi
+}
+
 echo "fetching from $SRC ($BRANCH) ..."
 # Explicit if/else, not `get-url && set-url || add`: that chain falls through to `add` (which then
 # fails — "remote already exists") whenever the remote exists but set-url itself fails for an
@@ -173,10 +185,10 @@ if [ -z "$CHANGED" ]; then
       git -C "$PERMA" diff --quiet -- .gitignore 2>/dev/null && IGNORE_WAS_CLEAN=1
       bash "$PERMA/runtime/install.sh"
       if [ "$IGNORE_WAS_CLEAN" = 1 ] && ! git -C "$PERMA" diff --quiet -- .gitignore 2>/dev/null; then
-        git -C "$PERMA" add -- .gitignore
+        add_or_stop -- .gitignore
       fi
       printf '%s' "$LATEST_TAG" > "$PERMA/_meta/VERSION"
-      git -C "$PERMA" add "$PERMA/_meta/VERSION" 2>/dev/null
+      add_or_stop -- _meta/VERSION
       if ! git -C "$PERMA" diff --cached --quiet; then
         commit_or_stop "perma-upgrade: machinery already matches $LATEST_TAG; version recorded ($SRC)"
       fi
@@ -303,6 +315,28 @@ else
   CONFLICTS=("${CHANGED_FILES[@]:-}")
 fi
 
+# A file of yours, never committed, at a path this release adds (review 2026-12-04, S-2). The checks
+# above compare commits only, so it read as "not changed" and the checkout below replaced it: its
+# content was lost for good, and the dry run listed the path as a plain addition. Now it is flagged
+# for review, unless it already holds exactly the release's content.
+CLASHES=()
+for path in "${CHANGED_FILES[@]:-}"; do
+  [ -n "$path" ] || continue
+  git -C "$PERMA" cat-file -e "HEAD:$path" 2>/dev/null && continue      # tracked: handled above
+  [ -e "$PERMA/$path" ] || [ -L "$PERMA/$path" ] || continue             # nothing of yours there
+  if [ -f "$PERMA/$path" ] && [ ! -L "$PERMA/$path" ] \
+     && [ "$(git -C "$PERMA" hash-object -- "$path" 2>/dev/null)" = "$(git -C "$PERMA" rev-parse -q --verify "$TARGET:$path" 2>/dev/null)" ]; then
+    continue                                                             # already the release's copy
+  fi
+  CLASHES+=("$path")
+  printf '%s\n' "${CONFLICTS[@]:-}" | grep -qxF -- "$path" || CONFLICTS+=("$path")
+done
+if [ "${#CLASHES[@]}" -gt 0 ]; then
+  echo ""
+  echo "⚠️  ${#CLASHES[@]} file(s) of yours, never committed, sit at a path this release adds. They are flagged for review below, not overwritten:"
+  printf '  %s\n' "${CLASHES[@]}"
+fi
+
 if [ "${#YOURS_FILES[@]}" -gt 0 ]; then
   echo ""
   # "left exactly as they are" is accurate for the ordinary case (path unchanged); if you renamed
@@ -405,7 +439,7 @@ for f in "${APPLY_FILES[@]:-}"; do
 done
 if $self_updated; then
   chmod_applied_scripts "${APPLY_FILES[@]:-}"
-  git -C "$PERMA" add "${APPLY_FILES[@]}" 2>/dev/null
+  add_or_stop -- "${APPLY_FILES[@]}"
   if ! git -C "$PERMA" diff --cached --quiet; then
     commit_or_stop "perma-upgrade: machinery refreshed (update.sh itself changed — continuing with the updated script) ($SRC)"
   fi
@@ -428,7 +462,7 @@ IGNORE_WAS_CLEAN=0
 git -C "$PERMA" diff --quiet -- .gitignore 2>/dev/null && IGNORE_WAS_CLEAN=1
 bash "$PERMA/runtime/install.sh"
 if [ "$IGNORE_WAS_CLEAN" = 1 ] && ! git -C "$PERMA" diff --quiet -- .gitignore 2>/dev/null; then
-  git -C "$PERMA" add -- .gitignore
+  add_or_stop -- .gitignore
 fi
 mkdir -p "$PERMA/_meta"
 
@@ -438,31 +472,32 @@ mkdir -p "$PERMA/_meta"
 # (above) report "Already up to date" forever, hiding the still-outstanding files for good.
 if [ "${#CONFLICTS[@]}" -eq 0 ]; then
   printf '%s' "${LATEST_TAG:-$TARGET}" > "$PERMA/_meta/VERSION"
-  git -C "$PERMA" add "$PERMA/_meta/VERSION" 2>/dev/null
+  add_or_stop -- _meta/VERSION
 fi
 if [ "${#APPLY_FILES[@]}" -gt 0 ]; then
-  git -C "$PERMA" add "${APPLY_FILES[@]}" 2>/dev/null
+  add_or_stop -- "${APPLY_FILES[@]}"
 fi
 
 # install.sh (just called above) chmod's every runtime/.githooks/bindings script unconditionally
 # as its own regular-install behavior — real, useful there, but it can leave mode-only noise on
-# machinery paths this run didn't otherwise touch. The working tree was guaranteed clean when
-# this script started (the uncommitted-changes guard at the top), so anything dirty now was
-# caused by this run; stage it, scoped to the machinery paths this script is allowed to touch, so
-# it lands in this same commit instead of blocking the very next --apply. Found by adversarial
-# review, 2026-09-28 (.claude/axis/runs/2026-09-28-v1.5.0-update-sh-review), live-reproduced.
+# machinery paths this run didn't otherwise touch. Tracked machinery was clean when this script
+# started (the uncommitted-changes guard at the top), so any change to a tracked file now was
+# caused by this run; stage it, so it lands in this same commit instead of blocking the very next
+# --apply. Found by adversarial review, 2026-09-28
+# (.claude/axis/runs/2026-09-28-v1.5.0-update-sh-review), live-reproduced.
 #
-# `git add -A -- <pathspecs>` is all-or-nothing: ONE pathspec in the list that matches nothing
-# (a genuinely empty PATHS entry, e.g. no design/ on an older install) makes git stage NOTHING at
-# all from the whole list, silently, since this call is `2>/dev/null` — found live while verifying
-# this very fix, not assumed. Filter to paths that actually exist first.
-EXISTING_PATHS=()
+# Tracked files only (`add -u`), never untracked ones (review 2026-12-04, S-7). Before v1.17.6 this
+# was `git add -A`, which committed whatever untracked files of yours sat under these paths (a
+# half-written note in design/, the per-install settings in runtime/) as "machinery refreshed".
+# The release's new files are already staged by the checkout above.
+#
+# One path per call: a path holding no tracked file makes `git add -u` fail, and with a list it then
+# stages nothing for any path. Such a path has nothing to stage, so it is skipped.
 for p in "${PATHS[@]}"; do
-  [ -e "$PERMA/$p" ] && EXISTING_PATHS+=("$p")
+  if [ -n "$(git -C "$PERMA" ls-files -- "$p" 2>/dev/null | head -1)" ]; then
+    add_or_stop -u -- "$p"
+  fi
 done
-if [ "${#EXISTING_PATHS[@]}" -gt 0 ]; then
-  git -C "$PERMA" add -A -- "${EXISTING_PATHS[@]}" 2>/dev/null
-fi
 
 if git -C "$PERMA" diff --cached --quiet; then
   if [ "${#CONFLICTS[@]}" -gt 0 ]; then
