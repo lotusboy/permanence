@@ -14,6 +14,26 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [1.17.4] — the pre-push guard checks a force push over a branch moved elsewhere
+
+**Fixed: the private-words guard let a force push through unchecked.** When the public branch had
+been moved by something other than this clone (the host's "Update branch" button, a merge on the
+host, a push from another machine) and the owner pushed with `--force` or a `+refspec` without
+fetching first, `.githooks/pre-push` listed the new commits from a remote tip the clone did not
+have. That listing failed, its error was discarded, and no commit was scanned, so a private word
+could reach the public repository. (`--force-with-lease` without a fetch was already safe: git
+refuses it.) Now the guard scans every commit the clone's copy of the remote lacks in that case,
+and if the commits cannot be listed at all it stops the push and says why. Found by the
+2026-12-04 whole-repo review (`axis/runs/2026-12-04-permanence-whole-repo-two-pass/`, S-1).
+
+Also from the pull-request review:
+
+- Once a push is known to go to the public template, every failure inside the guard now stops it.
+  Before, a failure to make its temporary folder let the push through unchecked.
+- A push that names the URL instead of the remote is matched to the remote with that URL, so
+  commits already public (for example, ones pushed earlier with `PERMA_PUSH_PRIVATE_OK=1`) are not
+  reported again as new.
+
 ## [1.17.3] — a scratch HOME no longer changes your scheduled nightly job
 
 **Fixed: an install or upgrade run with `HOME` set to a temp folder replaced the account's real

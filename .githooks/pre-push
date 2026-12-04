@@ -39,7 +39,18 @@ norm() {
 [ -n "$remote_url" ] || remote_url="$(git remote get-url "$remote_name" 2>/dev/null)"
 [ "$(norm "$remote_url")" = "$(norm "$(cat "$src_file")")" ] || exit 0
 
-tmp="$(mktemp -d)" || exit 0
+# The remote's name, for --remotes= below. Git passes the URL itself as the name when the push names
+# a URL, so find the remote whose URL is this one. With none, every commit is scanned (safe, slower).
+track="$remote_name"
+if ! git remote get-url "$track" >/dev/null 2>&1; then
+  track=""
+  for r in $(git remote); do
+    if [ "$(norm "$(git remote get-url "$r" 2>/dev/null)")" = "$(norm "$remote_url")" ]; then track="$r"; break; fi
+  done
+fi
+
+# From here on the push goes to the public template, so every failure stops it: a guard fails closed.
+tmp="$(mktemp -d)" || { echo "pre-push: STOPPED. Could not make a temporary folder, so this push cannot be checked." >&2; exit 1; }
 trap 'rm -rf "$tmp"' EXIT
 grep -v -E '^[[:space:]]*(#|$)' "$words" > "$tmp/patterns" || true
 [ -s "$tmp/patterns" ] || exit 0
@@ -59,12 +70,21 @@ while read -r _ local_sha remote_ref remote_sha; do
   if printf '%s\n' "$remote_ref" | grep -i -E -f "$tmp/patterns" >/dev/null; then
     printf 'ref name: %s\n' "$remote_ref" >> "$tmp/hits"
   fi
-  if [ "$remote_sha" = "$zero" ]; then
-    range=("$local_sha" --not "--remotes=$remote_name")          # a new ref: every commit the remote lacks
+  # A new ref, or a remote tip this clone does not have (the branch was moved elsewhere and this is a
+  # force push without a fetch): scan every commit the clone's copy of the remote lacks. Before, the
+  # second case ran `git rev-list <unknown>..<sha>`, which fails, so nothing was scanned.
+  if [ "$remote_sha" = "$zero" ] || ! git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
+    if [ -n "$track" ]; then range=("$local_sha" --not "--remotes=$track"); else range=("$local_sha"); fi
   else
     range=("$remote_sha..$local_sha")
   fi
-  for c in $(git rev-list "${range[@]}" 2>/dev/null); do
+  # A guard must fail closed: if the commits cannot be listed, they cannot be checked.
+  if ! commits="$(git rev-list "${range[@]}" 2>"$tmp/rev-err")"; then
+    echo "pre-push: STOPPED. Could not list the commits this push adds to $remote_ref, so they cannot be checked:" >&2
+    sed 's/^/  /' "$tmp/rev-err" >&2
+    exit 1
+  fi
+  for c in $commits; do
     short="$(git rev-parse --short "$c")"
     {
       git show -s --format='message: %B' "$c"
