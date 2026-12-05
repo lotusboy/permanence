@@ -42,6 +42,15 @@ class InstallFromLatestRelease(unittest.TestCase):
         self.assertEqual(documented_command("QUICKSTART.md"), documented_command("README.md"))
         self.assertIn("git checkout", documented_command("QUICKSTART.md")[1])
 
+    def test_quickstart_says_what_to_do_when_no_release_tag_is_found_and_for_a_copy(self):
+        """PR #55 review: git's own hint ("please use .") would install main; a copied clone needs the
+        same checkout."""
+        text = (ROOT / "QUICKSTART.md").read_text()
+        self.assertIn("empty string is not a valid pathspec", text)      # git's exact words
+        self.assertIn("do\nnot run `git checkout .`", text)
+        copy_part = text[text.index("cp -R <the-folder> ~/permanence"):text.index("**The install location")]
+        self.assertIn("git tag --list 'v*' --sort=-v:refname | head -1", copy_part)
+
     def test_the_command_installs_the_newest_release_when_main_is_ahead(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(os.path.realpath(tmp))
