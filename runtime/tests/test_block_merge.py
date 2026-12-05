@@ -97,6 +97,17 @@ class SymlinkedTarget(unittest.TestCase):
         self.assertEqual(os.readlink(self.dst), str(gone))
         self.assertFalse(Path(str(self.dst) + ".tmp").exists(), "a .tmp file was left behind")
 
+    def test_a_link_that_cannot_be_written_is_named_for_the_installs_final_summary(self):
+        # PR #59 review: install.sh repeats each file named in PERMA_ATTENTION_FILE at the end of its log.
+        self.dst.symlink_to(self.dotfiles / "not-there" / "CLAUDE.md")
+        attention = Path(self.tmp.name) / "attention"
+        attention.write_text("")
+        p = subprocess.run(["bash", "-c", f'. "{LIB}" && _perma_block_merge "$1" "$2"', "_",
+                            str(self.dst), str(self.src)], capture_output=True, text=True,
+                           env=dict(os.environ, PERMA_ATTENTION_FILE=str(attention)))
+        self.assertEqual(p.returncode, 1)
+        self.assertEqual(attention.read_text(), f"{self.dst}\n")
+
     def test_a_plain_file_is_still_updated(self):
         # Control: a plain file is renamed into place, as before.
         self.dst.write_text("my own text\n")

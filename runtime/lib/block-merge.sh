@@ -20,6 +20,8 @@ _perma_block_put() {  # _perma_block_put <target-file>
     if ! cat "$dst.tmp" > "$dst"; then
       rm -f "$dst.tmp"
       echo "  WARN — $dst is a link, and the file it points to could not be written. Check that the file's folder exists and that you can write to it, then re-run install.sh."
+      # The file now has no Permanence block at all, so install.sh's final summary names it too.
+      [ -n "${PERMA_ATTENTION_FILE:-}" ] && echo "$dst" >> "$PERMA_ATTENTION_FILE" 2>/dev/null
       return 1
     fi
     rm -f "$dst.tmp"
