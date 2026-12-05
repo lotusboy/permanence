@@ -31,7 +31,7 @@ This isn't a demo — it's the author's actual daily driver, running **14 concur
 
 ```bash
 git clone https://github.com/lotusboy/permanence.git ~/permanence
-cd ~/permanence && rm -rf .git && git init && git add -A && git commit -m "My Permanence"
+cd ~/permanence && git checkout -q "$(git tag --list 'v*' --sort=-v:refname | head -1)" && rm -rf .git && git init && git add -A && git commit -m "My Permanence"
 ~/permanence/runtime/install.sh
 ```
 

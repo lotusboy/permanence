@@ -14,6 +14,24 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [1.17.7] — a new install takes the latest release, not `main`
+
+**Fixed: an install made between releases was told it had customised files it never touched.** The
+install command in QUICKSTART and README cloned `main`. `main` often holds changes that no release
+includes yet, but the new install recorded the last release in `_meta/VERSION`. `/perma-upgrade`
+compares your files with that release, so it read the template's newer files as your edits. At the
+next release that changed one of them, it asked you to settle a conflict you never made, and held
+your recorded version back until you did. Found by the 2026-12-04 whole-repo review
+(`.claude/axis/runs/2026-12-04-permanence-whole-repo-two-pass/`, S-4).
+
+Now the install command checks out the latest release tag before it removes `.git`, so a new
+install's files are exactly the release it records. If no release tag can be found, the command
+stops before removing anything. Releases are still cut when there is something to release; `main`
+may run ahead of them.
+
+If you installed from `main` between releases: `/perma-upgrade` may list files as yours that you
+never edited. For each one, taking the template's copy is safe.
+
 ## [1.17.6] — an upgrade leaves your uncommitted files alone
 
 Two defects in `update.sh --apply`, found by the 2026-12-04 whole-repo review

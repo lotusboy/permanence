@@ -8,8 +8,17 @@ From GitHub:
 
 ```bash
 git clone https://github.com/lotusboy/permanence.git ~/permanence
-cd ~/permanence && rm -rf .git && git init && git add -A && git commit -m "My Permanence"
+cd ~/permanence && git checkout -q "$(git tag --list 'v*' --sort=-v:refname | head -1)" && rm -rf .git && git init && git add -A && git commit -m "My Permanence"
 ```
+
+The second line installs the latest release, not the newest work on `main`. `main` can hold changes
+that no release includes yet, and `/perma-upgrade` compares your files with the release your install
+records, so an install taken from `main` would see the template's own changes as yours. Already
+cloned it? Run the second line from inside the folder.
+
+If git stops with `empty string is not a valid pathspec`, no release tag was found. Stop there: do
+not run `git checkout .` as git suggests, because that installs `main`. Fetch the tags
+(`git fetch --tags`), then run the second line again.
 
 Or, if you were handed a copy of the folder rather than the link:
 
@@ -17,6 +26,10 @@ Or, if you were handed a copy of the folder rather than the link:
 cp -R <the-folder> ~/permanence
 cd ~/permanence && rm -rf .git && git init && git add -A && git commit -m "My Permanence"
 ```
+
+If the copy still has its `.git` folder, first run the release checkout from the line above inside it,
+`git checkout -q "$(git tag --list 'v*' --sort=-v:refname | head -1)"`, so the copy also matches the
+release it records.
 
 **The install location is always `~/permanence`** — every script assumes it. (Override with
 `PERMA_DIR` only if you genuinely need it elsewhere.)
