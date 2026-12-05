@@ -206,5 +206,63 @@ class TestGuard(Fixture):
         self.assertEqual(self.on_public(), self.head())
 
 
+    # -- names with no "+++" line, tag messages, the words file (review 2026-12-04, S-10 and S-12) --
+    def assert_stopped(self, *args, **kw):
+        before = self.on_public(kw.get("ref", "main"))
+        code, out = self.push(*args, **kw)
+        self.assertEqual(code, 1, out)
+        self.assertIn("STOPPED", out)
+        self.assertEqual(self.on_public(kw.get("ref", "main")), before)
+        return out
+
+    def test_a_rename_to_a_private_name_is_stopped(self):
+        self.commit("add a plan", {"plan.md": "the rollout plan\n"})
+        self.assertEqual(self.push()[0], 0)
+        self.git("mv", "plan.md", "zq9-rollout-plan.md")
+        self.git("commit", "-qm", "rename")
+        self.assertIn("file: zq9-rollout-plan.md", self.assert_stopped())
+
+    def test_an_empty_file_with_a_private_name_is_stopped(self):
+        self.commit("add", {"zq9-empty.md": ""})
+        self.assertIn("file: zq9-empty.md", self.assert_stopped())
+
+    def test_a_binary_file_with_a_private_name_is_stopped(self):
+        (self.repo / "zq9-logo.png").write_bytes(b"\x89PNG\x00\x01\x02")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "add a logo")
+        self.assertIn("file: zq9-logo.png", self.assert_stopped())
+
+    def test_a_rename_that_takes_a_private_name_away_goes_through(self):
+        self.commit("published on purpose", {"zq9.md": "x\n"})
+        self.assertEqual(self.push(env={"PERMA_PUSH_PRIVATE_OK": "1"})[0], 0)
+        self.git("mv", "zq9.md", "plain.md")
+        self.git("commit", "-qm", "rename")
+        code, out = self.push()
+        self.assertEqual(code, 0, out)
+
+    def test_an_annotated_tag_message_is_read(self):
+        self.git("tag", "-a", "v1", "-m", "release for Acme Widgets")
+        out = self.assert_stopped(ref="v1")
+        self.assertIn("tag message: release for Acme Widgets", out)
+        self.git("tag", "-a", "v2", "-m", "a plain release")
+        self.assertEqual(self.push(ref="v2")[0], 0)
+
+    def test_a_words_file_with_windows_line_endings_still_works(self):
+        self.words.write_bytes(b"# customers\r\nAcme Widgets\r\n\r\n\\bzq9\\b\r\n")
+        self.commit("add notes", {"notes.md": "we met Acme Widgets today\n"})
+        self.assert_stopped()
+        self.git("reset", "-q", "--hard", "HEAD~1")
+        self.commit("add notes", {"notes.md": "about zq9\n"})
+        self.assert_stopped()
+
+    def test_the_default_words_file_follows_perma_dir(self):
+        perma = Path(self.tmp.name) / "elsewhere"
+        (perma / "_personal").mkdir(parents=True)
+        self.words.rename(perma / "_personal" / "private-words.txt")
+        del self.env["PERMA_PRIVATE_WORDS"]
+        self.env["PERMA_DIR"] = str(perma)
+        self.commit("add notes", {"notes.md": "we met Acme Widgets today\n"})
+        self.assert_stopped()
+
 if __name__ == "__main__":
     unittest.main()
