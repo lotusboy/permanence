@@ -14,6 +14,19 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [1.17.9] — the backup's plain-text copy is yours alone
+
+**Fixed: `make-backup.sh` left a plain copy of your whole Permanence readable by other accounts.** The
+script builds an unencrypted git bundle of every stream before it encrypts it. It made that file in
+`/tmp` with `mktemp` (mode 0600), but `git bundle create` replaced it with a new file in the default
+mode (0644). Any other account on the machine could read it until the script ended. If the run was
+killed, the file stayed. Found by the 2026-12-04 whole-repo review
+(`.claude/axis/runs/2026-12-04-permanence-whole-repo-two-pass/`, S-14).
+
+Now the script sets `umask 077`, so every file it makes is yours alone, and it keeps all its plain-text
+temporary files in one private folder (0700) that it removes at the end. The encrypted backups in
+`~/Backups` are now 0600 too.
+
 ## [1.17.8] — the two git guards no longer go quiet
 
 **Fixed: the pre-push guard let some private words through.** The guard stops a push to the public

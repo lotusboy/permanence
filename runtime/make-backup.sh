@@ -25,6 +25,10 @@
 #     age -d -i ~/.config/age/perma-backup.key ~/Backups/claude-state-YYYY-MM-DD-HHMM.tar.age \
 #       | tar -xzf - -C ~
 set -euo pipefail
+# Every file this script makes is the owner's alone. The plain-text bundle and archive below are a full
+# copy of Permanence: `git bundle create` replaces mktemp's 0600 file with one in the default mode
+# (0644, readable by other accounts) unless the umask says otherwise.
+umask 077
 PERMA="${PERMA_DIR:-$HOME/permanence}"
 KEY="$HOME/.config/age/perma-backup.key"
 KEEP=3                                          # dated bundles to retain locally (real retention = your off-machine Drive copies)
@@ -33,9 +37,12 @@ OUT="$HOME/Backups/perma-$(date +%Y-%m-%d-%H%M).bundle.age"
 RECIP=$(grep -oE 'age1[a-z0-9]+' "$KEY" | head -1)
 [ -n "$RECIP" ] || { echo "Could not read public recipient from $KEY"; exit 1; }
 mkdir -p "$(dirname "$OUT")"
-TMP=$(mktemp /tmp/permanence.bundle.XXXXXX)
-VER=$(mktemp /tmp/permanence.verify.XXXXXX)
-trap 'rm -f "$TMP" "$VER"' EXIT
+# All plain-text temporaries live in one private folder (0700), so even a file left by a killed run
+# cannot be read by another account, and one trap removes them all.
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/permanence-backup.XXXXXX")
+trap 'rm -rf "$WORK"' EXIT
+TMP="$WORK/permanence.bundle"
+VER="$WORK/permanence.verify"
 
 # Pre-flight: a git bundle only ever captures COMMITTED history. Bundling silently while the
 # tree is dirty produces a backup that omits whatever hasn't been committed yet — and without
@@ -68,9 +75,8 @@ fi
 # Allowlist, never a blanket tar of ~/.claude: that directory also holds sessions/, history.jsonl,
 # shell-snapshots/ and telemetry — full transcript history we do not want in a backup blob.
 SOUT="$HOME/Backups/claude-state-$(date +%Y-%m-%d-%H%M).tar.age"
-LIST=$(mktemp /tmp/claude.state.XXXXXX)
-STAR=$(mktemp /tmp/claude.state.tar.XXXXXX)
-trap 'rm -f "$TMP" "$VER" "$LIST" "$STAR"' EXIT
+LIST="$WORK/claude.state.list"
+STAR="$WORK/claude.state.tar"
 {
   find "$HOME/.claude/projects" -maxdepth 2 -type d -name memory 2>/dev/null
   find "$HOME/.claude/skills" -name credentials 2>/dev/null      # secrets: kept OUT of Permanence repo
