@@ -27,6 +27,10 @@ Now the script sets `umask 077`, so every file it makes is yours alone, and it k
 temporary files in one private folder (0700) that it removes at the end. The encrypted backups in
 `~/Backups` are now 0600 too.
 
+If a backup run was ever stopped part-way, look for `/tmp/permanence.bundle.*`,
+`/tmp/permanence.verify.*` and `/tmp/claude.state.*`, and delete any you find. Each is an unencrypted
+copy of your Permanence or your Claude state.
+
 **Fixed: a backup could stop part-way, with no message.** The second backup file (your Claude memory
 files and settings) looks for `~/.claude/projects`, `~/.claude/skills` and
 `~/.claude/settings.local.json`. If any one of them was missing, the script stopped with exit 1 and
