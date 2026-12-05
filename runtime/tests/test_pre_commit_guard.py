@@ -172,5 +172,18 @@ class Guard(unittest.TestCase):
         self.assertIn("  s/p/notes.md\n", err)
 
 
+    def test_a_textconv_driver_or_a_binary_attribute_does_not_hide_added_lines(self):
+        """PR #56 review: git diff applies textconv by default, and -diff makes a file 'binary'."""
+        self.stage({"s/p/PEOPLE.md": [FLAGGED[0]]})
+        attributes = self.repo / ".git" / "info" / "attributes"
+        self.git("config", "diff.hide.textconv", "true")
+        for rule in ("*.md diff=hide", "*.md -diff"):
+            with self.subTest(rule=rule):
+                attributes.write_text(rule + "\n")
+                code, err = self.run_script(HOOK)
+                self.assertEqual(code, 1, err)
+                self.assertIn("  s/p/PEOPLE.md\n", err)
+
+
 if __name__ == "__main__":
     unittest.main()

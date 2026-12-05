@@ -71,7 +71,9 @@ trap 'rm -rf "$tmp"' EXIT
 # "+++ b/" form: with diff.noprefix, diff.mnemonicPrefix, diff.dstPrefix or diff.external set, the
 # reader found no file and passed everything. A "+++ " line is a file header only
 # between "diff --git" and the first "@@": an added line whose text starts "++ " also reads "+++ ".
-git -c diff.noprefix=false -c diff.mnemonicPrefix=false diff --cached --no-ext-diff \
+# --no-textconv and --text: a textconv driver, or a `-diff` attribute that makes a file "binary", would
+# otherwise hide its added lines.
+git -c diff.noprefix=false -c diff.mnemonicPrefix=false diff --cached --no-ext-diff --no-textconv --text \
     --src-prefix=a/ --dst-prefix=b/ --unified=0 --no-color -- '*.md' | awk -v F="$tmp/files" -v C="$tmp/text" '
   index($0, "diff --git ") == 1 { head = 1; file = ""; next }
   index($0, "@@") == 1          { head = 0; next }

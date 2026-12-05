@@ -264,5 +264,31 @@ class TestGuard(Fixture):
         self.commit("add notes", {"notes.md": "we met Acme Widgets today\n"})
         self.assert_stopped()
 
+    # -- PR #56 review: identities, a byte-order mark, a textconv driver --
+    def test_the_author_and_committer_are_read(self):
+        for who in ("AUTHOR", "COMMITTER"):
+            with self.subTest(who=who):
+                self.env[f"GIT_{who}_EMAIL"] = "steve@zq9.example"
+                self.commit("plain", {"a.txt": who + "\n"})
+                self.assertIn(f"{who.lower()}: ", self.assert_stopped())
+                self.git("reset", "-q", "--hard", "HEAD~1")
+                self.env[f"GIT_{who}_EMAIL"] = "t@t"
+
+    def test_the_tagger_is_read(self):
+        self.env.update(GIT_COMMITTER_EMAIL="steve@zq9.example")
+        self.git("tag", "-a", "v1", "-m", "a plain release")
+        self.assertIn("tagger: ", self.assert_stopped(ref="v1"))
+
+    def test_a_words_file_starting_with_a_byte_order_mark_still_works(self):
+        self.words.write_bytes(b"\xef\xbb\xbfAcme Widgets\n")
+        self.commit("add notes", {"notes.md": "we met Acme Widgets today\n"})
+        self.assert_stopped()
+
+    def test_a_textconv_driver_does_not_hide_added_lines(self):
+        (self.repo / ".git" / "info" / "attributes").write_text("*.md diff=hide\n")
+        self.git("config", "diff.hide.textconv", "true")
+        self.commit("add notes", {"notes.md": "we met Acme Widgets today\n"})
+        self.assert_stopped()
+
 if __name__ == "__main__":
     unittest.main()
