@@ -23,7 +23,7 @@ WIRE_FAILED=0
 CONFIG_JSON="$HOME/.config/devin/config.json"
 if command -v python3 >/dev/null 2>&1; then
 if ! python3 - "$CONFIG_JSON" "$BINDING_DIR" <<'PY'
-import json, sys, os, shutil
+import json, sys, os, shutil, shlex
 
 path, binding_dir = sys.argv[1], sys.argv[2]
 os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -35,6 +35,21 @@ if os.path.exists(path):
         print("  config.json: present but unparseable — NOT touched. Add the hooks by hand.")
         sys.exit(1)
 
+# Each hook command is the script's path, quoted for the shell (review S-6): the harness runs it
+# through a shell, which splits a bare path at a space. A path with no special character is written
+# unchanged, so an existing install sees no change. wired() also finds the bare form an earlier
+# version wrote, and rewrites it in place to the quoted form, so a re-run adds no second entry.
+def wired(entries, path, grouped):
+    q = shlex.quote(path)
+    found = rewrote = False
+    for e in entries:
+        hs = (e.get("hooks", []) if isinstance(e, dict) else []) if grouped else [e]
+        for h in hs:
+            if isinstance(h, dict) and h.get("command") in (path, q):
+                found = True
+                if h["command"] != q:
+                    h["command"] = q; rewrote = True
+    return found, rewrote
 session_start_cmd = f"{binding_dir}/session-start-hook.sh"
 prompt_submit_cmd = f"{binding_dir}/user-prompt-submit-hook.sh"
 changed = False
@@ -43,28 +58,16 @@ try:
     hooks = data.setdefault("hooks", {})
 
     ss = hooks.get("SessionStart") or []
-    present = any(
-        isinstance(g, dict) and any(
-            isinstance(h, dict) and h.get("command") == session_start_cmd
-            for h in g.get("hooks", [])
-        )
-        for g in ss
-    )
+    present, rewrote = wired(ss, session_start_cmd, grouped=True); changed = changed or rewrote
     if not present:
-        ss.append({"matcher": "", "hooks": [{"type": "command", "command": session_start_cmd, "timeout": 10}]})
+        ss.append({"matcher": "", "hooks": [{"type": "command", "command": shlex.quote(session_start_cmd), "timeout": 10}]})
         hooks["SessionStart"] = ss
         changed = True
 
     ups = hooks.get("UserPromptSubmit") or []
-    present = any(
-        isinstance(g, dict) and any(
-            isinstance(h, dict) and h.get("command") == prompt_submit_cmd
-            for h in g.get("hooks", [])
-        )
-        for g in ups
-    )
+    present, rewrote = wired(ups, prompt_submit_cmd, grouped=True); changed = changed or rewrote
     if not present:
-        ups.insert(0, {"matcher": "", "hooks": [{"type": "command", "command": prompt_submit_cmd, "timeout": 10}]})
+        ups.insert(0, {"matcher": "", "hooks": [{"type": "command", "command": shlex.quote(prompt_submit_cmd), "timeout": 10}]})
         hooks["UserPromptSubmit"] = ups
         changed = True
 except (AttributeError, TypeError):

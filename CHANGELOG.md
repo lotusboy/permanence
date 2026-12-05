@@ -14,6 +14,23 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [1.17.10] — hooks work when the install path holds a space
+
+**Fixed: every hook failed when the path to Permanence held a space.** Each binding's `wire` script
+(Claude Code, Cursor, Devin, Antigravity) wrote a hook command as the bare path to a script. A shell
+splits a bare path at a space, so `~/Anna Smith/permanence/runtime/session-start.sh` ran as a command
+named `~/Anna`, which does not exist. Session start, the forcing read, the context meter and the
+pre-compact hook all failed, while the install still printed `done.`. A space in the path is rare on
+macOS and common on Windows, where the profile folder is often a full name. Found by the 2026-12-04
+whole-repo review (`.claude/axis/runs/2026-12-04-permanence-whole-repo-two-pass/`, S-6).
+
+Now each hook command is the path quoted for the shell. A path with no space or other special character
+is written exactly as before, so an install like that sees no change. A re-run finds a bare spaced
+command an earlier version wrote and rewrites it in place to the quoted form, so no hook is added twice.
+
+Still printed bare: the by-hand instructions a `wire` script prints when `python3` is missing, and the
+optional events hooks that `install.sh` prints. Neither is written to a settings file.
+
 ## [1.17.9] — the backup's plain-text copy is yours alone, and a backup finishes
 
 **Fixed: `make-backup.sh` left a plain copy of your whole Permanence readable by other accounts.** The
