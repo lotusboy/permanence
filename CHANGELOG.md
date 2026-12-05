@@ -14,6 +14,37 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [1.17.8] — the two git guards no longer go quiet
+
+**Fixed: the pre-push guard let some private words through.** The guard stops a push to the public
+template when the push would add a word from your private-words list. It took file names only from the
+lines of the diff, so it never saw the name of a renamed file, an empty file or a binary file. It never
+read an annotated tag's message, nor the author, committer or tagger, so an employer's email domain
+went through. A private-words file saved with Windows line endings matched nothing, so the whole guard
+was off without a message; a byte-order mark at the start of the file hid the first pattern. A
+textconv driver in your git settings could hide every added line. Found by the 2026-12-04 whole-repo review
+(`.claude/axis/runs/2026-12-04-permanence-whole-repo-two-pass/`, S-10 and S-12), and by the review of
+this release's pull request (identities, the byte-order mark, textconv).
+
+Now the guard reads the name of every file a commit adds or changes, the author and committer, and
+an annotated tag's tagger and message. It ignores textconv drivers. It removes carriage returns and a
+leading byte-order mark from the words file before it reads the patterns. The content of a binary file
+is still not read (a short pattern would match random bytes in an image); its name is. Renaming a file so
+that a private word leaves its name is still allowed. With `PERMA_DIR` set, the guard looks for the
+words file under that folder, as the other Permanence scripts do.
+
+**Fixed: the people-rule guard checked nothing under some common git settings.** The pre-commit guard
+read file names from the diff's `+++ b/<path>` lines. With `diff.noprefix`, `diff.mnemonicPrefix`,
+`diff.dstPrefix` or `diff.external` set, no line had that form, so every added line was dropped and
+the commit went through. An added line whose text starts with two plus signs and a space also looks
+like a `+++` line, and the guard skipped the rest of that file. A textconv driver, or a `-diff`
+attribute that makes git treat a Markdown file as binary, also hid its lines. Found by the same review
+(S-11) and the review of this release's pull request.
+
+Now the guard sets the diff's prefixes itself, uses git's own diff, ignores textconv drivers and
+reads every Markdown file as text. It reads a `+++` line as a
+file name only in a file's header, before the first change.
+
 ## [1.17.7] — a new install takes the latest release, not `main`
 
 **Fixed: an install made between releases was told it had customised files it never touched.** The

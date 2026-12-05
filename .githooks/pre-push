@@ -8,18 +8,22 @@
 #
 #     ~/permanence/_personal/private-words.txt        (or the file named by PERMA_PRIVATE_WORDS)
 #
-# One pattern per line, matched without regard to case. A line is an extended regular expression,
-# so a plain word works as it is and `\bk2\b` matches only the whole word. Blank lines and lines
-# starting with # are ignored.
+# (~/permanence is $PERMA_DIR when that is set.) One pattern per line, matched without regard to
+# case. A line is an extended regular expression, so a plain word works as it is and `\bk2\b` matches
+# only the whole word. Blank lines and lines starting with # are ignored. Windows line endings are fine.
 #
 # WHEN IT ACTS. Only when the push goes to the repository named in runtime/.update-source — the
 # public template. A push anywhere else (for example your own private backup of your notes, which
 # is full of these words by design) is not looked at. No list file: it does nothing.
 #
-# WHAT IT READS. For every commit this push would add: the commit message, the names of the files
-# it touches, and the lines it adds. Also the name of the branch or tag being pushed.
+# WHAT IT READS. For every commit this push would add: the author and committer (name and email),
+# the commit message, the names of the files it adds or changes (renamed, empty and binary files
+# included), and the lines it adds to text files. Also the name of the branch or tag being pushed, and
+# an annotated tag's tagger and message.
 # WHAT IT CANNOT SEE: pull-request titles and descriptions, issue text, and anything typed into
-# the hosting site. Those never pass through a push.
+# the hosting site. Those never pass through a push. Nor the content of a file git treats as binary
+# (by its bytes, or a `-diff` attribute): its name is read, its content is not, because a short
+# pattern would match random bytes in an image.
 #
 # To push anyway, once, after reading the lines it shows:  PERMA_PUSH_PRIVATE_OK=1 git push ...
 set -u
@@ -28,7 +32,7 @@ remote_url="${2:-}"
 root="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
 src_file="$root/runtime/.update-source"
 [ -f "$src_file" ] || exit 0
-words="${PERMA_PRIVATE_WORDS:-$HOME/permanence/_personal/private-words.txt}"
+words="${PERMA_PRIVATE_WORDS:-${PERMA_DIR:-$HOME/permanence}/_personal/private-words.txt}"
 [ -f "$words" ] || exit 0
 
 # Same repository whether written https://host/owner/repo(.git) or git@host:owner/repo(.git).
@@ -52,7 +56,9 @@ fi
 # From here on the push goes to the public template, so every failure stops it: a guard fails closed.
 tmp="$(mktemp -d)" || { echo "pre-push: STOPPED. Could not make a temporary folder, so this push cannot be checked." >&2; exit 1; }
 trap 'rm -rf "$tmp"' EXIT
-grep -v -E '^[[:space:]]*(#|$)' "$words" > "$tmp/patterns" || true
+# A carriage return kept on each pattern (a file saved with Windows line endings) would match nothing;
+# so would the first pattern with a byte-order mark glued to its front.
+tr -d '\r' < "$words" | sed "1s/^$(printf '\357\273\277')//" | grep -v -E '^[[:space:]]*(#|$)' > "$tmp/patterns" || true
 [ -s "$tmp/patterns" ] || exit 0
 if ! printf 'x\n' | grep -i -E -f "$tmp/patterns" >/dev/null 2>"$tmp/err"; then
   if [ -s "$tmp/err" ]; then
@@ -69,6 +75,12 @@ while read -r _ local_sha remote_ref remote_sha; do
   [ "$local_sha" = "$zero" ] && continue                      # deleting a remote ref adds nothing
   if printf '%s\n' "$remote_ref" | grep -i -E -f "$tmp/patterns" >/dev/null; then
     printf 'ref name: %s\n' "$remote_ref" >> "$tmp/hits"
+  fi
+  # An annotated tag's own message is in the tag object, not in any commit.
+  if [ "$(git cat-file -t "$local_sha" 2>/dev/null)" = tag ]; then
+    { git cat-file -p "$local_sha" | sed -n 's/^tagger \(.*\) [0-9][0-9]* [-+][0-9]*$/tagger: \1/p'
+      git cat-file -p "$local_sha" | sed '1,/^$/d' | sed 's/^/tag message: /'; } \
+      | grep -n -i -E -f "$tmp/patterns" | cut -c1-200 | sed "s/^/$(git rev-parse --short "$local_sha")  /" >> "$tmp/hits"
   fi
   # A new ref, or a remote tip this clone does not have (the branch was moved elsewhere and this is a
   # force push without a fetch): scan every commit the clone's copy of the remote lacks. Before, the
@@ -87,8 +99,12 @@ while read -r _ local_sha remote_ref remote_sha; do
   for c in $commits; do
     short="$(git rev-parse --short "$c")"
     {
-      git show -s --format='message: %B' "$c"
-      git show --format= --no-color --unified=0 "$c" | grep -E '^(\+|\+\+\+ )' | grep -v '^+++ /dev/null'
+      git show -s --format='author: %an <%ae>%ncommitter: %cn <%ce>%nmessage: %B' "$c"
+      # Names from the name list, not only from "+++" lines: a rename, an empty file and a binary file
+      # have none. Deleted names are left out: they are already public, and removing one is allowed.
+      git -c core.quotePath=false show --format= --name-only --no-renames --diff-filter=d "$c" | sed 's/^/file: /'
+      # --no-textconv: a textconv driver (local config) could turn the added lines into anything.
+      git show --format= --no-color --no-textconv --unified=0 "$c" | grep -E '^(\+|\+\+\+ )' | grep -v '^+++ /dev/null'
     } | grep -n -i -E -f "$tmp/patterns" | cut -c1-200 | sed "s/^/$short  /" >> "$tmp/hits"
   done
 done

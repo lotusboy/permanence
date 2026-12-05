@@ -144,5 +144,46 @@ class Guard(unittest.TestCase):
         self.assertIn("  s/p/README.md\n", err)
 
 
+    # -- git settings that change the diff's file headers, and an added line starting "++ " (S-11) --
+    def test_common_diff_settings_do_not_switch_the_guard_off(self):
+        self.stage({"s/p/PEOPLE.md": [FLAGGED[0]]})
+        for setting in ("diff.mnemonicPrefix=true", "diff.noprefix=true", "diff.dstPrefix=x/",
+                        "diff.srcPrefix=y/", "diff.external=true"):
+            with self.subTest(setting=setting):
+                key, value = setting.split("=")
+                self.git("config", key, value)
+                code, err = self.run_script(HOOK)
+                self.git("config", "--unset", key)
+                self.assertEqual(code, 1, err)
+                self.assertIn("  s/p/PEOPLE.md\n", err)
+
+    def test_an_added_line_starting_plus_plus_space_does_not_hide_the_rest_of_the_file(self):
+        self.stage({"s/p/PEOPLE.md": ["++ agreed", FLAGGED[0]]})
+        code, err = self.run_script(HOOK)
+        self.assertEqual(code, 1, err)
+        self.assertIn("  s/p/PEOPLE.md\n", err)
+
+    def test_a_removed_dash_dash_line_then_an_added_plus_plus_line_is_not_a_file_header(self):
+        self.stage({"s/p/notes.md": ["-- old"]})
+        self.git("-c", "user.name=t", "-c", "user.email=ci@example.com", "commit", "-q", "-m", "notes")
+        self.stage({"s/p/notes.md": ["++ new", FLAGGED[0]]})
+        code, err = self.run_script(HOOK)
+        self.assertEqual(code, 1, err)
+        self.assertIn("  s/p/notes.md\n", err)
+
+
+    def test_a_textconv_driver_or_a_binary_attribute_does_not_hide_added_lines(self):
+        """PR #56 review: git diff applies textconv by default, and -diff makes a file 'binary'."""
+        self.stage({"s/p/PEOPLE.md": [FLAGGED[0]]})
+        attributes = self.repo / ".git" / "info" / "attributes"
+        self.git("config", "diff.hide.textconv", "true")
+        for rule in ("*.md diff=hide", "*.md -diff"):
+            with self.subTest(rule=rule):
+                attributes.write_text(rule + "\n")
+                code, err = self.run_script(HOOK)
+                self.assertEqual(code, 1, err)
+                self.assertIn("  s/p/PEOPLE.md\n", err)
+
+
 if __name__ == "__main__":
     unittest.main()

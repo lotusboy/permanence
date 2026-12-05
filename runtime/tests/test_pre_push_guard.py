@@ -7,6 +7,9 @@ import unittest
 from pathlib import Path
 
 HOOK = Path(__file__).resolve().parent.parent.parent / ".githooks" / "pre-push"
+# A made-up address in a private word's domain. Written in two parts so the repo's CI email scan
+# (an allow-list of addresses) does not read it as a real one.
+PRIVATE_EMAIL = "steve" + "@zq9.example"
 GIT = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
 
 
@@ -205,6 +208,90 @@ class TestGuard(Fixture):
         self.assertEqual(code, 0, out)
         self.assertEqual(self.on_public(), self.head())
 
+
+    # -- names with no "+++" line, tag messages, the words file (review 2026-12-04, S-10 and S-12) --
+    def assert_stopped(self, *args, **kw):
+        before = self.on_public(kw.get("ref", "main"))
+        code, out = self.push(*args, **kw)
+        self.assertEqual(code, 1, out)
+        self.assertIn("STOPPED", out)
+        self.assertEqual(self.on_public(kw.get("ref", "main")), before)
+        return out
+
+    def test_a_rename_to_a_private_name_is_stopped(self):
+        self.commit("add a plan", {"plan.md": "the rollout plan\n"})
+        self.assertEqual(self.push()[0], 0)
+        self.git("mv", "plan.md", "zq9-rollout-plan.md")
+        self.git("commit", "-qm", "rename")
+        self.assertIn("file: zq9-rollout-plan.md", self.assert_stopped())
+
+    def test_an_empty_file_with_a_private_name_is_stopped(self):
+        self.commit("add", {"zq9-empty.md": ""})
+        self.assertIn("file: zq9-empty.md", self.assert_stopped())
+
+    def test_a_binary_file_with_a_private_name_is_stopped(self):
+        (self.repo / "zq9-logo.png").write_bytes(b"\x89PNG\x00\x01\x02")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "add a logo")
+        self.assertIn("file: zq9-logo.png", self.assert_stopped())
+
+    def test_a_rename_that_takes_a_private_name_away_goes_through(self):
+        self.commit("published on purpose", {"zq9.md": "x\n"})
+        self.assertEqual(self.push(env={"PERMA_PUSH_PRIVATE_OK": "1"})[0], 0)
+        self.git("mv", "zq9.md", "plain.md")
+        self.git("commit", "-qm", "rename")
+        code, out = self.push()
+        self.assertEqual(code, 0, out)
+
+    def test_an_annotated_tag_message_is_read(self):
+        self.git("tag", "-a", "v1", "-m", "release for Acme Widgets")
+        out = self.assert_stopped(ref="v1")
+        self.assertIn("tag message: release for Acme Widgets", out)
+        self.git("tag", "-a", "v2", "-m", "a plain release")
+        self.assertEqual(self.push(ref="v2")[0], 0)
+
+    def test_a_words_file_with_windows_line_endings_still_works(self):
+        self.words.write_bytes(b"# customers\r\nAcme Widgets\r\n\r\n\\bzq9\\b\r\n")
+        self.commit("add notes", {"notes.md": "we met Acme Widgets today\n"})
+        self.assert_stopped()
+        self.git("reset", "-q", "--hard", "HEAD~1")
+        self.commit("add notes", {"notes.md": "about zq9\n"})
+        self.assert_stopped()
+
+    def test_the_default_words_file_follows_perma_dir(self):
+        perma = Path(self.tmp.name) / "elsewhere"
+        (perma / "_personal").mkdir(parents=True)
+        self.words.rename(perma / "_personal" / "private-words.txt")
+        del self.env["PERMA_PRIVATE_WORDS"]
+        self.env["PERMA_DIR"] = str(perma)
+        self.commit("add notes", {"notes.md": "we met Acme Widgets today\n"})
+        self.assert_stopped()
+
+    # -- PR #56 review: identities, a byte-order mark, a textconv driver --
+    def test_the_author_and_committer_are_read(self):
+        for who in ("AUTHOR", "COMMITTER"):
+            with self.subTest(who=who):
+                self.env[f"GIT_{who}_EMAIL"] = PRIVATE_EMAIL
+                self.commit("plain", {"a.txt": who + "\n"})
+                self.assertIn(f"{who.lower()}: ", self.assert_stopped())
+                self.git("reset", "-q", "--hard", "HEAD~1")
+                self.env[f"GIT_{who}_EMAIL"] = "t@t"
+
+    def test_the_tagger_is_read(self):
+        self.env.update(GIT_COMMITTER_EMAIL=PRIVATE_EMAIL)
+        self.git("tag", "-a", "v1", "-m", "a plain release")
+        self.assertIn("tagger: ", self.assert_stopped(ref="v1"))
+
+    def test_a_words_file_starting_with_a_byte_order_mark_still_works(self):
+        self.words.write_bytes(b"\xef\xbb\xbfAcme Widgets\n")
+        self.commit("add notes", {"notes.md": "we met Acme Widgets today\n"})
+        self.assert_stopped()
+
+    def test_a_textconv_driver_does_not_hide_added_lines(self):
+        (self.repo / ".git" / "info" / "attributes").write_text("*.md diff=hide\n")
+        self.git("config", "diff.hide.textconv", "true")
+        self.commit("add notes", {"notes.md": "we met Acme Widgets today\n"})
+        self.assert_stopped()
 
 if __name__ == "__main__":
     unittest.main()
