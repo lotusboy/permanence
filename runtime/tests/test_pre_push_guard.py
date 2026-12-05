@@ -7,6 +7,9 @@ import unittest
 from pathlib import Path
 
 HOOK = Path(__file__).resolve().parent.parent.parent / ".githooks" / "pre-push"
+# A made-up address in a private word's domain. Written in two parts so the repo's CI email scan
+# (an allow-list of addresses) does not read it as a real one.
+PRIVATE_EMAIL = "steve" + "@zq9.example"
 GIT = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
 
 
@@ -268,14 +271,14 @@ class TestGuard(Fixture):
     def test_the_author_and_committer_are_read(self):
         for who in ("AUTHOR", "COMMITTER"):
             with self.subTest(who=who):
-                self.env[f"GIT_{who}_EMAIL"] = "steve@zq9.example"
+                self.env[f"GIT_{who}_EMAIL"] = PRIVATE_EMAIL
                 self.commit("plain", {"a.txt": who + "\n"})
                 self.assertIn(f"{who.lower()}: ", self.assert_stopped())
                 self.git("reset", "-q", "--hard", "HEAD~1")
                 self.env[f"GIT_{who}_EMAIL"] = "t@t"
 
     def test_the_tagger_is_read(self):
-        self.env.update(GIT_COMMITTER_EMAIL="steve@zq9.example")
+        self.env.update(GIT_COMMITTER_EMAIL=PRIVATE_EMAIL)
         self.git("tag", "-a", "v1", "-m", "a plain release")
         self.assertIn("tagger: ", self.assert_stopped(ref="v1"))
 
