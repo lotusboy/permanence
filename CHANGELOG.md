@@ -14,6 +14,27 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [1.17.11] — a linked CLAUDE.md, AGENTS.md or GEMINI.md stays a link
+
+**Fixed: an install replaced a linked standing-instruction file with a plain file.** If you keep
+`~/.claude/CLAUDE.md` (or Devin's `AGENTS.md`, Antigravity's `GEMINI.md`, or a global `AGENTS.md`) as a
+link into a dotfiles folder, each install or upgrade replaced the link with a plain file. The file the
+link pointed to stopped getting the Permanence block, and nothing said so. The new file also took the
+default mode (644), not the original's. The cause: `runtime/lib/block-merge.sh` wrote a temporary file
+and renamed it over the target, and a rename replaces the link itself. Found by the 2026-12-04
+whole-repo review (`.claude/axis/runs/2026-12-04-permanence-whole-repo-two-pass/`, S-13).
+
+Now a link is written through: the file it points to gets the block and keeps its mode, and the link
+stays. If that file does not exist yet, it is made. If its folder does not exist, the link is left as it
+is, with a warning. A plain file is still renamed into place, as before.
+
+If a link of yours was already replaced: the old link target holds your file as it was before that
+install. The plain file in its place holds the same text plus the block. Put the link back by hand
+after comparing them.
+
+Not changed: a plain file renamed into place still takes the default mode. A plain `CLAUDE.md` with
+mode 600 comes back as 644.
+
 ## [1.17.10] — hooks work when the install path holds a space
 
 **Fixed: every hook failed when the path to Permanence held a space.** Each binding's `wire` script

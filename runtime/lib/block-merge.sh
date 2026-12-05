@@ -9,6 +9,25 @@
 # runtime/bindings/claude-code/wire (CLAUDE.md). Any future binding's own standing-instruction
 # write should source this too, rather than reimplementing the splice.
 
+# Put "$dst.tmp" in place of "$dst". A link is written through, so the file it points to gets the new
+# content and keeps its mode, and the link stays a link (review S-13: an owner who keeps CLAUDE.md as
+# a link into a dotfiles folder lost the link, and the dotfiles copy stopped getting the block). A plain
+# file is renamed into place, which cannot leave it half-written. Writing through a link is not atomic;
+# the backup taken before every in-place change covers that.
+_perma_block_put() {  # _perma_block_put <target-file>
+  local dst="$1"
+  if [ -L "$dst" ]; then
+    if ! cat "$dst.tmp" > "$dst"; then
+      rm -f "$dst.tmp"
+      echo "  WARN — $dst is a link, and the file it points to could not be written. Check that the file's folder exists and that you can write to it, then re-run install.sh."
+      return 1
+    fi
+    rm -f "$dst.tmp"
+  else
+    mv "$dst.tmp" "$dst"
+  fi
+}
+
 _perma_block_merge() {  # _perma_block_merge <target-file> <block-source-file>
   local dst="$1" src="$2" begins ends begin_line end_line
   if [ ! -f "$src" ]; then
@@ -45,7 +64,7 @@ _perma_block_merge() {  # _perma_block_merge <target-file> <block-source-file>
       BEGIN {s = ENVIRON["PERMA_BLOCK_SRC"]}
       /<!-- perma:begin/ {while ((getline line < s) > 0) print line; close(s); skip=1; next}
       /<!-- perma:end -->/ {skip=0; next}
-      !skip {print}' "$dst" > "$dst.tmp" && mv "$dst.tmp" "$dst"
+      !skip {print}' "$dst" > "$dst.tmp" && _perma_block_put "$dst"
   else
     # No existing marker: this only ever prepends content. If $dst doesn't exist yet (a fresh
     # install), there's nothing to lose. If it DOES exist, back it up first and fail closed on a
@@ -68,6 +87,6 @@ _perma_block_merge() {  # _perma_block_merge <target-file> <block-source-file>
     else
       { cat "$src"; echo; } > "$dst.tmp"
     fi
-    mv "$dst.tmp" "$dst"
+    _perma_block_put "$dst"
   fi
 }
