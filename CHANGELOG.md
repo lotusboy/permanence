@@ -14,7 +14,7 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
-## [1.17.9] — the backup's plain-text copy is yours alone
+## [1.17.9] — the backup's plain-text copy is yours alone, and a backup finishes
 
 **Fixed: `make-backup.sh` left a plain copy of your whole Permanence readable by other accounts.** The
 script builds an unencrypted git bundle of every stream before it encrypts it. It made that file in
@@ -26,6 +26,15 @@ killed, the file stayed. Found by the 2026-12-04 whole-repo review
 Now the script sets `umask 077`, so every file it makes is yours alone, and it keeps all its plain-text
 temporary files in one private folder (0700) that it removes at the end. The encrypted backups in
 `~/Backups` are now 0600 too.
+
+**Fixed: a backup could stop part-way, with no message.** The second backup file (your Claude memory
+files and settings) looks for `~/.claude/projects`, `~/.claude/skills` and
+`~/.claude/settings.local.json`. If any one of them was missing, the script stopped with exit 1 and
+printed nothing. By then it had written the Permanence backup, but not the second file, and it had not
+pruned the old backups. Found while testing the fix above.
+
+Now a missing path is skipped and the run finishes. A real failure, such as a folder that cannot be
+read, still stops the script, and `find` prints why.
 
 ## [1.17.8] — the two git guards no longer go quiet
 

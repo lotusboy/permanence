@@ -77,11 +77,15 @@ fi
 SOUT="$HOME/Backups/claude-state-$(date +%Y-%m-%d-%H%M).tar.age"
 LIST="$WORK/claude.state.list"
 STAR="$WORK/claude.state.tar"
+# Each path is looked for only if it exists. Under set -e and pipefail, a missing one (a failing find,
+# or a false [ -f ] as the block's last command) used to end the whole script here, with no message,
+# after the Permanence backup and before this one and the pruning. A real failure still stops it, and
+# find says why.
 {
-  find "$HOME/.claude/projects" -maxdepth 2 -type d -name memory 2>/dev/null
-  find "$HOME/.claude/skills" -name credentials 2>/dev/null      # secrets: kept OUT of Permanence repo
+  if [ -d "$HOME/.claude/projects" ]; then find "$HOME/.claude/projects" -maxdepth 2 -type d -name memory; fi
+  if [ -d "$HOME/.claude/skills" ]; then find "$HOME/.claude/skills" -name credentials; fi   # secrets: kept OUT of Permanence repo
   for f in "$HOME/.claude/settings.json" "$HOME/.claude/settings.local.json"; do
-    [ -f "$f" ] && echo "$f"
+    if [ -f "$f" ]; then echo "$f"; fi
   done
 } | sed "s|^$HOME/||" > "$LIST"
 
