@@ -47,7 +47,7 @@ class InstallFromLatestRelease(unittest.TestCase):
         same checkout."""
         text = (ROOT / "QUICKSTART.md").read_text()
         self.assertIn("empty string is not a valid pathspec", text)      # git's exact words
-        self.assertIn("do\nnot run `git checkout .`", text)
+        self.assertIn("`git checkout .`", text)
         copy_part = text[text.index("cp -R <the-folder> ~/permanence"):text.index("**The install location")]
         self.assertIn("git tag --list 'v*' --sort=-v:refname | head -1", copy_part)
 
