@@ -28,5 +28,82 @@ class BackslashPath(unittest.TestCase):
             self.assertEqual(dst.read_text(), "<!-- perma:begin -->\nthe block\n<!-- perma:end -->\n\nmy own text\n")
 
 
+
+BLOCK = "<!-- perma:begin -->\nthe block\n<!-- perma:end -->\n"
+
+
+class SymlinkedTarget(unittest.TestCase):
+    """Review S-13: an owner who keeps CLAUDE.md (or AGENTS.md, GEMINI.md) as a link into a dotfiles
+    folder keeps the link. The block is written through it, into the file it points to, and that file
+    keeps its mode. Before, a rename replaced the link with a plain file (mode 644), and the dotfiles
+    copy stopped getting the block, with no message."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(os.path.realpath(self.tmp.name))
+        self.src = root / "block.md"
+        self.src.write_text(BLOCK)
+        self.dotfiles = root / "dotfiles"
+        self.dotfiles.mkdir()
+        self.real = self.dotfiles / "CLAUDE.md"
+        self.dst = root / "home" / "CLAUDE.md"
+        self.dst.parent.mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def merge(self):
+        p = subprocess.run(["bash", "-c", f'. "{LIB}" && _perma_block_merge "$1" "$2"', "_",
+                            str(self.dst), str(self.src)], capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertFalse(Path(str(self.dst) + ".tmp").exists(), "a .tmp file was left behind")
+
+    def assert_link_kept(self):
+        self.assertTrue(self.dst.is_symlink(), "the link was replaced by a plain file")
+        self.assertEqual(os.readlink(self.dst), str(self.real))
+
+    def test_the_first_run_writes_the_block_through_the_link_and_keeps_the_mode(self):
+        self.real.write_text("my own text\n")
+        self.real.chmod(0o600)
+        self.dst.symlink_to(self.real)
+        self.merge()
+        self.assert_link_kept()
+        self.assertEqual(self.real.read_text(), BLOCK + "\nmy own text\n")
+        self.assertEqual(self.real.stat().st_mode & 0o777, 0o600)
+
+    def test_a_refresh_writes_the_block_through_the_link_and_keeps_the_mode(self):
+        self.real.write_text("<!-- perma:begin -->\nan old block\n<!-- perma:end -->\n\nmy own text\n")
+        self.real.chmod(0o600)
+        self.dst.symlink_to(self.real)
+        self.merge()
+        self.assert_link_kept()
+        self.assertEqual(self.real.read_text(), BLOCK + "\nmy own text\n")
+        self.assertEqual(self.real.stat().st_mode & 0o777, 0o600)
+
+    def test_a_link_whose_file_does_not_exist_yet_keeps_the_link_and_the_file_is_made(self):
+        self.dst.symlink_to(self.real)
+        self.merge()
+        self.assert_link_kept()
+        self.assertEqual(self.real.read_text(), BLOCK + "\n")
+
+    def test_a_link_into_a_missing_folder_is_left_as_it_is_with_a_warning(self):
+        gone = self.dotfiles / "not-there" / "CLAUDE.md"
+        self.dst.symlink_to(gone)
+        p = subprocess.run(["bash", "-c", f'. "{LIB}" && _perma_block_merge "$1" "$2"', "_",
+                            str(self.dst), str(self.src)], capture_output=True, text=True)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("WARN", p.stdout)
+        self.assertTrue(self.dst.is_symlink())
+        self.assertEqual(os.readlink(self.dst), str(gone))
+        self.assertFalse(Path(str(self.dst) + ".tmp").exists(), "a .tmp file was left behind")
+
+    def test_a_plain_file_is_still_updated(self):
+        # Control: a plain file is renamed into place, as before.
+        self.dst.write_text("my own text\n")
+        self.merge()
+        self.assertFalse(self.dst.is_symlink())
+        self.assertEqual(self.dst.read_text(), BLOCK + "\nmy own text\n")
+
+
 if __name__ == "__main__":
     unittest.main()
