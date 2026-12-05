@@ -14,6 +14,14 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [1.17.12] — a link that cannot be written is named at the end of the install
+
+**Fixed: one warning from 1.17.11 was easy to miss.** When `CLAUDE.md`, `AGENTS.md` or `GEMINI.md` is a
+link into a folder that does not exist, the install leaves the link as it is and prints a warning. The
+file then has no Permanence block at all. That warning printed only once, in the middle of the install
+log. Now the install's final summary names it too, in the same "NEEDS ATTENTION" line as a malformed
+`perma:begin`/`perma:end` marker. Found by the review of PR #59.
+
 ## [1.17.11] — a linked CLAUDE.md, AGENTS.md or GEMINI.md stays a link
 
 **Fixed: an install replaced a linked standing-instruction file with a plain file.** If you keep
