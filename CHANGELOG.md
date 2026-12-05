@@ -25,7 +25,11 @@ macOS and common on Windows, where the profile folder is often a full name. Foun
 whole-repo review (`.claude/axis/runs/2026-12-04-permanence-whole-repo-two-pass/`, S-6).
 
 Now each hook command is the path quoted for the shell. A path with no space or other special character
-is written exactly as before, so an install like that sees no change. A re-run finds a bare spaced
+is written exactly as before, so an install like that sees no change. A Windows-form path, such as
+`D:\a\_temp/permanence`, does count as special: its backslashes and drive colon are now quoted too.
+Under bash (Git Bash on Windows) that is also a fix, because bash drops an unquoted backslash, so the
+bare form named a path that does not exist. A Git Bash path such as `/c/Users/anna/permanence` holds
+no special character and is unchanged. A re-run finds a bare spaced
 command an earlier version wrote and rewrites it in place to the quoted form, so no hook is added twice.
 
 Still printed bare: the by-hand instructions a `wire` script prints when `python3` is missing, and the
