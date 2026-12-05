@@ -8,8 +8,13 @@ From GitHub:
 
 ```bash
 git clone https://github.com/lotusboy/permanence.git ~/permanence
-cd ~/permanence && rm -rf .git && git init && git add -A && git commit -m "My Permanence"
+cd ~/permanence && git checkout -q "$(git tag --list 'v*' --sort=-v:refname | head -1)" && rm -rf .git && git init && git add -A && git commit -m "My Permanence"
 ```
+
+The second line installs the latest release, not the newest work on `main`. `main` can hold changes
+that no release includes yet, and `/perma-upgrade` compares your files with the release your install
+records, so an install taken from `main` would see the template's own changes as yours. Already
+cloned it? Run the second line from inside the folder.
 
 Or, if you were handed a copy of the folder rather than the link:
 
