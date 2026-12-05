@@ -202,6 +202,22 @@ if os.path.exists(path):
     except Exception:
         print("  settings.json: present but unparseable — NOT touched. Add the hook + permission by hand.")
         sys.exit(1)
+# Each hook command is the script's path, quoted for the shell (review S-6): the harness runs it
+# through a shell, which splits a bare path at a space. A path with no special character is written
+# unchanged, so an existing install sees no change. wired() also finds the bare form an earlier
+# version wrote, and rewrites it in place to the quoted form, so a re-run adds no second entry.
+def wired(entries, path):
+    q = shlex.quote(path)
+    found = rewrote = False
+    for e in entries:
+        if not isinstance(e, dict):
+            continue
+        for h in e.get("hooks", []):
+            if h.get("command") in (path, q):
+                found = True
+                if h["command"] != q:
+                    h["command"] = q; rewrote = True
+    return found, rewrote
 cmd = f"{perma}/runtime/session-start.sh"
 changed = False
 try:
@@ -209,27 +225,30 @@ try:
     if perma not in ad:
         ad.append(perma); changed = True
     ss = data.setdefault("hooks", {}).setdefault("SessionStart", [])
-    present = any(isinstance(e, dict) and any(h.get("command") == cmd for h in e.get("hooks", [])) for e in ss)
+    present, rewrote = wired(ss, cmd); changed = changed or rewrote
     if not present:
-        ss.append({"hooks": [{"type": "command", "command": cmd, "timeout": 10}]}); changed = True
+        ss.append({"hooks": [{"type": "command", "command": shlex.quote(cmd), "timeout": 10}]}); changed = True
     # UserPromptSubmit: session-load — RELIABLE per-session context auto-load (SessionStart context
     # is passive; this fires on the user's first prompt so the model actually reads the stream).
     # Core, so auto-wired (unlike events, which is opt-in).
     cmd_load = f"{perma}/runtime/session-load.sh"
     ups = data.setdefault("hooks", {}).setdefault("UserPromptSubmit", [])
-    if not any(isinstance(e, dict) and any(h.get("command") == cmd_load for h in e.get("hooks", [])) for e in ups):
-        ups.insert(0, {"hooks": [{"type": "command", "command": cmd_load, "timeout": 10}]}); changed = True
+    present, rewrote = wired(ups, cmd_load); changed = changed or rewrote
+    if not present:
+        ups.insert(0, {"hooks": [{"type": "command", "command": shlex.quote(cmd_load), "timeout": 10}]}); changed = True
     # v1.13.0: the context meter (UserPromptSubmit, every prompt) and the pre-compact hook (PreCompact).
     # Added when absent, after any hook already there; a user's own entries are never edited or removed.
     cmd_meter = f"{perma}/runtime/context-meter.sh"
-    if not any(isinstance(e, dict) and any(h.get("command") == cmd_meter for h in e.get("hooks", [])) for e in ups):
-        ups.append({"hooks": [{"type": "command", "command": cmd_meter, "timeout": 10}]}); changed = True
+    present, rewrote = wired(ups, cmd_meter); changed = changed or rewrote
+    if not present:
+        ups.append({"hooks": [{"type": "command", "command": shlex.quote(cmd_meter), "timeout": 10}]}); changed = True
     cmd_pc = f"{perma}/runtime/pre-compact.sh"
     pc = data["hooks"].setdefault("PreCompact", [])
-    if not any(isinstance(e, dict) and any(h.get("command") == cmd_pc for h in e.get("hooks", [])) for e in pc):
-        pc.append({"hooks": [{"type": "command", "command": cmd_pc, "timeout": 10}]}); changed = True
+    present, rewrote = wired(pc, cmd_pc); changed = changed or rewrote
+    if not present:
+        pc.append({"hooks": [{"type": "command", "command": shlex.quote(cmd_pc), "timeout": 10}]}); changed = True
     other_pc = [h.get("command") for e in pc if isinstance(e, dict) for h in e.get("hooks", [])
-                if isinstance(h, dict) and h.get("command") != cmd_pc]
+                if isinstance(h, dict) and h.get("command") != shlex.quote(cmd_pc)]
     # The project team's hooks moved to the bakehouse plugin in v1.12.0. Remove every hook an earlier
     # version wired that calls Permanence's own runtime/agent-roles.py (PreToolUse Agent, SubagentStop,
     # SessionStart --check-new), in any event and with any interpreter in front, such as an owner's

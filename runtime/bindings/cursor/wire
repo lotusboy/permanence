@@ -17,7 +17,7 @@ WIRE_FAILED=0
 HOOKS_JSON="$HOME/.cursor/hooks.json"
 if command -v python3 >/dev/null 2>&1; then
 if ! python3 - "$HOOKS_JSON" "$BINDING_DIR" <<'PY'
-import json, sys, os, shutil
+import json, sys, os, shutil, shlex
 
 path, binding_dir = sys.argv[1], sys.argv[2]
 os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -29,6 +29,21 @@ if os.path.exists(path):
         print("  hooks.json: present but unparseable — NOT touched. Add the hook by hand.")
         sys.exit(1)
 
+# Each hook command is the script's path, quoted for the shell (review S-6): the harness runs it
+# through a shell, which splits a bare path at a space. A path with no special character is written
+# unchanged, so an existing install sees no change. wired() also finds the bare form an earlier
+# version wrote, and rewrites it in place to the quoted form, so a re-run adds no second entry.
+def wired(entries, path, grouped):
+    q = shlex.quote(path)
+    found = rewrote = False
+    for e in entries:
+        hs = (e.get("hooks", []) if isinstance(e, dict) else []) if grouped else [e]
+        for h in hs:
+            if isinstance(h, dict) and h.get("command") in (path, q):
+                found = True
+                if h["command"] != q:
+                    h["command"] = q; rewrote = True
+    return found, rewrote
 session_start_cmd = f"{binding_dir}/session-start-hook.sh"
 stop_cmd = f"{binding_dir}/stop-hook.sh"
 changed = False
@@ -38,16 +53,16 @@ try:
     hooks = data.setdefault("hooks", {})
 
     ss = hooks.get("sessionStart") or []
-    present = any(isinstance(h, dict) and h.get("command") == session_start_cmd for h in ss)
+    present, rewrote = wired(ss, session_start_cmd, grouped=False); changed = changed or rewrote
     if not present:
-        ss.append({"command": session_start_cmd, "type": "command", "timeout": 10})
+        ss.append({"command": shlex.quote(session_start_cmd), "type": "command", "timeout": 10})
         hooks["sessionStart"] = ss
         changed = True
 
     sp = hooks.get("stop") or []
-    present = any(isinstance(h, dict) and h.get("command") == stop_cmd for h in sp)
+    present, rewrote = wired(sp, stop_cmd, grouped=False); changed = changed or rewrote
     if not present:
-        sp.append({"command": stop_cmd, "type": "command", "timeout": 10})
+        sp.append({"command": shlex.quote(stop_cmd), "type": "command", "timeout": 10})
         hooks["stop"] = sp
         changed = True
 except (AttributeError, TypeError):

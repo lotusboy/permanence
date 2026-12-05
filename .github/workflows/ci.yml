@@ -581,12 +581,16 @@ jobs:
           echo "CLAUDE.md: perma block present"
 
           python3 - "$HOME/.claude/settings.json" "$PERMA_DIR" <<'PY'
-          import json, sys
+          import json, shlex, sys
+          # A hook command is the script path quoted for the shell (v1.17.10): read it as a shell would.
+          def script(h):
+              w = shlex.split(h.get("command", ""))
+              return w[0] if w else ""
           path, perma = sys.argv[1], sys.argv[2]
           d = json.load(open(path))
           assert perma in d["permissions"]["additionalDirectories"], "additionalDirectories missing PERMA"
-          assert any(h.get("command", "").endswith("session-start.sh") for e in d["hooks"]["SessionStart"] for h in e.get("hooks", [])), "SessionStart hook missing"
-          assert any(h.get("command", "").endswith("session-load.sh") for e in d["hooks"]["UserPromptSubmit"] for h in e.get("hooks", [])), "UserPromptSubmit hook missing"
+          assert any(script(h).endswith("session-start.sh") for e in d["hooks"]["SessionStart"] for h in e.get("hooks", [])), "SessionStart hook missing"
+          assert any(script(h).endswith("session-load.sh") for e in d["hooks"]["UserPromptSubmit"] for h in e.get("hooks", [])), "UserPromptSubmit hook missing"
           team = [h.get("command") for l in d["hooks"].values() for e in l for h in e.get("hooks", []) if "agent-roles" in h.get("command", "")]
           assert not team, f"team hooks wired: {team}"
           print("settings.json: hooks + permission OK, no team hook")
@@ -660,20 +664,28 @@ jobs:
           test -f "$HOME/.gemini/config/skills/perma-startup/SKILL.md" && echo "antigravity skills: OK"
 
           python3 - "$HOME/.config/devin/config.json" <<'PY'
-          import json, sys
+          import json, shlex, sys
+          # A hook command is the script path quoted for the shell (v1.17.10): read it as a shell would.
+          def script(h):
+              w = shlex.split(h.get("command", ""))
+              return w[0] if w else ""
           d = json.load(open(sys.argv[1]))
-          assert any(h.get("command", "").endswith("session-start-hook.sh") for g in d["hooks"]["SessionStart"] for h in g.get("hooks", [])), "SessionStart hook missing"
-          assert any(h.get("command", "").endswith("user-prompt-submit-hook.sh") for g in d["hooks"]["UserPromptSubmit"] for h in g.get("hooks", [])), "UserPromptSubmit hook missing"
+          assert any(script(h).endswith("session-start-hook.sh") for g in d["hooks"]["SessionStart"] for h in g.get("hooks", [])), "SessionStart hook missing"
+          assert any(script(h).endswith("user-prompt-submit-hook.sh") for g in d["hooks"]["UserPromptSubmit"] for h in g.get("hooks", [])), "UserPromptSubmit hook missing"
           print("devin config.json: OK")
           PY
           grep -q "perma:begin" "$HOME/.config/devin/AGENTS.md" && echo "devin AGENTS.md: perma block present"
           test -f "$HOME/.config/devin/skills/perma-startup/SKILL.md" && echo "devin skills: OK"
 
           python3 - "$HOME/.cursor/hooks.json" <<'PY'
-          import json, sys
+          import json, shlex, sys
+          # A hook command is the script path quoted for the shell (v1.17.10): read it as a shell would.
+          def script(h):
+              w = shlex.split(h.get("command", ""))
+              return w[0] if w else ""
           d = json.load(open(sys.argv[1]))
-          assert any(h.get("command", "").endswith("session-start-hook.sh") for h in d["hooks"]["sessionStart"]), "sessionStart hook missing"
-          assert any(h.get("command", "").endswith("stop-hook.sh") for h in d["hooks"]["stop"]), "stop hook missing"
+          assert any(script(h).endswith("session-start-hook.sh") for h in d["hooks"]["sessionStart"]), "sessionStart hook missing"
+          assert any(script(h).endswith("stop-hook.sh") for h in d["hooks"]["stop"]), "stop hook missing"
           print("cursor hooks.json: OK")
           PY
           test -f "$HOME/.cursor/skills/perma-startup/SKILL.md" && echo "cursor skills: OK"
@@ -695,9 +707,13 @@ jobs:
           bash "${PERMA_DIR}/runtime/bindings/devin/wire"
           bash "${PERMA_DIR}/runtime/bindings/cursor/wire"
           python3 - "$HOME/.cursor/hooks.json" <<'PY'
-          import json, sys
+          import json, shlex, sys
+          # A hook command is the script path quoted for the shell (v1.17.10): read it as a shell would.
+          def script(h):
+              w = shlex.split(h.get("command", ""))
+              return w[0] if w else ""
           d = json.load(open(sys.argv[1]))
-          n = sum(1 for h in d["hooks"]["sessionStart"] if h.get("command", "").endswith("session-start-hook.sh"))
+          n = sum(1 for h in d["hooks"]["sessionStart"] if script(h).endswith("session-start-hook.sh"))
           assert n == 1, f"expected exactly 1 sessionStart entry after re-run, found {n}"
           print("idempotency: OK — re-running wire did not duplicate entries")
           PY
