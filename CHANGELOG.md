@@ -14,7 +14,7 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
-## [Unreleased]
+## [1.17.15] — `/perma-consolidate-review` commits its LOG entry on main, and only that file
 
 **Fixed: `/perma-consolidate-review` was unclear about where its LOG entry is committed.** Phase 5 step 1
 said to commit the root `LOG.md` entry "on the working branch". By then the audit branch is merged and
