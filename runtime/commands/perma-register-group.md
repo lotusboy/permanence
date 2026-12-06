@@ -54,14 +54,26 @@ task doc receives what it needs as inputs instead. That is what keeps the pointe
    - `status.md` — a stub noting it is generated and will be overwritten on the first run.
    - `progress/` — an empty directory (`.gitkeep`).
    - `watermarks.json` — one entry per role. **Seed each at that repo's current `HEAD`** so the first run reports only genuinely new work rather than replaying all of history. Record the seed date.
-   - Add the lock to the repo's `.gitignore`: `docs/programme/.updating.lock`.
+   - Add the lock to the repo's `.gitignore`: `docs/programme/.updating.lock`. When the report is the owner's
+     own working file (step 3), write a `.gitignore` holding `.updating.lock` inside that stream folder
+     instead, and leave `~/permanence/.gitignore` alone: step 6 then commits it with the folder.
 
 5. **State the expected first run, then stop.** Tell the owner exactly what the next "good night Permanence" in
    any member repo should produce — normally *nothing*, since every watermark is at HEAD. That prediction is
    what makes the first real run verifiable instead of merely plausible. Do **not** run the procedure now.
 
 6. **Commit.** The `GROUPS.md` rows in `~/permanence` as one commit; the scaffolded folder in the target repo as
-   another (docs only, never push). Two repos, two commits — never one that spans both.
+   another (docs only, never push). Two repos, two commits — never one that spans both. Each commit names the
+   same paths it stages:
+   - Permanence: `git -C ~/permanence add -- _meta/GROUPS.md`, then
+     `git -C ~/permanence commit -m "register group <group>" -- _meta/GROUPS.md`
+   - Target repo: `git -C <target repo> add -- <programme folder> .gitignore`, then
+     `git -C <target repo> commit -m "add the <group> programme folder" -- <programme folder> .gitignore`
+
+   Never a commit with no paths: it takes everything already staged in that repo, such as the repo owner's
+   own work in progress, and puts it in this commit. When the report is the owner's own working file (step 3),
+   the second pair runs in `~/permanence`, with that stream folder as its only path (its own `.gitignore`,
+   from step 4, is inside it).
 
 ## Guardrails
 

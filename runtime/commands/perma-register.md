@@ -36,7 +36,12 @@ Argument: `$ARGUMENTS` — a path to the project folder **or its README**, **or 
 
 5. **Register it.** Append a row to `~/permanence/_meta/REGISTRY.md`: `| <project absolute path> | <stream> | <one-line note> |`. Keep the longest-prefix ordering note intact.
 
-6. **Commit** the new stream + the registry row in `~/permanence` as one commit (`register <stream> from <project>`).
+6. **Commit** the new stream + the registry row in `~/permanence` as one commit, naming the same paths both times:
+   - Stage: `git -C ~/permanence add -- <stream>/ _meta/REGISTRY.md`
+   - Commit: `git -C ~/permanence commit -m "register <stream> from <project>" -- <stream>/ _meta/REGISTRY.md`
+
+   Never a commit with no paths: it takes everything already staged in `~/permanence`, such as another
+   session's work, and puts it in this commit.
 
 7. **Confirm.** Tell the owner: the stream is at `~/permanence/<stream>`, registered to `<path>` — **next time they open that project, Permanence loads its context automatically.** Suggest they just start talking to Claude about the project to grow the stream. If step 1 picked the real folder for them (the name-only case), say plainly where it ended up — e.g. *"I've made a folder for this at `~/Permanence Projects/kitchen-renovation`, in case you ever want to open it directly"* — a project shouldn't live somewhere its owner would be surprised to find it. This stream is now **the active stream for the rest of this conversation** — every standing "update the stream when something material shifts" write targets it, until changed by a `/perma-startup <name>` or another `/perma-register` call.
 
