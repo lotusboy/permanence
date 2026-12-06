@@ -111,7 +111,11 @@ If nothing was accepted, skip to Phase 5.
 
 ## Phase 5 — Close out
 
-1. **Record it as a perma-meta event.** Append a short entry to `~/permanence/LOG.md` (root): date, run id, one-line tally — *"Consolidation (run 2026-06-05-1126): applied 2 mechanical edits; closed Q24; pruned 1 stale inference; relabelled Dan-meeting questions. Merge a1b2c3d."* This keeps the maintenance pass itself in Permanence's history. (Commit this on the working branch — it's outside the merge envelope, which is fine.)
+1. **Record it as a perma-meta event.** Append a short entry to `~/permanence/LOG.md` (root): date, run id, one-line tally — *"Consolidation (run 2026-06-05-1126): applied 2 mechanical edits; closed Q24; pruned 1 stale inference; relabelled Dan-meeting questions. Merge a1b2c3d."* This keeps the maintenance pass itself in Permanence's history. It is outside the merge envelope, which is fine. Commit it on `main` in the shared tree (the audit branch is already merged and deleted, Phase 4 step 6), naming only this file both times:
+   - Stage: `git -C ~/permanence add -- LOG.md`
+   - Commit: `git -C ~/permanence commit -m "consolidate: log run <run-id>" -- LOG.md`
+
+   Never a commit with no paths: it would take anything another session has staged since the merge.
 2. **Archive the report — and sweep every superseded one with it.** The consolidate pass is **idempotent**: each run re-scans the whole Permanence from scratch, so anything still true reappears in the next report and anything fixed disappears. An un-reviewed report older than the one just reviewed therefore carries **no information the newer one lacks** — leaving them at the top level makes an unreviewed backlog that looks like work but isn't.
 
    ```bash
