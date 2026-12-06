@@ -33,6 +33,12 @@ Now:
 - `install.sh` exits 1 when it ends "done, WITH FAILURES".
 - `update.sh` still commits the upgrade, then says that `install.sh` reported a failure, and exits 1.
 
+**Fixed: `/perma-shutdown` could commit another session's staged edit.** Step 5 said to stage only this
+stream's files, then commit, with no paths on the commit. A commit with no paths takes everything
+already staged, so an edit another session had staged elsewhere in Permanence went into
+`shutdown(<stream>)`. Now step 5 gives both commands, and the commit names the same paths it stages.
+The same gap `/perma-unregister` had, found by the review of PR #61.
+
 ## [1.17.13] — `/perma-unregister` commits only the stream it removes
 
 **Fixed: `/perma-unregister` swept other streams' uncommitted edits into its commit.** Step 6 staged with
