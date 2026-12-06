@@ -14,6 +14,14 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [Unreleased]
+
+**Fixed: `/perma-consolidate-review` was unclear about where its LOG entry is committed.** Phase 5 step 1
+said to commit the root `LOG.md` entry "on the working branch". By then the audit branch is merged and
+deleted, so the only branch left is `main`, and the step gave no paths: a commit with no paths takes
+anything another session staged after the merge. Now the step names `main` and gives the stage and
+commit commands for `LOG.md` alone. The same gap `/perma-shutdown` and the register commands had.
+
 ## [1.17.14] — the install reports an unscheduled nightly job; commands commit only what they wrote
 
 **Fixed: `/perma-register` and `/perma-register-group` could commit someone else's staged work.** Step 6
