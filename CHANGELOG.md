@@ -14,6 +14,25 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [1.17.13] — `/perma-unregister` commits only the stream it removes
+
+**Fixed: `/perma-unregister` swept other streams' uncommitted edits into its commit.** Step 6 staged with
+a bare `git add -A`. So any uncommitted edit in another stream was committed under
+`unregister <stream>`. Reverting that commit, the documented way to bring the stream back, would then
+also undo those other edits. Nothing was lost (the edits stayed in the commit), but they were tangled
+up with the removal. Found by the 2026-12-04 whole-repo review
+(`.claude/axis/runs/2026-12-04-permanence-whole-repo-two-pass/`, S-19).
+
+Now step 6 stages only the removed stream's folder and `_meta/REGISTRY.md`, plus `_meta/GROUPS.md` if
+you said yes to that separately, and commits with those same paths. A commit with no paths takes
+everything already staged, so naming the paths keeps out an edit another stream had staged earlier.
+Step 2 now also stops if `_meta/REGISTRY.md` or `_meta/GROUPS.md` has an uncommitted edit, such as a
+registration not yet committed, because that edit would go into this commit too.
+
+**Corrected wording:** the command said it deletes the stream "and its history", and asked
+"Delete `<stream>` and its history?". History is not deleted: it stays in git, which is why reverting
+the commit works. The confirmation question now says so.
+
 ## [1.17.12] — a link that cannot be written is named at the end of the install
 
 **Fixed: one warning from 1.17.11 was easy to miss.** When `CLAUDE.md`, `AGENTS.md` or `GEMINI.md` is a
