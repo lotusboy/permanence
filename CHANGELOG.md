@@ -16,6 +16,12 @@ streams, never applied without your say-so (SPEC.md invariant 5).
 
 ## [Unreleased]
 
+**Fixed: `/perma-register` and `/perma-register-group` could commit someone else's staged work.** Step 6
+of each said to commit with no paths, and a commit with no paths takes everything already staged. So
+another session's staged edit in Permanence, or the repo owner's own staged work in a group's target
+repo, went into the register commit. Now step 6 of each gives the commands, and each commit names the
+same paths it stages. Found by the review of the `/perma-shutdown` fix, which had the same gap.
+
 **Fixed: the install said the nightly job was scheduled when it was not, and always reported success.**
 `schedule_task` returned success on every path: when it skipped a scratch HOME on purpose, when the job
 belonged to another Permanence, and when the scheduler itself refused the job (`launchctl bootstrap`,
