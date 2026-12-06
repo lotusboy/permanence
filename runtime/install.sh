@@ -57,6 +57,9 @@ case "$CONSOLIDATE_TIME" in
       INSTALL_FAILED=1; CONSOLIDATE_TIME="05:30" ;;
 esac
 schedule_task "perma-consolidate" "\"$PERMA\"/runtime/nightly-consolidate.sh >> \"$PERMA\"/runtime/logs/nightly-consolidate.log 2>&1" "daily $CONSOLIDATE_TIME"
+# 0 scheduled, 2 skipped on purpose (said why above), 1 the scheduler refused it (review S-16).
+SCHEDULE_RC=$?
+[ "$SCHEDULE_RC" -eq 1 ] && INSTALL_FAILED=1
 
 # Cognitive-debt scan removed (v1.2.0) — nothing here can reschedule it anymore, so clean up a
 # job an earlier install may have left behind. Gated on a job actually existing so this stays
@@ -146,7 +149,11 @@ if [ -s "$PERMA_ATTENTION_FILE" ]; then
   echo "  NEEDS ATTENTION: $n standing-instruction file(s) did not get the current Permanence block (a malformed perma:begin/end marker, or a link whose file could not be written) — see the WARN line(s) above for which file(s) and how to fix."
 fi
 
-echo "  nightly consolidate: daily at $CONSOLIDATE_TIME (change it: echo HH:MM > $PERMA/runtime/.consolidate-time, then re-run install.sh)"
+case "$SCHEDULE_RC" in
+  0) echo "  nightly consolidate: daily at $CONSOLIDATE_TIME (change it: echo HH:MM > $PERMA/runtime/.consolidate-time, then re-run install.sh)" ;;
+  2) echo "  nightly consolidate: NOT scheduled — skipped, see the scheduling line above for why" ;;
+  *) echo "  nightly consolidate: NOT scheduled — FAILED, see the scheduling line above" ;;
+esac
 if [ -z "$(grep -v '^[[:space:]]*$' "$PERMA/runtime/.role" 2>/dev/null)" ]; then
   echo "  role: none. Optional — have Claude act as your project manager in every session: echo pm > $PERMA/runtime/.role (see runtime/roles/pm.md)"
 fi
@@ -167,3 +174,5 @@ if [ "$INSTALL_FAILED" -eq 0 ]; then
 else
   echo "done, WITH FAILURES — see the lines above marked FAILED. Fix those, then re-run install.sh (safe to re-run any time)."
 fi
+# The status tells a caller (update.sh, CI) what the last line says (review S-16).
+exit "$INSTALL_FAILED"

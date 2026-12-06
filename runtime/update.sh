@@ -116,6 +116,22 @@ commit_or_stop() {  # commit_or_stop <message>
   fi
 }
 
+# install.sh's own status (review S-16). It used to go unread: an install that printed
+# "done, WITH FAILURES" was followed here by a plain "✅". The upgrade's commit still goes ahead (the
+# release's files are in place and belong together); the failure is reported after it, and this
+# script then exits 1.
+INSTALL_RC=0
+run_install() {
+  bash "$PERMA/runtime/install.sh" || INSTALL_RC=$?
+}
+report_install() {  # returns 1 after explaining, when install.sh reported a failure
+  [ "$INSTALL_RC" -eq 0 ] && return 0
+  echo ""
+  echo "⚠️  install.sh reported a failure (exit $INSTALL_RC): see its lines marked FAILED above. The upgrade itself"
+  echo "   is committed. Fix the cause, then re-run $PERMA/runtime/install.sh (safe to re-run any time)."
+  return 1
+}
+
 add_or_stop() {  # add_or_stop <git add arguments>...
   local err
   if ! err=$(git -C "$PERMA" add "$@" 2>&1); then
@@ -183,7 +199,7 @@ if [ -z "$CHANGED" ]; then
       echo "re-running install.sh (re-wires hooks + commands) ..."
       IGNORE_WAS_CLEAN=0
       git -C "$PERMA" diff --quiet -- .gitignore 2>/dev/null && IGNORE_WAS_CLEAN=1
-      bash "$PERMA/runtime/install.sh"
+      run_install
       if [ "$IGNORE_WAS_CLEAN" = 1 ] && ! git -C "$PERMA" diff --quiet -- .gitignore 2>/dev/null; then
         add_or_stop -- .gitignore
       fi
@@ -193,6 +209,7 @@ if [ -z "$CHANGED" ]; then
         commit_or_stop "perma-upgrade: machinery already matches $LATEST_TAG; version recorded ($SRC)"
       fi
       echo "✅ Machinery matches $LATEST_TAG; version recorded. Start a fresh session so the new hooks load."
+      report_install || exit 1
     else
       echo "Machinery already matches $LATEST_TAG, but the recorded version is $CURRENT. Re-run with --apply to record it."
     fi
@@ -460,7 +477,7 @@ echo "re-running install.sh (re-wires hooks + commands) ..."
 # but only when the file had no edits of the owner's waiting in it beforehand.
 IGNORE_WAS_CLEAN=0
 git -C "$PERMA" diff --quiet -- .gitignore 2>/dev/null && IGNORE_WAS_CLEAN=1
-bash "$PERMA/runtime/install.sh"
+run_install
 if [ "$IGNORE_WAS_CLEAN" = 1 ] && ! git -C "$PERMA" diff --quiet -- .gitignore 2>/dev/null; then
   add_or_stop -- .gitignore
 fi
@@ -516,3 +533,4 @@ if [ "${#CONFLICTS[@]}" -gt 0 ]; then
   echo ""
   echo "⚠️  ${#CONFLICTS[@]} file(s) left for review (see above) — resolve them with /perma-upgrade, then re-run to finish and advance the version."
 fi
+report_install || exit 1

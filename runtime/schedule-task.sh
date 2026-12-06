@@ -12,6 +12,10 @@
 # Usage:
 #   schedule_task LABEL COMMAND SPEC
 #     SPEC: "daily HH:MM" | "weekday N HH:MM" (N=1 Mon..7 Sun) | "weekdays HH:MM" (Mon-Fri)
+#     Returns 0 when the job is scheduled; 2 when it was deliberately skipped (a scratch HOME, a job
+#     that belongs to another Permanence, an OS with no backend); 1 when the scheduler refused it.
+#     Each case prints its own line. It used to return 0 every time (review S-16), so
+#     install.sh printed "daily at 05:30" and "done." with no job scheduled.
 #   unschedule_task LABEL
 #
 # LABEL should be a stable, unique identifier (e.g. "perma-consolidate") — used as the launchd
@@ -152,8 +156,8 @@ _perma_owns_job() {  # <label> <command-or-"remove">
 schedule_task() {
   local label="$1" command="$2" spec="$3"
   local perma_home; perma_home="$(_perma_home)"
-  _perma_in_account_home "$label" || return 0
-  _perma_owns_job "$label" "$command" || return 0
+  _perma_in_account_home "$label" || return 2
+  _perma_owns_job "$label" "$command" || return 2
   case "$(_perma_os)" in
     darwin)
       local plist_label; plist_label="com.$(id -un).${label}"
@@ -189,15 +193,18 @@ schedule_task() {
         echo "</dict></plist>"
       } > "$plist_dst"
       launchctl bootout "gui/$(id -u)/$plist_label" 2>/dev/null
-      launchctl bootstrap "gui/$(id -u)" "$plist_dst" 2>/dev/null \
-        && echo "  launchd: $label scheduled ($plist_label) — runs from $perma_home" \
-        || echo "  launchd: WARN — $label bootstrap failed, load manually: launchctl bootstrap gui/$(id -u) $plist_dst"
+      if launchctl bootstrap "gui/$(id -u)" "$plist_dst" 2>/dev/null; then
+        echo "  launchd: $label scheduled ($plist_label) — runs from $perma_home"
+      else
+        echo "  launchd: FAILED — $label bootstrap failed, load manually: launchctl bootstrap gui/$(id -u) $plist_dst"
+        return 1
+      fi
       ;;
     linux)
       local cron_line marker="# $label"
       cron_line="$(_cron_spec "$spec") $command $marker"
       ( crontab -l 2>/dev/null | grep -vF "$marker"; echo "$cron_line" ) | crontab -
-      if [ $? -eq 0 ]; then echo "  cron: $label scheduled — runs from $perma_home"; else echo "  cron: WARN — could not install crontab entry for $label, add by hand: $cron_line"; fi
+      if [ $? -eq 0 ]; then echo "  cron: $label scheduled — runs from $perma_home"; else echo "  cron: FAILED — could not install crontab entry for $label, add by hand: $cron_line"; return 1; fi
       ;;
     windows)
       local args; args="$(_schtasks_args "$spec")"
@@ -212,10 +219,11 @@ schedule_task() {
       else
         MSYS_NO_PATHCONV=1 schtasks /Create /SC "$sc" /ST "$st" /TN "$label" /TR "$tr_cmd" /F >/dev/null 2>&1
       fi
-      if [ $? -eq 0 ]; then echo "  schtasks: $label scheduled — runs from $perma_home"; else echo "  schtasks: WARN — could not create task $label, run by hand: MSYS_NO_PATHCONV=1 schtasks /Create /SC $sc ${d:+/D $d} /ST $st /TN $label /TR '$tr_cmd' /F"; fi
+      if [ $? -eq 0 ]; then echo "  schtasks: $label scheduled — runs from $perma_home"; else echo "  schtasks: FAILED — could not create task $label, run by hand: MSYS_NO_PATHCONV=1 schtasks /Create /SC $sc ${d:+/D $d} /ST $st /TN $label /TR '$tr_cmd' /F"; return 1; fi
       ;;
     *)
       echo "  WARN — unrecognized OS ($(uname -s)); skipping scheduling for $label. Run it manually or via your own scheduler: $command"
+      return 2
       ;;
   esac
 }
