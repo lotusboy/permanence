@@ -14,6 +14,25 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [Unreleased]
+
+**Fixed: the install said the nightly job was scheduled when it was not, and always reported success.**
+`schedule_task` returned success on every path: when it skipped a scratch HOME on purpose, when the job
+belonged to another Permanence, and when the scheduler itself refused the job (`launchctl bootstrap`,
+`crontab` or `schtasks` failing). So `install.sh` always printed "nightly consolidate: daily at 05:30"
+and `done.`, and it always exited 0, so `update.sh` printed "✅" after an install that had printed
+"done, WITH FAILURES". Found by the 2026-12-04 whole-repo review
+(`.claude/axis/runs/2026-12-04-permanence-whole-repo-two-pass/`, S-16).
+
+Now:
+
+- `schedule_task` returns 0 when the job is scheduled, 2 when it was skipped on purpose, and 1 when the
+  scheduler refused it. A refusal now prints `FAILED`, not `WARN`.
+- `install.sh` prints "daily at …" only when the job was scheduled. Otherwise it prints "NOT scheduled",
+  with "skipped" or "FAILED". A refusal counts as an install failure; a deliberate skip does not.
+- `install.sh` exits 1 when it ends "done, WITH FAILURES".
+- `update.sh` still commits the upgrade, then says that `install.sh` reported a failure, and exits 1.
+
 ## [1.17.13] — `/perma-unregister` commits only the stream it removes
 
 **Fixed: `/perma-unregister` swept other streams' uncommitted edits into its commit.** Step 6 staged with
