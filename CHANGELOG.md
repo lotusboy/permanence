@@ -14,7 +14,7 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
-## [Unreleased]
+## [1.17.14] — the install reports an unscheduled nightly job; commands commit only what they wrote
 
 **Fixed: `/perma-register` and `/perma-register-group` could commit someone else's staged work.** Step 6
 of each said to commit with no paths, and a commit with no paths takes everything already staged. So
