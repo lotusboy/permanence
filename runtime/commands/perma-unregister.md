@@ -8,9 +8,9 @@ Argument: `$ARGUMENTS` — a stream name or its registered real-world path (same
 duality as `/perma-startup`/`/perma-shutdown`). Empty → resolve the current working directory
 the same way `/perma-shutdown` does.
 
-**Destructive.** This permanently deletes a stream's folder and its history. There is no undo
-except `git revert` on the commit this makes — and even that only restores what was
-git-tracked, never anything gitignored that happened to be sitting there uncommitted.
+**Destructive.** This deletes a stream's folder from `~/permanence`. Its history stays in git, so
+`git revert` on the commit this makes brings the folder back — but only what was git-tracked,
+never anything gitignored that happened to be sitting there uncommitted.
 
 ## Steps
 
@@ -32,8 +32,8 @@ git-tracked, never anything gitignored that happened to be sitting there uncommi
      yes/no: group membership has its own lifecycle (a `left` date, never outright deletion, per
      `SPEC.md` invariant 8), so silently touching it either way would be wrong.
 
-   Ask plainly: *"Delete `<stream>` and its history? This can't be undone except by reverting
-   the commit."* Stop here on anything but a clear yes.
+   Ask plainly: *"Delete the `<stream>` folder? Its history stays in git; reverting the commit
+   brings back its tracked files."* Stop here on anything but a clear yes.
 
 4. **Delete the folder outright** — `rm -rf ~/permanence/<stream>/`, not `git rm -r`. A plain
    `git rm -r` only removes git-tracked files; it leaves the stream's own gitignored
@@ -43,9 +43,12 @@ git-tracked, never anything gitignored that happened to be sitting there uncommi
 5. **Remove every matching row** from `_meta/REGISTRY.md` (all of them from step 3, not just the
    first).
 
-6. **Stage and commit as one commit.** `git -C ~/permanence add -A` (this picks up both the
-   folder's now-deleted tracked files and the `REGISTRY.md` edit in one pass), then commit:
-   `unregister <stream> — removed by request`.
+6. **Stage and commit as one commit.** `git -C ~/permanence add -A -- <stream>/ _meta/REGISTRY.md`
+   (this picks up both the folder's now-deleted tracked files and the `REGISTRY.md` edit in one
+   pass), plus `_meta/GROUPS.md` only if the owner said yes to that separately in step 3. Then
+   commit: `unregister <stream> — removed by request`. Stage only these paths, never a bare
+   `git add -A`: other streams may hold uncommitted edits, and sweeping them into this commit means
+   reverting it would undo those edits too.
 
 7. **Confirm.** Tell the owner it's gone, the commit hash, and that reverting that commit
    restores the git-tracked files (CONTENTS.md won't come back — it was never committed, and
@@ -53,8 +56,9 @@ git-tracked, never anything gitignored that happened to be sitting there uncommi
 
 ## Guardrails
 
-- **Confirm before deleting, always.** This is the one command in this system that destroys
-  committed history; every other command only appends or edits state.
+- **Confirm before deleting, always.** This is the one command in this system that deletes a
+  stream's committed files from the working folder; every other command only appends or edits
+  state. The history stays in git.
 - **Never silently touch `_meta/GROUPS.md`.** Ask about group membership separately from the
   stream-deletion confirmation — see step 3.
 - **`rm -rf`, not `git rm`.** The whole point is removing gitignored derived files
