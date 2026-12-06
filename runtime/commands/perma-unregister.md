@@ -19,8 +19,11 @@ never anything gitignored that happened to be sitting there uncommitted.
    otherwise treat it as a stream name directly (exact match — use `/perma-list` first if
    unsure). Not found → say so plainly and stop.
 
-2. **Check for uncommitted work first.** `git -C ~/permanence status --short -- <stream>/` — if
-   anything shows, stop and say so; don't delete uncommitted content silently.
+2. **Check for uncommitted work first.**
+   `git -C ~/permanence status --short -- <stream>/ _meta/REGISTRY.md _meta/GROUPS.md` — if
+   anything shows, stop and say so. Uncommitted content in the stream would be deleted silently;
+   an uncommitted edit to the registry or the groups file would go into this command's commit, and
+   reverting that commit would undo it.
 
 3. **Show what will be removed, then confirm — don't proceed without an explicit yes.** Tell the
    owner:
@@ -43,12 +46,16 @@ never anything gitignored that happened to be sitting there uncommitted.
 5. **Remove every matching row** from `_meta/REGISTRY.md` (all of them from step 3, not just the
    first).
 
-6. **Stage and commit as one commit.** `git -C ~/permanence add -A -- <stream>/ _meta/REGISTRY.md`
-   (this picks up both the folder's now-deleted tracked files and the `REGISTRY.md` edit in one
-   pass), plus `_meta/GROUPS.md` only if the owner said yes to that separately in step 3. Then
-   commit: `unregister <stream> — removed by request`. Stage only these paths, never a bare
-   `git add -A`: other streams may hold uncommitted edits, and sweeping them into this commit means
-   reverting it would undo those edits too.
+6. **Stage and commit as one commit, naming the same paths both times.** Add
+   `_meta/GROUPS.md` to both commands only if the owner said yes to that separately in step 3.
+   - Stage: `git -C ~/permanence add -A -- <stream>/ _meta/REGISTRY.md` (this picks up both the
+     folder's now-deleted tracked files and the `REGISTRY.md` edit in one pass).
+   - Commit:
+     `git -C ~/permanence commit -m "unregister <stream> — removed by request" -- <stream>/ _meta/REGISTRY.md`
+
+   Never a bare `git add -A`, and never a commit without paths: other streams may hold uncommitted
+   or already-staged edits. A commit without paths takes everything staged, and reverting it would
+   undo those edits too.
 
 7. **Confirm.** Tell the owner it's gone, the commit hash, and that reverting that commit
    restores the git-tracked files (CONTENTS.md won't come back — it was never committed, and

@@ -24,7 +24,10 @@ up with the removal. Found by the 2026-12-04 whole-repo review
 (`.claude/axis/runs/2026-12-04-permanence-whole-repo-two-pass/`, S-19).
 
 Now step 6 stages only the removed stream's folder and `_meta/REGISTRY.md`, plus `_meta/GROUPS.md` if
-you said yes to that separately. The same rule `/perma-shutdown` already follows.
+you said yes to that separately, and commits with those same paths. A commit with no paths takes
+everything already staged, so naming the paths keeps out an edit another stream had staged earlier.
+Step 2 now also stops if `_meta/REGISTRY.md` or `_meta/GROUPS.md` has an uncommitted edit, such as a
+registration not yet committed, because that edit would go into this commit too.
 
 **Corrected wording:** the command said it deletes the stream "and its history", and asked
 "Delete `<stream>` and its history?". History is not deleted: it stays in git, which is why reverting
