@@ -208,7 +208,11 @@ if [ -z "$CHANGED" ]; then
       if ! git -C "$PERMA" diff --cached --quiet; then
         commit_or_stop "perma-upgrade: machinery already matches $LATEST_TAG; version recorded ($SRC)"
       fi
-      echo "✅ Machinery matches $LATEST_TAG; version recorded. Start a fresh session so the new hooks load."
+      if [ "$INSTALL_RC" -eq 0 ]; then
+        echo "✅ Machinery matches $LATEST_TAG; version recorded. Start a fresh session so the new hooks load."
+      else
+        echo "Machinery matches $LATEST_TAG and the version is recorded, but install.sh failed — see below."
+      fi
       report_install || exit 1
     else
       echo "Machinery already matches $LATEST_TAG, but the recorded version is $CURRENT. Re-run with --apply to record it."
@@ -524,10 +528,18 @@ if git -C "$PERMA" diff --cached --quiet; then
   fi
 elif [ "${#CONFLICTS[@]}" -eq 0 ]; then
   commit_or_stop "perma-upgrade: machinery refreshed to ${LATEST_TAG:-$TARGET} ($SRC)"
-  echo "✅ Machinery updated to ${LATEST_TAG:-$TARGET} and committed; your streams are untouched. Start a fresh session so the new hooks load."
+  if [ "$INSTALL_RC" -eq 0 ]; then
+    echo "✅ Machinery updated to ${LATEST_TAG:-$TARGET} and committed; your streams are untouched. Start a fresh session so the new hooks load."
+  else
+    echo "Machinery updated to ${LATEST_TAG:-$TARGET} and committed, but install.sh failed — see below."
+  fi
 else
   commit_or_stop "perma-upgrade: partial machinery update, ${#CONFLICTS[@]} file(s) left for review ($SRC)"
-  echo "✅ ${#APPLY_FILES[@]} non-conflicting file(s) updated and committed; recorded version stays $CURRENT until the ${#CONFLICTS[@]} flagged file(s) below are resolved."
+  if [ "$INSTALL_RC" -eq 0 ]; then
+    echo "✅ ${#APPLY_FILES[@]} non-conflicting file(s) updated and committed; recorded version stays $CURRENT until the ${#CONFLICTS[@]} flagged file(s) below are resolved."
+  else
+    echo "${#APPLY_FILES[@]} non-conflicting file(s) updated and committed, but install.sh failed — see below. Recorded version stays $CURRENT until the ${#CONFLICTS[@]} flagged file(s) below are resolved."
+  fi
 fi
 if [ "${#CONFLICTS[@]}" -gt 0 ]; then
   echo ""

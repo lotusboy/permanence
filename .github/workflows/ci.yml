@@ -752,7 +752,10 @@ jobs:
           mv "${PERMA_DIR}/runtime/bindings/claude-code/wire" "${PERMA_DIR}/runtime/bindings/claude-code/wire.orig"
           printf '#!/bin/bash\nexit 1\n' > "${PERMA_DIR}/runtime/bindings/claude-code/wire"
           chmod +x "${PERMA_DIR}/runtime/bindings/claude-code/wire"
-          OUTPUT=$(bash "${PERMA_DIR}/runtime/install.sh")
+          # install.sh exits 1 when it ends "done, WITH FAILURES" (review S-16): keep the status, put
+          # the real wire back, then check both the status and the line.
+          OUTPUT=$(bash "${PERMA_DIR}/runtime/install.sh") && RC=0 || RC=$?
           echo "$OUTPUT"
           mv "${PERMA_DIR}/runtime/bindings/claude-code/wire.orig" "${PERMA_DIR}/runtime/bindings/claude-code/wire"
-          echo "$OUTPUT" | grep -q "done, WITH FAILURES" && echo "failure path: OK — real binding failure correctly propagated"
+          [ "$RC" -eq 1 ] || { echo "FAILED: install.sh exited $RC, expected 1"; exit 1; }
+          echo "$OUTPUT" | grep -q "done, WITH FAILURES" && echo "failure path: OK — real binding failure correctly propagated (exit 1)"

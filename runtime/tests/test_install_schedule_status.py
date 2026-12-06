@@ -128,6 +128,8 @@ class UpdateReportsInstallFailure(UpgradeFixture):
         self.assertEqual(code, 1, out)
         self.assertIn("done, WITH FAILURES", out)
         self.assertIn("install.sh reported a failure", out)
+        self.assertIn("committed, but install.sh failed", out)
+        self.assertNotIn("✅", out)   # no success line, before the failure or after it
         self.assertEqual(self.recorded(), "v97.0.1")   # the upgrade itself is committed
 
 

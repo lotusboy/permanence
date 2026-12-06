@@ -59,7 +59,8 @@ esac
 schedule_task "perma-consolidate" "\"$PERMA\"/runtime/nightly-consolidate.sh >> \"$PERMA\"/runtime/logs/nightly-consolidate.log 2>&1" "daily $CONSOLIDATE_TIME"
 # 0 scheduled, 2 skipped on purpose (said why above), 1 the scheduler refused it (review S-16).
 SCHEDULE_RC=$?
-[ "$SCHEDULE_RC" -eq 1 ] && INSTALL_FAILED=1
+# Anything but scheduled (0) or skipped on purpose (2) is a failure, here and in the summary below.
+case "$SCHEDULE_RC" in 0|2) ;; *) INSTALL_FAILED=1 ;; esac
 
 # Cognitive-debt scan removed (v1.2.0) — nothing here can reschedule it anymore, so clean up a
 # job an earlier install may have left behind. Gated on a job actually existing so this stays
