@@ -143,7 +143,7 @@ echo "      $PERMA/runtime/shutdown-nudge.sh --install 17:00   (change the time,
 
 if [ -s "$PERMA_ATTENTION_FILE" ]; then
   n=$(wc -l < "$PERMA_ATTENTION_FILE" | tr -d ' ')
-  echo "  NEEDS ATTENTION: $n standing-instruction file(s) have a malformed perma:begin/end marker and were left untouched — see the WARN line(s) above for which file(s) and how to fix."
+  echo "  NEEDS ATTENTION: $n standing-instruction file(s) did not get the current Permanence block (a malformed perma:begin/end marker, or a link whose file could not be written) — see the WARN line(s) above for which file(s) and how to fix."
 fi
 
 echo "  nightly consolidate: daily at $CONSOLIDATE_TIME (change it: echo HH:MM > $PERMA/runtime/.consolidate-time, then re-run install.sh)"
