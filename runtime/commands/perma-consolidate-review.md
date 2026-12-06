@@ -111,7 +111,8 @@ If nothing was accepted, skip to Phase 5.
 
 ## Phase 5 — Close out
 
-1. **Record it as a perma-meta event.** Append a short entry to `~/permanence/LOG.md` (root): date, run id, one-line tally — *"Consolidation (run 2026-06-05-1126): applied 2 mechanical edits; closed Q24; pruned 1 stale inference; relabelled Dan-meeting questions. Merge a1b2c3d."* This keeps the maintenance pass itself in Permanence's history. It is outside the merge envelope, which is fine. Commit it on `main` in the shared tree (the audit branch is already merged and deleted, Phase 4 step 6), naming only this file both times:
+1. **Record it as a perma-meta event.** Append a short entry to `~/permanence/LOG.md` (root): date, run id, one-line tally — *"Consolidation (run 2026-06-05-1126): applied 2 mechanical edits; closed Q24; pruned 1 stale inference; relabelled Dan-meeting questions. Merge a1b2c3d."* This keeps the maintenance pass itself in Permanence's history. It is outside the merge envelope, which is fine. Commit it on `main` in the shared tree (if Phase 4 ran, its audit branch is already merged and deleted), naming only this file both times:
+   - Check first: `git -C ~/permanence branch --show-current` must print `main`. If it prints anything else, stop and tell the owner; do not commit.
    - Stage: `git -C ~/permanence add -- LOG.md`
    - Commit: `git -C ~/permanence commit -m "consolidate: log run <run-id>" -- LOG.md`
 

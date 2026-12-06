@@ -22,7 +22,7 @@ class ConsolidateReviewLogCommit(unittest.TestCase):
         step1 = re.search(r"^1\. .*?(?=^2\. )", phase5, re.S | re.M).group(0)
         self.assertIn("`main`", step1)
         cmds = re.findall(r"`(git -C ~/permanence [^`]*)`", step1)
-        self.assertEqual([c.split()[3] for c in cmds], ["add", "commit"], cmds)
+        self.assertEqual([c.split()[3] for c in cmds], ["branch", "add", "commit"], cmds)
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp) / "permanence"
             for f in ("LOG.md", "home/garden/PROJECT.md"):
@@ -37,8 +37,12 @@ class ConsolidateReviewLogCommit(unittest.TestCase):
             (repo / "home/garden/PROJECT.md").write_text("staged by another session\n")
             git(repo, "add", "home/garden/PROJECT.md")
             (repo / "LOG.md").write_text("x\nConsolidation (run r1): applied 2 edits.\n")
-            for c in cmds:
-                c = c.replace("~/permanence", str(repo)).replace("<run-id>", "r1")
+            run = [c.replace("~/permanence", str(repo)).replace("<run-id>", "r1") for c in cmds]
+            # The check: the shared tree is on main (PR #66 review: on the "nothing accepted" path,
+            # Phase 4 never ran, so nothing else has checked it).
+            on = subprocess.run(run[0], shell=True, check=True, capture_output=True, text=True).stdout
+            self.assertEqual(on.strip(), "main")
+            for c in run[1:]:
                 subprocess.run(c, shell=True, check=True, capture_output=True)
             self.assertEqual(git(repo, "show", "--name-only", "--format=", "HEAD").split(), ["LOG.md"])
             self.assertEqual(git(repo, "rev-parse", "--abbrev-ref", "HEAD").strip(), "main")
