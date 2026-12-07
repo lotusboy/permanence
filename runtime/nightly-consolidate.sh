@@ -3,7 +3,7 @@
 # (the launchd plist install.sh generates — installed by install.sh).
 # Generation is pure analysis: it writes only a report under ~/permanence/.consolidation/ (gitignored).
 # The scoped --allowedTools list below is the "scoped permission profile" — the run is
-# unattended, so it gets read access + report-write + git log, and nothing else.
+# unattended, so it gets read access + report-write + the commit timeline, and nothing else.
 
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 # Load Claude auth. launchd's bash sources no shell config, so the token must be loaded explicitly —
@@ -132,11 +132,13 @@ MARKER="$(mktemp "${TMPDIR:-/tmp}/perma-consolidate.marker.XXXXXX")"
 mkdir -p "$PERMA/.consolidation"
 
 # --allowedTools entries are matched as LITERAL PREFIXES, so a granted "$HOME/permanence" path can never
-# match a command the model writes as "~/permanence" (and the bare "git log:*" fallback misses too, because
-# the command begins "git -C"). Headless there is nobody to approve the prompt, so the call is simply
+# match a command the model writes as "~/permanence". Headless there is nobody to approve the prompt, so the call is simply
 # denied and the model gives up. Grant all THREE spellings of every path: the two literal ones plus
 # "$PERMA" itself — the first two alone silently broke any install using PERMA_DIR to point somewhere
 # other than $HOME/permanence, since neither literal matches a custom location.
+#
+# No git grant at all (review S-15): `git log --output=<file>` writes any file, so the history is read
+# through runtime/timeline.sh, which takes only a count.
 #
 # File writes are scoped to .consolidation/ ONLY — this pass is documented (SPEC.md,
 # perma-consolidate.md) as read-only except for its own report file, and an unscoped grant would let
@@ -175,7 +177,7 @@ caffeinate -i "$CLAUDE_BIN" -p "/perma-consolidate" \
   --permission-mode default --model sonnet \
   --allowedTools "Read" "Glob" "Grep" \
     "Edit($PERMA/.consolidation/*)" "Edit($HOME/permanence/.consolidation/*)" "Edit(~/permanence/.consolidation/*)" \
-    "Bash(git -C $PERMA log:*)" "Bash(git -C $HOME/permanence log:*)" "Bash(git -C ~/permanence log:*)" "Bash(git log:*)" \
+    "Bash($PERMA/runtime/timeline.sh:*)" "Bash($HOME/permanence/runtime/timeline.sh:*)" "Bash(~/permanence/runtime/timeline.sh:*)" \
     "Bash(date:*)" "Bash(ls:*)" \
     "Bash($PERMA/runtime/list-streams.sh:*)" "Bash($HOME/permanence/runtime/list-streams.sh:*)" "Bash(~/permanence/runtime/list-streams.sh:*)" \
     "Bash(mkdir -p $PERMA/.consolidation:*)" "Bash(mkdir -p $HOME/permanence/.consolidation:*)" "Bash(mkdir -p ~/permanence/.consolidation:*)" \
