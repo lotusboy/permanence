@@ -66,6 +66,22 @@ had unloaded the old jobs and moved the folder, and the "re-run" it advised then
 migrate. `docs/UPGRADE.md` now gives the same steps to do by hand. Found by the 2026-12-04 whole-repo
 review (S-17).
 
+**Fixed: three gaps on Linux.** QUICKSTART says Permanence works on Linux; the 2026-12-04 whole-repo
+review found three places where it did not:
+
+- **The nightly consolidation never ran (S-9).** It used two macOS-only tools: an idle-time probe, so it
+  waited its full 180 minutes and failed every day, and `caffeinate`. Both now apply on macOS only; on
+  Linux the run starts at its scheduled time.
+- **A crontab that could not be read was replaced (S-29).** Scheduling treated "could not read it" like
+  "no crontab yet", so it would have replaced every job in it with Permanence's one line. Now an
+  unreadable crontab is left as it is, with a FAILED line; removing a job does the same.
+- **`CONTENTS.md` dates were wrong under GNU `stat` (S-21).** `generate-contents.sh` tried the macOS
+  form first, which GNU `stat` reads as "filesystem status", and used that output as the date. The
+  form is now chosen once.
+
+**Changed: QUICKSTART says Windows is untested.** Two known Windows gaps (S-20, S-30) stay recorded
+for later.
+
 ## [1.17.15] — `/perma-consolidate-review` commits its LOG entry on main, and only that file
 
 **Fixed: `/perma-consolidate-review` was unclear about where its LOG entry is committed.** Phase 5 step 1
