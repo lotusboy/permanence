@@ -24,11 +24,15 @@ REAL_ID = subprocess.run(["sh", "-c", "command -v id"], capture_output=True, tex
 REAL_UNAME = subprocess.run(["sh", "-c", "command -v uname"], capture_output=True, text=True).stdout.strip()
 
 CRONTAB = r'''#!/bin/sh
-# Stub crontab. CRON_MODE: none (no crontab yet), unreadable, or existing (the table is $CRON_TABLE).
+# Stub crontab. CRON_MODE: none (no crontab yet), translated (none, worded by locale), warning (a
+# successful read that also warns), unreadable, or existing (the table is $CRON_TABLE).
 echo "crontab $*" >> "$CALLS"
 if [ "$1" = -l ]; then
   case "$CRON_MODE" in
     none) echo "crontab: no crontab for tester" >&2; exit 1 ;;
+    translated) if [ "$LC_ALL" = C ]; then echo "crontab: no crontab for tester" >&2
+                else echo "crontab: pas de crontab pour tester" >&2; fi; exit 1 ;;
+    warning) echo "crontab: warning: something minor" >&2; cat "$CRON_TABLE"; exit 0 ;;
     unreadable) echo "crontab: cannot open your crontab: Permission denied" >&2; exit 1 ;;
     existing) cat "$CRON_TABLE"; exit 0 ;;
   esac
@@ -66,8 +70,8 @@ class LinuxPaths(unittest.TestCase):
         return self.calls.read_text() if self.calls.exists() else ""
 
     # --- S-29 -------------------------------------------------------------------------------------
-    def schedule(self, mode, script='schedule_task perma-test "echo hi" "daily 05:30"'):
-        env = dict(self.env, CRON_MODE=mode, PERMA=str(self.base / "perma"))
+    def schedule(self, mode, script='schedule_task perma-test "echo hi" "daily 05:30"', **extra):
+        env = dict(self.env, CRON_MODE=mode, PERMA=str(self.base / "perma"), **extra)
         return subprocess.run(["bash", "-c", f'source "{RUNTIME / "schedule-task.sh"}"; {script}'],
                               capture_output=True, text=True, env=env)
 
@@ -79,6 +83,17 @@ class LinuxPaths(unittest.TestCase):
     def test_an_existing_crontab_keeps_its_jobs(self):
         self.table.write_text("0 9 * * * my-own-job\n")
         p = self.schedule("existing")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual(self.table.read_text(), "0 9 * * * my-own-job\n30 5 * * * echo hi # perma-test\n")
+
+    def test_no_crontab_on_a_translated_system_is_still_no_crontab(self):
+        p = self.schedule("translated", LANG="fr_FR.UTF-8", LC_ALL="fr_FR.UTF-8")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual(self.table.read_text(), "30 5 * * * echo hi # perma-test\n")
+
+    def test_a_warning_on_a_good_read_does_not_enter_the_crontab(self):
+        self.table.write_text("0 9 * * * my-own-job\n")
+        p = self.schedule("warning")
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertEqual(self.table.read_text(), "0 9 * * * my-own-job\n30 5 * * * echo hi # perma-test\n")
 

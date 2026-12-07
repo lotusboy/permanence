@@ -157,13 +157,18 @@ _perma_owns_job() {  # <label> <command-or-"remove">
 # other failure to read it returns 1 after explaining: rewriting from an unread table would replace
 # every job in it with Permanence's one line.
 _perma_read_crontab() {  # -> the crontab's lines, or nothing
-  local out
-  if out="$(crontab -l 2>&1)"; then
+  # Standard error is kept apart: a warning on a successful read must not become a crontab line.
+  # LC_ALL=C keeps the "no crontab for" message in English on a translated system.
+  local out err errf rc
+  errf="$(mktemp)" || { echo "  cron: FAILED — no temporary file, so your crontab was left as it is" >&2; return 1; }
+  out="$(LC_ALL=C crontab -l 2>"$errf")"; rc=$?
+  err="$(cat "$errf")"; rm -f "$errf"
+  if [ "$rc" -eq 0 ]; then
     [ -n "$out" ] && printf '%s\n' "$out"
     return 0
   fi
-  case "$out" in *"no crontab for"*) return 0 ;; esac
-  echo "  cron: FAILED — could not read your crontab, so it was left as it is: $out" >&2
+  case "$err" in *"no crontab for"*) return 0 ;; esac
+  echo "  cron: FAILED — could not read your crontab, so it was left as it is: $err" >&2
   return 1
 }
 
