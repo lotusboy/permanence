@@ -443,7 +443,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # Ubuntu only (owner, 2026-12-07). The suite runs on macOS before every push, on the maintainer's
+        # Mac; GitHub's macOS runners are often short, and install-matrix (macos-latest) needs them more.
+        # Kept as a matrix so the required check keeps its name, "Tests (ubuntu-latest)".
+        os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
