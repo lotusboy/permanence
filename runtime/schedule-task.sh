@@ -153,6 +153,25 @@ _perma_owns_job() {  # <label> <command-or-"remove">
   return 1
 }
 
+# The current crontab, for a rewrite (review S-29). "No crontab yet" prints nothing and succeeds. Any
+# other failure to read it returns 1 after explaining: rewriting from an unread table would replace
+# every job in it with Permanence's one line.
+_perma_read_crontab() {  # -> the crontab's lines, or nothing
+  # Standard error is kept apart: a warning on a successful read must not become a crontab line.
+  # LC_ALL=C keeps the "no crontab for" message in English on a translated system.
+  local out err errf rc
+  errf="$(mktemp)" || { echo "  cron: FAILED — no temporary file, so your crontab was left as it is" >&2; return 1; }
+  out="$(LC_ALL=C crontab -l 2>"$errf")"; rc=$?
+  err="$(cat "$errf")"; rm -f "$errf"
+  if [ "$rc" -eq 0 ]; then
+    [ -n "$out" ] && printf '%s\n' "$out"
+    return 0
+  fi
+  case "$err" in *"no crontab for"*) return 0 ;; esac
+  echo "  cron: FAILED — could not read your crontab, so it was left as it is: $err" >&2
+  return 1
+}
+
 schedule_task() {
   local label="$1" command="$2" spec="$3"
   local perma_home; perma_home="$(_perma_home)"
@@ -203,7 +222,12 @@ schedule_task() {
     linux)
       local cron_line marker="# $label"
       cron_line="$(_cron_spec "$spec") $command $marker"
-      ( crontab -l 2>/dev/null | grep -vF "$marker"; echo "$cron_line" ) | crontab -
+      local current
+      if ! current="$(_perma_read_crontab)"; then
+        echo "  cron: FAILED — $label not scheduled; add by hand: $cron_line"
+        return 1
+      fi
+      { [ -n "$current" ] && printf '%s\n' "$current" | grep -vF "$marker"; echo "$cron_line"; } | crontab -
       if [ $? -eq 0 ]; then echo "  cron: $label scheduled — runs from $perma_home"; else echo "  cron: FAILED — could not install crontab entry for $label, add by hand: $cron_line"; return 1; fi
       ;;
     windows)
@@ -241,7 +265,10 @@ unschedule_task() {
       ;;
     linux)
       local marker="# $label"
-      ( crontab -l 2>/dev/null | grep -vF "$marker" ) | crontab - 2>/dev/null || true
+      local current
+      if current="$(_perma_read_crontab)"; then
+        { [ -n "$current" ] && printf '%s\n' "$current" | grep -vF "$marker"; } | crontab - 2>/dev/null || true
+      fi
       ;;
     windows)
       MSYS_NO_PATHCONV=1 schtasks /Delete /TN "$label" /F >/dev/null 2>&1 || true

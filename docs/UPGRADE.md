@@ -56,18 +56,26 @@ The right answer there is simply "take theirs"; they're new files, not something
 ## Migrating from an old `~/brain` install
 
 If you're on a pre-rename install (the folder is `~/brain`, commands are `/brain-*`), that's a one-time
-move, not something `/perma-upgrade` does automatically — clone this repo somewhere (or download a
-release), then run:
+move, done by hand. There used to be a script for it, `runtime/migrate-from-brain.sh`. It was removed
+because no install still needed it, and because it could stop half-way and leave an install half-moved
+(review 2026-12-04, S-17).
 
-```
-bash runtime/migrate-from-brain.sh
-```
+Commit or stash anything uncommitted in `~/brain` first. Then:
 
-It renames `~/brain` to `~/permanence`, refreshes its machinery, cleans up the old commands/launchd
-jobs/`CLAUDE.md` block/settings.json entries, and re-runs `install.sh`. Your git history is untouched —
-only the working-tree copies of the machinery paths are refreshed, same as any other upgrade. Run it once
-per install; after that you're on the same footing as a fresh install and `/perma-upgrade` works normally
-from then on.
+1. **Stop the old scheduled jobs** (macOS). For each of `brain-consolidate`, `brain-cogdebt` and
+   `brain-shutdown-nudge`, run `launchctl bootout "gui/$(id -u)/com.$(id -un).<name>"`, then delete
+   `~/Library/LaunchAgents/com.$(id -un).<name>.plist`.
+2. **Move the folder:** `mv ~/brain ~/permanence`. If `~/.config/brain` exists, move it to
+   `~/.config/perma`.
+3. **Refresh the machinery** from a fresh clone of this repo at its latest release: copy its `runtime/`,
+   `.githooks/`, `templates/`, `SPEC.md`, `README.md`, `QUICKSTART.md`, `CHANGELOG.md` and
+   `_meta/VERSION` over the ones in `~/permanence`. Keep a copy of the old ones first if you changed any.
+4. **Remove the old wiring:** delete `~/.claude/commands/brain-*.md`; remove the block from
+   `<!-- brain:begin` to `<!-- brain:end -->` in `~/.claude/CLAUDE.md`; and in
+   `~/.claude/settings.json`, remove `~/brain` from `additionalDirectories` and every hook whose command
+   starts with `~/brain/`. Back each file up before editing it.
+5. **Finish the install:** `bash ~/permanence/runtime/install.sh`, then start a fresh session. From then
+   on `/perma-upgrade` works normally. Your git history is untouched.
 
 ## What an upgrade touches, and what stops it
 

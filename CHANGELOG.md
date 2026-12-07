@@ -34,6 +34,54 @@ the 2026-12-04 whole-repo review (`.claude/axis/runs/2026-12-04-permanence-whole
 S-15). Whether Claude Code's permission rule actually let `--output` through was not tested; the fix
 closes the gap either way.
 
+**Fixed: an install could break the last rule of a `.gitignore` with no final newline.** `install.sh`
+adds three ignore rules to the end of your `.gitignore` when they are missing. If the last line had no
+final newline, the new rule joined onto it: `_personal/secrets.env` became
+`_personal/secrets.env__pycache__/`, so that file was no longer ignored. Now a final newline is added
+first. Found by the 2026-12-04 whole-repo review (S-22).
+
+**Fixed: after the events outbox was cleared, new events were not delivered.** Each stream remembers
+how many outbox lines it has seen. If `_meta/events.jsonl` was removed or emptied, the outbox then held
+fewer lines than that count, so nothing new was delivered until it grew past the old count. Now a count
+larger than the outbox starts again from the top. An empty outbox also used to be counted as two zeros,
+which made the listeners print an error. Both `events-listen.sh` and `stop-listen.sh` are fixed. Found by
+the 2026-12-04 whole-repo review (S-25).
+
+**Fixed: `shutdown-nudge.sh --install <time>` did not check the time.** `5pm` failed partway through
+writing the scheduler file, which left it half written. `24:00`, `7:5` and `17:60` were scheduled as if
+they were valid. Now the time must be `HH:MM` (24-hour), the same test `install.sh` uses for
+`.consolidate-time`. A bad time schedules nothing, says what is expected, and exits 2. Found by the
+2026-12-04 whole-repo review (S-27).
+
+**Fixed: an edit you made to an installed command was lost on the second install.** Every install
+copied each installed command to `<name>.perma-bak` before replacing it. The first run saved your edit
+there; the second run replaced that backup with the first run's fresh copy. Now a command is backed up
+only when the installed copy differs from the version about to be installed, and an existing backup is
+never overwritten: a second one gets a timestamp. Runs with nothing changed make no backups. Found by
+the 2026-12-04 whole-repo review (S-28).
+
+**Removed: `runtime/migrate-from-brain.sh`.** It moved a pre-rename `~/brain` install to `~/permanence`.
+No install still needed it, and it could stop half-way: its check for uncommitted changes ran after it
+had unloaded the old jobs and moved the folder, and the "re-run" it advised then found nothing to
+migrate. `docs/UPGRADE.md` now gives the same steps to do by hand. Found by the 2026-12-04 whole-repo
+review (S-17).
+
+**Fixed: three gaps on Linux.** QUICKSTART says Permanence works on Linux; the 2026-12-04 whole-repo
+review found three places where it did not:
+
+- **The nightly consolidation never ran (S-9).** It used two macOS-only tools: an idle-time probe, so it
+  waited its full 180 minutes and failed every day, and `caffeinate`. Both now apply on macOS only; on
+  Linux the run starts at its scheduled time.
+- **A crontab that could not be read was replaced (S-29).** Scheduling treated "could not read it" like
+  "no crontab yet", so it would have replaced every job in it with Permanence's one line. Now an
+  unreadable crontab is left as it is, with a FAILED line; removing a job does the same.
+- **`CONTENTS.md` dates were wrong under GNU `stat` (S-21).** `generate-contents.sh` tried the macOS
+  form first, which GNU `stat` reads as "filesystem status", and used that output as the date. The
+  form is now chosen once.
+
+**Changed: QUICKSTART says Windows is untested.** Two known Windows gaps (S-20, S-30) stay recorded
+for later.
+
 ## [1.17.15] — `/perma-consolidate-review` commits its LOG entry on main, and only that file
 
 **Fixed: `/perma-consolidate-review` was unclear about where its LOG entry is committed.** Phase 5 step 1

@@ -89,6 +89,12 @@ fi
 # The poll loop doubles as the sleep-waiter. A sleeping Mac suspends this process entirely and
 # resumes it on wake, so one `sleep 60` spans the whole nap and the next check lands after the
 # machine is back. Nothing needs to schedule a wake or detect one.
+#
+# macOS only (review S-9): the idle probe (/usr/sbin/ioreg) and caffeinate exist only there. Elsewhere
+# the gate used to read idle time as unknown, wait its full 180 minutes and fail every day. On Linux the
+# run starts at once: cron does not fire while the machine sleeps, so there is no dark wake to guard.
+IS_MAC=0; [ "$(uname -s)" = Darwin ] && IS_MAC=1
+[ "$IS_MAC" -eq 1 ] || note "awake gate: not macOS, so no idle check — starting at once"
 AWAKE_IDLE_MAX=600        # seconds since last input that still counts as "in use"
 AWAKE_DEADLINE_MIN=180    # give up and skip the day if still not in use after this long
 
@@ -102,7 +108,7 @@ _idle_seconds() {
 
 GATE_UNTIL=$(( $(date +%s) + AWAKE_DEADLINE_MIN * 60 ))
 GATE_WAITED=0
-while :; do
+while [ "$IS_MAC" -eq 1 ]; do
   IDLE="$(_idle_seconds)"
   # Unreadable idle time must mean "do not start", never "start anyway" — a broken probe should
   # cost a skipped day, not another stalled 32-agent run.
@@ -167,13 +173,18 @@ export CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=1800000
 # misleading for this specific cause, sending the owner to re-authenticate when the real fix is
 # unrelated. Found by adversarial review, 2026-09-28
 # (.claude/axis/runs/2026-09-28-v1.5.0-update-sh-review), live-reproduced (RC 127, generic message fired).
-if ! command -v caffeinate >/dev/null 2>&1; then
-  note "ERROR: caffeinate not found on PATH — cannot hold off idle sleep for this run, so it did not start"
-  alert "Nightly consolidate did NOT run on $(date '+%Y-%m-%d') — caffeinate is not on PATH (macOS-only tool; check PATH or the machine itself). NOT a token/auth problem. Log: runtime/logs/nightly-consolidate.log."
-  exit 69
+# On macOS only (review S-9); elsewhere the run starts without it.
+HOLD=()
+if [ "$IS_MAC" -eq 1 ]; then
+  if ! command -v caffeinate >/dev/null 2>&1; then
+    note "ERROR: caffeinate not found on PATH — cannot hold off idle sleep for this run, so it did not start"
+    alert "Nightly consolidate did NOT run on $(date '+%Y-%m-%d') — caffeinate is not on PATH (macOS-only tool; check PATH or the machine itself). NOT a token/auth problem. Log: runtime/logs/nightly-consolidate.log."
+    exit 69
+  fi
+  HOLD=(caffeinate -i)
 fi
 
-caffeinate -i "$CLAUDE_BIN" -p "/perma-consolidate" \
+${HOLD[@]+"${HOLD[@]}"} "$CLAUDE_BIN" -p "/perma-consolidate" \
   --permission-mode default --model sonnet \
   --allowedTools "Read" "Glob" "Grep" \
     "Edit($PERMA/.consolidation/*)" "Edit($HOME/permanence/.consolidation/*)" "Edit(~/permanence/.consolidation/*)" \

@@ -42,9 +42,12 @@ lets the install stamp a version on the commands. You can still pull future temp
 `/perma-upgrade` reads the upstream URL from `runtime/.update-source`, a tracked file, not from the git
 remote you just removed.
 
-> **Platform notes.** Works on macOS and Linux with no changes. On **Windows**, use Claude Code with
-> **Git for Windows** installed (it bundles Git Bash, which Claude Code uses to run these scripts
-> automatically) — `~/permanence` resolves correctly under Git Bash the same way it does on macOS/Linux.
+> **Platform notes.** Works on macOS and Linux with no changes. On Linux the nightly consolidation starts
+> at its scheduled time without the macOS "is someone using the machine" check. **Windows is untested:**
+> two known gaps remain (a Windows-style working folder may not resolve to its stream, and the scheduled
+> task's command may be quoted wrongly), recorded in the 2026-12-04 review (S-20, S-30). If you try it,
+> use Claude Code with **Git for Windows** installed (it bundles Git Bash, which Claude Code uses to run
+> these scripts), so `~/permanence` resolves under Git Bash the same way it does on macOS/Linux.
 > If your Windows profile is redirected into a OneDrive-synced folder, consider moving `~/permanence`
 > somewhere not continuously cloud-synced — a git repo and a sync client both wanting to touch the same
 > files can cause odd behavior.

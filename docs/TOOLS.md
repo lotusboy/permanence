@@ -57,7 +57,6 @@ comment is its full reference.
 | `make-backup.sh` | Makes one encrypted backup file of the whole Permanence. |
 | `nightly-consolidate.sh`, `schedule-task.sh` | The scheduled read-only consolidation, and the helper that schedules it. |
 | `shutdown-nudge.sh` | Optional weekday reminder to run `/perma-shutdown`. |
-| `migrate-from-brain.sh` | One-time migration for an install from before the rename. |
 
 ### Core: git hooks (`.githooks/`)
 

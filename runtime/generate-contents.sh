@@ -14,20 +14,17 @@ PERMA="${PERMA_DIR:-$HOME/permanence}"
 cd "$PERMA" || exit 1
 TS="$(date '+%Y-%m-%d %H:%M')"
 
-# stat's flags differ entirely between BSD (macOS, what's shipped here) and GNU (most Linux) —
-# `-f` means "format string" on BSD but "filesystem status" on GNU, so a BSD-flavor call either
-# errors or silently prints nothing on Linux, which post-commit's `2>/dev/null || true` then
-# swallows: the inventory rendered with blank dates in arbitrary order, with no error anywhere,
-# against QUICKSTART's stated "works on macOS and Linux with no changes." Try BSD, then GNU.
-_perma_mtime_epoch() {  # <file> -> epoch seconds mtime, or empty
-  stat -f '%m' "$1" 2>/dev/null || stat -c '%Y' "$1" 2>/dev/null
-}
-_perma_mtime_date() {  # <file> -> YYYY-MM-DD, or empty
-  local d
-  d="$(stat -f '%Sm' -t '%Y-%m-%d' "$1" 2>/dev/null)"
-  [ -n "$d" ] && { printf '%s' "$d"; return; }
-  stat -c '%y' "$1" 2>/dev/null | cut -d' ' -f1   # GNU's %y is "YYYY-MM-DD HH:MM:SS.nnn ±ZZZZ"
-}
+# stat's flags differ entirely between BSD (macOS) and GNU (most Linux): `-f` means "format string" on
+# BSD but "filesystem status" on GNU. Trying BSD first and falling back did not work on GNU: the BSD
+# call printed a filesystem block instead of failing, and that block was used as the date (review
+# S-21). So the flavour is chosen once, by whether `stat -c` works (GNU and BusyBox; BSD has no -c).
+if stat -c '%Y' / >/dev/null 2>&1; then
+  _perma_mtime_epoch() { stat -c '%Y' "$1" 2>/dev/null; }                          # <file> -> epoch seconds
+  _perma_mtime_date()  { stat -c '%y' "$1" 2>/dev/null | cut -d' ' -f1; }           # <file> -> YYYY-MM-DD
+else
+  _perma_mtime_epoch() { stat -f '%m' "$1" 2>/dev/null; }
+  _perma_mtime_date()  { stat -f '%Sm' -t '%Y-%m-%d' "$1" 2>/dev/null; }
+fi
 
 stream_index() {  # $1 = stream dir (relative to Permanence root) — list newest-first by mtime
   local dir="$1"
