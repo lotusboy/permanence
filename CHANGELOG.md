@@ -40,6 +40,13 @@ final newline, the new rule joined onto it: `_personal/secrets.env` became
 `_personal/secrets.env__pycache__/`, so that file was no longer ignored. Now a final newline is added
 first. Found by the 2026-12-04 whole-repo review (S-22).
 
+**Fixed: after the events outbox was cleared, new events were not delivered.** Each stream remembers
+how many outbox lines it has seen. If `_meta/events.jsonl` was removed or emptied, the outbox then held
+fewer lines than that count, so nothing new was delivered until it grew past the old count. Now a count
+larger than the outbox starts again from the top. An empty outbox also used to be counted as two zeros,
+which made the listeners print an error. Both `events-listen.sh` and `stop-listen.sh` are fixed. Found by
+the 2026-12-04 whole-repo review (S-25).
+
 ## [1.17.15] — `/perma-consolidate-review` commits its LOG entry on main, and only that file
 
 **Fixed: `/perma-consolidate-review` was unclear about where its LOG entry is committed.** Phase 5 step 1

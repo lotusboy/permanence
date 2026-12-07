@@ -45,7 +45,12 @@ safe="$(printf '%s' "$stream" | tr '/' '_')"
 cursorfile="$SEENDIR/$safe.cursor"
 seen=0; [ -f "$cursorfile" ] && seen="$(cat "$cursorfile" 2>/dev/null || echo 0)"
 case "$seen" in (*[!0-9]*|"") seen=0;; esac
-total="$(grep -c '' "$OUTBOX" 2>/dev/null || echo 0)"
+# grep -c prints 0 AND exits 1 on an empty file, so `|| echo 0` gave "0<newline>0"; `|| true` keeps one.
+total="$(grep -c '' "$OUTBOX" 2>/dev/null || true)"
+case "$total" in (*[!0-9]*|"") total=0;; esac
+# The outbox was cleared or cut short (fewer lines than this stream has seen): start again from the
+# top, or nothing new would be delivered until the outbox grew past the old count (review S-25).
+[ "$total" -lt "$seen" ] && seen=0
 
 new="$(python3 - "$OUTBOX" "$seen" "$stream" <<'PY'
 import json, sys
