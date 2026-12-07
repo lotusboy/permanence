@@ -12,6 +12,7 @@ __pycache__/
 # but DO ship the worked-example exhibits
 !example/.consolidation/
 !example/.consolidation/**
+# The events system was removed in 1.17.16; installs from before keep these files, so they stay ignored.
 _meta/events.jsonl
 _meta/.events-seen/
 .pytest_cache/

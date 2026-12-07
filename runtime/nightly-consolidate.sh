@@ -29,24 +29,14 @@ LOG="$LOG_DIR/nightly-consolidate.log"
 
 note() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> "$LOG"; }
 
-# Best-effort failure alert via the events outbox — so a failure surfaces in the next session you open,
-# instead of being buried in a log nobody reads. Emitted as source "nightly" (not a real stream) so every
-# open session surfaces it and none is skipped by the no-echo rule. No-ops harmlessly if events aren't
-# enabled. Guarded with || true: a failed alert must never mask the original error.
-alert() {
-  [ -x "$PERMA/runtime/emit-event.sh" ] && \
-    PERMA_EMIT_SOURCE="nightly" "$PERMA/runtime/emit-event.sh" all "$1" >/dev/null 2>&1 || true
-}
-
 CLAUDE_BIN="$(command -v claude)"
-if [ -z "$CLAUDE_BIN" ]; then note "ERROR: claude CLI not found on PATH"; alert "Nightly consolidate FAILED: claude CLI not on PATH. See runtime/logs/nightly-consolidate.log."; exit 1; fi
+if [ -z "$CLAUDE_BIN" ]; then note "ERROR: claude CLI not found on PATH"; exit 1; fi
 if [ ! -d "$PERMA/.git" ]; then note "ERROR: ~/permanence is not a git repo"; exit 1; fi
 
 # Pre-flight auth assert — a missing subscription token is a HARD STOP, never a reason to use an API key.
 # Makes the failure loud + unambiguous instead of letting claude attempt an unauthenticated run.
 if [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ] && [ -z "$ANTHROPIC_AUTH_TOKEN" ]; then
   note "ERROR: no Claude subscription token loaded (CLAUDE_CODE_OAUTH_TOKEN empty) — ABORTING. Will NOT fall back to an API key. FIX: run 'claude setup-token', then save the token as a single line — export CLAUDE_CODE_OAUTH_TOKEN=<token> — in ~/.config/perma/claude-code-oauth-token.env (or set PERMA_TOKEN_ENV to wherever you keep it)."
-  alert "Nightly consolidate ABORTED $(date '+%Y-%m-%d'): no Claude subscription token loaded — it will NOT use an API key. FIX: run 'claude setup-token', then put 'export CLAUDE_CODE_OAUTH_TOKEN=<token>' in ~/.config/perma/claude-code-oauth-token.env (chmod 600)."
   exit 78
 fi
 
@@ -64,7 +54,6 @@ if [ -f "$PERMA/.perma-lock" ]; then
   AGE_MIN=$(( ($(date +%s) - LOCK_TS) / 60 ))
   if [ "$AGE_MIN" -gt 240 ]; then
     note "SKIPPED: .perma-lock present but STALE (${AGE_MIN}m old, >4h) — most likely a consolidation review crashed or was interrupted without releasing it. Not removed automatically."
-    alert "Nightly consolidate SKIPPED $(date '+%Y-%m-%d'): .perma-lock is ${AGE_MIN}m old (stale, >4h) — every future night will keep skipping until this is resolved. Check whether a /perma-consolidate-review is genuinely still running; if not, it is safe to remove ~/permanence/.perma-lock."
   else
     note "SKIPPED: .perma-lock present (${AGE_MIN}m old, within the 4h window) — a review is genuinely in progress."
   fi
@@ -117,11 +106,9 @@ while [ "$IS_MAC" -eq 1 ]; do
   if [ "$(date +%s)" -ge "$GATE_UNTIL" ]; then
     if [ "$IDLE" -eq 999999 ]; then
       note "ERROR: the awake gate could not read idle time (/usr/sbin/ioreg returned nothing) for ${AWAKE_DEADLINE_MIN}m — the probe is broken, not the machine idle. No run started."
-      alert "Nightly consolidate BLOCKED $(date '+%Y-%m-%d'): the awake gate cannot read idle time, so it will skip every day until fixed. See runtime/logs/nightly-consolidate.log."
       exit 1
     fi
     note "SKIPPED: machine not in use in the ${AWAKE_DEADLINE_MIN}m after the scheduled start (idle ${IDLE}s) — declined to start a run that would stall on sleep. Nothing is wrong; the next attempt is tomorrow's schedule."
-    alert "Nightly consolidate SKIPPED $(date '+%Y-%m-%d'): the laptop was not in use during the ${AWAKE_DEADLINE_MIN}-minute window after its scheduled start, so no report was written today. This is the awake gate working as intended, not a failure."
     exit 0
   fi
   [ "$GATE_WAITED" -eq 0 ] && note "waiting: machine idle ${IDLE}s — holding until it is in use (deadline ${AWAKE_DEADLINE_MIN}m)"
@@ -167,7 +154,7 @@ export CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=1800000
 # human was present when this started; this covers them walking away mid-run. It deliberately does
 # NOT try to fight a closed lid — nothing in userspace can, which is why the gate exists at all.
 #
-# Checked explicitly, with its own distinct log/alert line, rather than letting a missing
+# Checked explicitly, with its own distinct log line, rather than letting a missing
 # `caffeinate` fall through as a plain nonzero exit from this whole pipeline: the generic handler
 # below (`RC -ne 0`) says "most likely the subscription token expired" — actively wrong and
 # misleading for this specific cause, sending the owner to re-authenticate when the real fix is
@@ -178,7 +165,6 @@ HOLD=()
 if [ "$IS_MAC" -eq 1 ]; then
   if ! command -v caffeinate >/dev/null 2>&1; then
     note "ERROR: caffeinate not found on PATH — cannot hold off idle sleep for this run, so it did not start"
-    alert "Nightly consolidate did NOT run on $(date '+%Y-%m-%d') — caffeinate is not on PATH (macOS-only tool; check PATH or the machine itself). NOT a token/auth problem. Log: runtime/logs/nightly-consolidate.log."
     exit 69
   fi
   HOLD=(caffeinate -i)
@@ -204,11 +190,9 @@ rm -f "$MARKER"
 
 if [ $RC -ne 0 ]; then
   note "ERROR: run failed (exit $RC)"
-  alert "Nightly consolidate FAILED (exit $RC) on $(date '+%Y-%m-%d'). NOT an API-key fallback — most likely the subscription token expired; re-run 'claude setup-token'. Log: runtime/logs/nightly-consolidate.log."
   exit $RC
 elif [ -z "$NEW_REPORT" ]; then
   note "ERROR: run exited 0 but wrote NO report to .consolidation/ — treating as a failure. Most likely a tool call was denied (check the log for permission errors); the model cannot work and gives up while still exiting 0."
-  alert "Nightly consolidate produced NO REPORT on $(date '+%Y-%m-%d') despite exiting 0 — almost certainly a denied tool call, so nothing actually ran. An empty .consolidation/ means NOT-RUN, not caught-up. Log: runtime/logs/nightly-consolidate.log."
   exit 70
 else
   note "run complete (exit 0) — wrote $(basename "$NEW_REPORT")"

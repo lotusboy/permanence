@@ -12,7 +12,7 @@
 #
 # It only ever touches machinery paths (runtime/, .githooks/, templates/, SPEC/README/QUICKSTART/
 # CHANGELOG); it never touches your streams, _meta/REGISTRY, design notes, or gitignored runtime
-# state (logs, search index, events outbox). A clean apply is committed to your Permanence's own
+# state (logs, search index). A clean apply is committed to your Permanence's own
 # git history (so it's revertable) and updates _meta/VERSION.
 #
 # Conflict detection: a machinery file is flagged, not overwritten, if YOUR history has touched it

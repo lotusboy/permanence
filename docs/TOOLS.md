@@ -22,7 +22,6 @@ switched on. This page is the fixed reference.
 | `/perma-consolidate-review` | core | Periodic tidy, part two: you decide each proposal, then the accepted ones are applied. |
 | `/perma-orchestrate` | core | Looks for ideas converging across streams and proposes them. Never edits a stream. |
 | `/perma-contents` | core | Regenerates the `CONTENTS.md` file inventories. |
-| `/perma-emit` | core, opt-in | Sends a note from this project to your other open sessions. |
 | `/perma-upgrade` | core | Upgrades the machinery to the latest release; shows the plan first. |
 | `/perma-help` | core | Lists the installed commands and what is switched on. |
 
@@ -70,7 +69,6 @@ comment is its full reference.
 
 | Script | What it is for |
 |---|---|
-| `emit-event.sh`, `events-listen.sh`, `stop-listen.sh` | Events between your open sessions (`/perma-emit`). Off until you add the two hooks. |
 
 `runtime/roles/` holds the role an owner can give the main session (`pm.md`). Permanence ships no
 agents and no skills since v1.12.0: they moved to bakehouse with the team.
