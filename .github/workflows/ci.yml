@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
 
+# Every job reads only, unless it says otherwise (review 2026-12-04, S-31). Actions are pinned by
+# commit id, with the release it was in as a comment, so a moved tag cannot change what runs.
+permissions:
+  contents: read
+
 jobs:
   tag-release:
     name: Tag Release
@@ -18,7 +23,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -75,8 +80,8 @@ jobs:
     name: Markdown Lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: DavidAnson/markdownlint-cli2-action@v25
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: DavidAnson/markdownlint-cli2-action@3ce8f712b5d8f31acd8e201be6d97e3d2bb23eb7 # v25.1.0
         with:
           globs: |
             README.md
@@ -88,7 +93,7 @@ jobs:
             !runtime/*-md-block.md
       # The four block files are merged into other tools' instruction files, so they start with a
       # managed-block marker and a second-level heading. Same rules, with MD041 off for them only.
-      - uses: DavidAnson/markdownlint-cli2-action@v25
+      - uses: DavidAnson/markdownlint-cli2-action@3ce8f712b5d8f31acd8e201be6d97e3d2bb23eb7 # v25.1.0
         with:
           config: .github/blocks.markdownlint-cli2.yaml
           globs: runtime/*-md-block.md
@@ -97,8 +102,8 @@ jobs:
     name: Link Check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: lycheeverse/lychee-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
           args: >-
             --no-progress
@@ -114,7 +119,7 @@ jobs:
     name: Redaction Scan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Scan for accidentally-personal content
         env:
           REDACTION_TERMS: ${{ secrets.REDACTION_TERMS }}
@@ -180,7 +185,7 @@ jobs:
     name: Upgrade Path
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0   # need real tag history, not just the PR's own commits
 
@@ -449,7 +454,7 @@ jobs:
         os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0   # the upgrade tests build installs from real release tags
       - name: Run runtime/tests with the standard library's own runner
@@ -474,7 +479,7 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Syntax-check every shell script
         run: |
@@ -514,7 +519,7 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Prepare a scratch Permanence checkout (its own git repo, so install.sh's rev-parse works)
         shell: bash
