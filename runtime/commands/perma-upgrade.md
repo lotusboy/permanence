@@ -59,7 +59,9 @@ notes** section:
 
 1. Understand what convention or shape changed and why.
 2. Check the owner's actual streams (via `~/permanence/_meta/REGISTRY.md` → the registered stream folders)
-   for whether it applies to them at all — many migration notes won't touch every stream.
+   for whether it applies to them at all — many migration notes won't touch every stream. A note may
+   name a file on this machine outside Permanence instead, such as `~/.claude/settings.json`: check
+   that file the same way, and propose the edit the same way.
 3. Where it does apply, propose the concrete edit — classify it **mechanical** (safe, reversible, quote
    the exact `old → new`) or **judgement** (needs the owner's call), exactly the same split
    `/perma-consolidate` uses for its own proposals.

@@ -40,12 +40,16 @@ final newline, the new rule joined onto it: `_personal/secrets.env` became
 `_personal/secrets.env__pycache__/`, so that file was no longer ignored. Now a final newline is added
 first. Found by the 2026-12-04 whole-repo review (S-22).
 
-**Fixed: after the events outbox was cleared, new events were not delivered.** Each stream remembers
-how many outbox lines it has seen. If `_meta/events.jsonl` was removed or emptied, the outbox then held
-fewer lines than that count, so nothing new was delivered until it grew past the old count. Now a count
-larger than the outbox starts again from the top. An empty outbox also used to be counted as two zeros,
-which made the listeners print an error. Both `events-listen.sh` and `stop-listen.sh` are fixed. Found by
-the 2026-12-04 whole-repo review (S-25).
+**Removed: the events system (`/perma-emit`).** It let one session send a note to another through a
+shared outbox file and two hooks. Claude Code sessions now message each other directly, and the events
+system was barely used: 5 notes between sessions from 30 August to 7 December on the maintainer's machine, none
+after 18 November. Removed: `/perma-emit`, `emit-event.sh`, `events-listen.sh`, `stop-listen.sh`, the
+install text for their hooks, and the `perma-help` lines. The nightly run no longer sends its failure
+alerts as events; each alert already had a matching line in the nightly log, which `/perma-brief`
+reports. The rules for messages between sessions (send a pointer, not the content; never copy a message
+into a repo; a message is not the owner's approval) are now in the PM role. The 2026-12-04 review's fix
+to the listeners (S-25) goes with them. `perma-help` now warns if `~/.claude/settings.json` still names
+the removed scripts. See the migration note below.
 
 **Fixed: `shutdown-nudge.sh --install <time>` did not check the time.** `5pm` failed partway through
 writing the scheduler file, which left it half written. `24:00`, `7:5` and `17:60` were scheduled as if
@@ -81,6 +85,16 @@ review found three places where it did not:
 
 **Changed: QUICKSTART says Windows is untested.** Two known Windows gaps (S-20, S-30) stay recorded
 for later.
+
+**Migration notes.**
+
+1. **If you switched on event delivery, remove its two hooks.** Look in `~/.claude/settings.json` (and
+   `~/.claude/settings.local.json`) for hook entries whose command ends in `runtime/events-listen.sh`
+   (under `UserPromptSubmit`) or `runtime/stop-listen.sh` (under `Stop`). Delete those entries. Until
+   you do, each one fails on every prompt or every stop, because its script is gone. If neither file
+   names them, there is nothing to do. `/perma-help` lists them if they are still in `settings.json`.
+2. **Old files you may delete.** `_meta/events.jsonl` and `_meta/.events-seen/` are no longer read. They
+   are ignored by git, so keeping them does no harm.
 
 ## [1.17.15] — `/perma-consolidate-review` commits its LOG entry on main, and only that file
 

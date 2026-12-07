@@ -131,20 +131,7 @@ for b in "$PERMA/runtime/bindings/"*/; do
   fi
 done
 
-# 5. Events (cross-project notifications) — OPT-IN. The scripts (emit-event / events-listen /
-#    stop-listen / resolve-stream) + the /perma-emit command are installed by Claude Code's own
-#    binding above. *Emitting* works now; *receiving* uses two machine-wide hooks we DON'T
-#    auto-wire (your call):
-#      • UserPromptSubmit → events-listen.sh  — delivers waiting messages on a session's next prompt
-#      • Stop            → stop-listen.sh     — catches messages that land mid-turn, right as a session
-#                                               would go idle (blocks the stop so it reads them). FREE:
-#                                               a local file read; costs a turn only when there IS a message.
-#    Both share one per-stream cursor, so each message is delivered exactly once across them.
-echo "  events: scripts + /perma-emit installed. To ENABLE delivery (opt-in), add BOTH to ~/.claude/settings.json hooks:"
-echo "      \"UserPromptSubmit\": [ { \"hooks\": [ { \"type\": \"command\", \"command\": \"$PERMA/runtime/events-listen.sh\", \"timeout\": 10 } ] } ],"
-echo "      \"Stop\":             [ { \"hooks\": [ { \"type\": \"command\", \"command\": \"$PERMA/runtime/stop-listen.sh\",  \"timeout\": 10 } ] } ]"
-
-# 6. Shutdown nudge (macOS) — OPT-IN. A weekday end-of-day notification reminding you to run
+# 5. Shutdown nudge (macOS) — OPT-IN. A weekday end-of-day notification reminding you to run
 #    /perma-shutdown. Not installed automatically (a desktop ping is a personal choice).
 echo "  shutdown nudge: to get a weekday reminder to run /perma-shutdown, enable it:"
 echo "      $PERMA/runtime/shutdown-nudge.sh --install 17:00   (change the time, or --uninstall to remove)"

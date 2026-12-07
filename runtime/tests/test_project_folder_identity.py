@@ -1,6 +1,6 @@
 """A session's launch folder is its identity. A session launched in a project that cd's into its own
-notes folder under ~/permanence (which matches the perma-meta row) keeps its project's stream, in
-session-start.sh and in the two event listeners. A session launched in a perma-meta folder stays
+notes folder under ~/permanence (which matches the perma-meta row) keeps its project's stream in
+session-start.sh. A session launched in a perma-meta folder stays
 perma-meta wherever it goes. The fallback for an unregistered cwd still works.
 Standard library only. A scratch Permanence; the real scripts run against it through PERMA_DIR."""
 import json
@@ -81,34 +81,6 @@ class LaunchFolder(unittest.TestCase):
         self.assertIn(f"resolved from the project folder ({linked_project}) instead.", out)
         self.assertIn("Registered stream for this workspace: work/bakehouse",
                       self.start(self.elsewhere, project=linked_project))
-        outbox = self.perma / "_meta" / "events.jsonl"
-        outbox.write_text(json.dumps({"id": "1", "ts": "t", "source": "home/other",
-                                      "target": "work/bakehouse", "message": "hello"}) + "\n")
-        for script in ("events-listen.sh", "stop-listen.sh"):
-            with self.subTest(script=script):
-                for f in (self.perma / "_meta" / ".events-seen").glob("*"):
-                    f.unlink()
-                self.assertIn("hello", self.listen(script, project=linked_project))
-
-    def listen(self, script, project=None):
-        env = dict(self.env, CLAUDE_CWD=str(self.notes), **({"CLAUDE_PROJECT_DIR": str(project)} if project else {}))
-        p = subprocess.run(["bash", str(RUNTIME / script)], input=json.dumps({"cwd": str(self.notes)}),
-                           capture_output=True, text=True, env=env, cwd=self.notes)
-        self.assertEqual(p.returncode, 0, p.stderr)
-        return p.stdout
-
-    def test_the_event_listeners_deliver_to_the_launch_folders_stream(self):
-        outbox = self.perma / "_meta" / "events.jsonl"
-        event = {"id": "1", "ts": "t", "source": "home/other", "target": "work/bakehouse", "message": "hello"}
-        for script in ("events-listen.sh", "stop-listen.sh"):
-            with self.subTest(script=script):
-                outbox.write_text(json.dumps(event) + "\n")
-                seen = self.perma / "_meta" / ".events-seen"
-                for f in seen.glob("*") if seen.exists() else []:
-                    f.unlink()
-                self.assertEqual(self.listen(script), "")                   # no project folder: perma-meta
-                self.assertIn("hello", self.listen(script, project=self.project))
-                self.assertEqual(self.listen(script, project=self.perma), "")
 
 
 if __name__ == "__main__":

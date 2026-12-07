@@ -96,7 +96,6 @@ show perma-upgrade         "pull the latest machinery from your team template"
 
 printf '\n\033[1mFinding and talking\033[0m\n'
 show perma-list   "every registered stream — name, what it is, when it moved, its path"
-show perma-emit   "send a note to another project's Claude"
 
 printf '\n\033[1mData protection\033[0m\n'
 show perma-find     "where a person appears: every file, file name, nested repository, git history"
@@ -134,11 +133,9 @@ case "$SL" in off) off "stale loops in /perma-brief — switched off in runtime/
 esac
 hook_has runtime/pre-compact.sh  && on "pre-compact hook — logs each compaction and steers its summary (runtime/.compact-instructions replaces the text)" \
                                  || off "pre-compact hook — not wired"
+# The events system was removed in 1.17.16; a hook still pointing at its scripts fails on every prompt.
 if hook_has events-listen.sh || hook_has stop-listen.sh; then
-  hook_has events-listen.sh && on "cross-project events: delivered on your next prompt" || off "cross-project events: next-prompt delivery not wired"
-  hook_has stop-listen.sh   && on "cross-project events: also caught mid-turn, before a session goes idle" || off "cross-project events: mid-turn catch not wired"
-else
-  off "cross-project events — receiving is off (emitting still works)"
+  off "old event hooks still in ~/.claude/settings.json — remove the events-listen.sh / stop-listen.sh entries (CHANGELOG 1.17.16)"
 fi
 [ -s "$PERMA/runtime/.update-source" ] && on "/perma-upgrade source set — $(tr -d '[:space:]' < "$PERMA/runtime/.update-source")" \
                                       || off "/perma-upgrade — no source set, so it exits immediately (put your template repo URL in runtime/.update-source)"
