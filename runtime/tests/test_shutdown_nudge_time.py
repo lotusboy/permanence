@@ -28,7 +28,10 @@ class ShutdownNudgeTime(unittest.TestCase):
         stubs.mkdir()
         self.calls = base / "calls.log"
         for tool in ("launchctl", "crontab", "schtasks"):
-            (stubs / tool).write_text(f'#!/bin/sh\necho "$(basename "$0") $*" >> "{self.calls}"\nexit 0\n')
+            # `crontab -` reads the new table from a pipe, as the real one does; exiting without reading
+            # it broke the pipe, which shutdown-nudge.sh's pipefail turned into a failure on Linux.
+            (stubs / tool).write_text(f'#!/bin/sh\necho "$(basename "$0") $*" >> "{self.calls}"\n'
+                                      '[ "$1" = - ] && cat >/dev/null\nexit 0\n')
             (stubs / tool).chmod(0o755)
         (stubs / "id").write_text(f'#!/bin/sh\nif [ "$1" = -un ]; then exit 1; fi\nexec {REAL_ID} "$@"\n')
         (stubs / "id").chmod(0o755)
