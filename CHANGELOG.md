@@ -14,6 +14,16 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [Unreleased]
+
+**Changed: QUICKSTART no longer offers an install folder other than `~/permanence`.** It said to
+override the folder with `PERMA_DIR` "if you genuinely need it elsewhere". Nothing passes `PERMA_DIR` to
+the hooks or the nightly job, so such an install was reported as wired, and then its hooks and nightly
+job found nothing and did nothing, with no message. Supporting another folder fully is a larger job
+(the installed commands also name `~/permanence`), and no install needs it, so QUICKSTART now says
+the folder must be `~/permanence`. `PERMA_DIR` stays, for the tests and CI. Found by the 2026-12-04
+whole-repo review (`.claude/axis/runs/2026-12-04-permanence-whole-repo-two-pass/`, S-8).
+
 ## [1.17.15] — `/perma-consolidate-review` commits its LOG entry on main, and only that file
 
 **Fixed: `/perma-consolidate-review` was unclear about where its LOG entry is committed.** Phase 5 step 1

@@ -31,8 +31,9 @@ If the copy still has its `.git` folder, first run the release checkout from the
 `git checkout -q "$(git tag --list 'v*' --sort=-v:refname | head -1)"`, so the copy also matches the
 release it records.
 
-**The install location is always `~/permanence`** — every script assumes it. (Override with
-`PERMA_DIR` only if you genuinely need it elsewhere.)
+**The install location is always `~/permanence`** — every script assumes it. Another folder is not
+supported: the hooks and the nightly job would find nothing there and do nothing, with no message.
+(`PERMA_DIR` exists only so the tests and CI can run against a scratch copy.)
 
 **Why `.git` gets thrown away.** Your Permanence fills with private notes about real projects and real
 people, so it becomes *your* repository with *your* history — not a fork of the template, and never
