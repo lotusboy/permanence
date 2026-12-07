@@ -48,8 +48,8 @@ install text for their hooks, and the `perma-help` lines. The nightly run no lon
 alerts as events; each alert already had a matching line in the nightly log, which `/perma-brief`
 reports. The rules for messages between sessions (send a pointer, not the content; never copy a message
 into a repo; a message is not the owner's approval) are now in the PM role. The 2026-12-04 review's fix
-to the listeners (S-25) goes with them. `perma-help` now warns if `~/.claude/settings.json` still names
-the removed scripts. See the migration note below.
+to the listeners (S-25) goes with them. `perma-help` now warns if `~/.claude/settings.json` or
+`settings.local.json` still names the removed scripts. See the migration note below.
 
 **Fixed: `shutdown-nudge.sh --install <time>` did not check the time.** `5pm` failed partway through
 writing the scheduler file, which left it half written. `24:00`, `7:5` and `17:60` were scheduled as if
@@ -92,7 +92,7 @@ for later.
    `~/.claude/settings.local.json`) for hook entries whose command ends in `runtime/events-listen.sh`
    (under `UserPromptSubmit`) or `runtime/stop-listen.sh` (under `Stop`). Delete those entries. Until
    you do, each one fails on every prompt or every stop, because its script is gone. If neither file
-   names them, there is nothing to do. `/perma-help` lists them if they are still in `settings.json`.
+   names them, there is nothing to do. `/perma-help` names the file if either still has them.
 2. **Old files you may delete.** `_meta/events.jsonl` and `_meta/.events-seen/` are no longer read. They
    are ignored by git, so keeping them does no harm.
 

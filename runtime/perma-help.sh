@@ -134,9 +134,12 @@ esac
 hook_has runtime/pre-compact.sh  && on "pre-compact hook — logs each compaction and steers its summary (runtime/.compact-instructions replaces the text)" \
                                  || off "pre-compact hook — not wired"
 # The events system was removed in 1.17.16; a hook still pointing at its scripts fails on every prompt.
-if hook_has events-listen.sh || hook_has stop-listen.sh; then
-  off "old event hooks still in ~/.claude/settings.json — remove the events-listen.sh / stop-listen.sh entries (CHANGELOG 1.17.16)"
-fi
+# Both settings files are checked, as the CHANGELOG's migration note names both.
+OLD_HOOKS=""
+for f in "$SETTINGS" "$HOME/.claude/settings.local.json"; do
+  SETTINGS="$f" hook_has events-listen.sh || SETTINGS="$f" hook_has stop-listen.sh && OLD_HOOKS="$OLD_HOOKS ~/.claude/${f##*/}"
+done
+[ -n "$OLD_HOOKS" ] && off "old event hooks still in${OLD_HOOKS} — remove the events-listen.sh / stop-listen.sh entries (CHANGELOG 1.17.16)"
 [ -s "$PERMA/runtime/.update-source" ] && on "/perma-upgrade source set — $(tr -d '[:space:]' < "$PERMA/runtime/.update-source")" \
                                       || off "/perma-upgrade — no source set, so it exits immediately (put your template repo URL in runtime/.update-source)"
 

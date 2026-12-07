@@ -1,5 +1,6 @@
-"""The events system was removed in 1.17.16. A hook in ~/.claude/settings.json that still runs one of its
-scripts fails on every prompt, so perma-help.sh names it. Standard library only. Scratch HOME."""
+"""The events system was removed in 1.17.16. A hook in ~/.claude/settings.json or settings.local.json that
+still runs one of its scripts fails on every prompt, so perma-help.sh names the file. Standard library
+only. Scratch HOME."""
 import json
 import os
 import subprocess
@@ -8,13 +9,13 @@ import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parent.parent / "perma-help.sh"
-WARNING = "old event hooks still in ~/.claude/settings.json"
+WARNING = "old event hooks still in"
 
 
-def help_output(hooks):
+def help_output(hooks, file="settings.json"):
     with tempfile.TemporaryDirectory() as t:
         (Path(t) / ".claude").mkdir()
-        (Path(t) / ".claude" / "settings.json").write_text(json.dumps({"hooks": hooks}))
+        (Path(t) / ".claude" / file).write_text(json.dumps({"hooks": hooks}))
         env = dict(os.environ, PERMA_DIR=t, HOME=t)
         return subprocess.run(["bash", str(SCRIPT)], capture_output=True, text=True, env=env).stdout
 
@@ -27,7 +28,9 @@ class OldEventHooks(unittest.TestCase):
     def test_a_leftover_listener_hook_is_named(self):
         for event, script in (("UserPromptSubmit", "events-listen.sh"), ("Stop", "stop-listen.sh")):
             with self.subTest(script=script):
-                self.assertIn(WARNING, help_output(hook(event, f"/x/permanence/runtime/{script}")))
+                for file in ("settings.json", "settings.local.json"):
+                    out = help_output(hook(event, f"/x/permanence/runtime/{script}"), file)
+                    self.assertIn(f"{WARNING} ~/.claude/{file} — remove", out)
 
     def test_no_warning_without_them(self):
         out = help_output(hook("SessionStart", "/x/permanence/runtime/session-start.sh"))
