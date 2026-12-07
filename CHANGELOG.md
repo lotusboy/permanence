@@ -24,6 +24,16 @@ job found nothing and did nothing, with no message. Supporting another folder fu
 the folder must be `~/permanence`. `PERMA_DIR` stays, for the tests and CI. Found by the 2026-12-04
 whole-repo review (`.claude/axis/runs/2026-12-04-permanence-whole-repo-two-pass/`, S-8).
 
+**Fixed: the unattended nightly run could write any file through its `git log` grant.** The nightly
+consolidation was allowed to run `git log`, and `git log --output=<file>` writes any file the account
+can write, with text the caller chooses. The run reads notes that can hold pasted text from others, so
+an instruction planted there could have used it. It now reads the commit timeline through a new
+`runtime/timeline.sh`, which takes only a count, and is granted that script instead of any `git`
+command. `/perma-consolidate` calls the script too, and SPEC's sentence on the grant says so. Found by
+the 2026-12-04 whole-repo review (`.claude/axis/runs/2026-12-04-permanence-whole-repo-two-pass/`,
+S-15). Whether Claude Code's permission rule actually let `--output` through was not tested; the fix
+closes the gap either way.
+
 ## [1.17.15] — `/perma-consolidate-review` commits its LOG entry on main, and only that file
 
 **Fixed: `/perma-consolidate-review` was unclear about where its LOG entry is committed.** Phase 5 step 1
