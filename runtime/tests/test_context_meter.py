@@ -363,7 +363,7 @@ class Meter(unittest.TestCase):
         self.assertEqual(self.run_meter(), self.DRIFT_LINE)
 
     def test_drift_needs_no_known_model_and_comes_after_the_context_line(self):
-        self.write(assistant("my-gateway-model", 990000, text="[drift 5]"))
+        self.write(assistant("my-gateway-model", 300000, text="[drift 5]"))   # below the unknown-model 400k
         self.assertEqual(self.run_meter(), self.DRIFT_LINE)
         self.write(assistant("claude-opus-5-5", 640000, text="[drift 5]"))
         out = self.run_meter().splitlines(keepends=True)
@@ -376,11 +376,19 @@ class Meter(unittest.TestCase):
         self.warn("off")
         self.assertEqual(self.run_meter(), "")
 
-    def test_an_unknown_model_prints_nothing(self):
+    def test_an_unknown_model_is_warned_at_400k(self):
+        # Review 2026-12-04, S-32: a model not in the table used to print nothing, so a new model family
+        # ended the warning with no sign. Its window is not known, so the 400k ceiling is used.
         for model in ("my-gateway-model", "claude-haiku-9-9", "gpt-x"):
             with self.subTest(model=model):
-                self.write(assistant(model, 990000))
+                self.write(assistant(model, 399000))
                 self.assertEqual(self.run_meter(), "")
+                self.write(assistant(model, 990000))
+                out = self.run_meter()
+                self.assertIn(f"[perma] context 990k tokens used ({model}: this meter does not know its window", out)
+                self.assertIn("ask the owner to /compact", out)
+        self.warn("off")
+        self.assertEqual(self.run_meter(), "")
 
     def test_after_a_compaction_the_old_count_is_not_used(self):
         boundary = {"type": "system", "subtype": "compact_boundary", "isSidechain": False,

@@ -30,6 +30,11 @@ folder made the session hooks tell Claude to read files that do not exist; now t
 missing and how to fix it. Not fixed: a row whose letter case differs from the working folder still
 matches nothing. Found by the 2026-12-04 whole-repo review (S-24).
 
+**Changed: the context meter warns for a model it does not know.** It used to print nothing for a
+model not in its table, so a new model family ended the warning with no sign. Now it warns from 400k
+tokens, the default's ceiling, and says it does not know that model's window. From the 2026-12-04
+whole-repo review (S-32).
+
 ## [1.17.16] — the events system is removed, Linux works, and fixes from the 4 Dec review
 
 **Changed: QUICKSTART no longer offers an install folder other than `~/permanence`.** It said to
