@@ -32,6 +32,14 @@ notify() {
 case "${1:-notify}" in
   --install)
     when="${2:-17:00}"
+    # Check the time before anything is written (review S-27): "5pm" used to fail in the arithmetic
+    # after the scheduler file was opened, leaving a half-written file. Same test as install.sh's
+    # .consolidate-time.
+    case "$when" in
+      [01][0-9]:[0-5][0-9]|2[0-3]:[0-5][0-9]) ;;
+      *) echo "shutdown-nudge: '$when' is not a time — expected HH:MM (24-hour), for example 17:00. Nothing was scheduled." >&2
+         exit 2 ;;
+    esac
     mkdir -p "$PERMA/runtime/logs"
     source "$PERMA/runtime/schedule-task.sh"
     # Same embedded-quote treatment as install.sh's scheduler calls (F09): $SELF is re-parsed as

@@ -47,6 +47,12 @@ larger than the outbox starts again from the top. An empty outbox also used to b
 which made the listeners print an error. Both `events-listen.sh` and `stop-listen.sh` are fixed. Found by
 the 2026-12-04 whole-repo review (S-25).
 
+**Fixed: `shutdown-nudge.sh --install <time>` did not check the time.** `5pm` failed partway through
+writing the scheduler file, which left it half written. `24:00`, `7:5` and `17:60` were scheduled as if
+they were valid. Now the time must be `HH:MM` (24-hour), the same test `install.sh` uses for
+`.consolidate-time`. A bad time schedules nothing, says what is expected, and exits 2. Found by the
+2026-12-04 whole-repo review (S-27).
+
 ## [1.17.15] — `/perma-consolidate-review` commits its LOG entry on main, and only that file
 
 **Fixed: `/perma-consolidate-review` was unclear about where its LOG entry is committed.** Phase 5 step 1
