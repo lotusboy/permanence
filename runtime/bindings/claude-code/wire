@@ -25,7 +25,16 @@ WIRE_FAILED=0
 mkdir -p "$CMD_DST"
 for f in "$CMD_SRC"/*.md; do
   name=$(basename "$f")
-  [ -f "$CMD_DST/$name" ] && cp "$CMD_DST/$name" "$CMD_DST/$name.perma-bak"
+  # Back up the installed copy only when it differs from what is about to be installed (its last
+  # line, the marker, left out), and never over an existing backup: a second one gets a timestamp.
+  # Before, every run copied it to .perma-bak, so a second run replaced the backup of an owner's edit
+  # with the first run's fresh copy, and the edit was gone (review S-28). Same rule as agents below.
+  if [ -f "$CMD_DST/$name" ] && ! { cat "$f"; printf '\n'; } | cmp -s - <(sed '$d' "$CMD_DST/$name"); then
+    keep="$CMD_DST/$name.perma-bak"
+    [ -e "$keep" ] && keep="$keep.$(date +%Y%m%d%H%M%S)"
+    cp "$CMD_DST/$name" "$keep"
+    echo "  command: $name — the installed copy differed from this version; it is kept in $(basename "$keep")"
+  fi
   if cp "$f" "$CMD_DST/$name"; then
     printf '\n<!-- installed-from: ~/permanence/runtime/commands/%s @ %s — edit the source in Permanence, then re-run ~/permanence/runtime/install.sh -->\n' "$name" "$SHA" >> "$CMD_DST/$name"
     echo "  command: $name"

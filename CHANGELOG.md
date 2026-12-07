@@ -53,6 +53,13 @@ they were valid. Now the time must be `HH:MM` (24-hour), the same test `install.
 `.consolidate-time`. A bad time schedules nothing, says what is expected, and exits 2. Found by the
 2026-12-04 whole-repo review (S-27).
 
+**Fixed: an edit you made to an installed command was lost on the second install.** Every install
+copied each installed command to `<name>.perma-bak` before replacing it. The first run saved your edit
+there; the second run replaced that backup with the first run's fresh copy. Now a command is backed up
+only when the installed copy differs from the version about to be installed, and an existing backup is
+never overwritten: a second one gets a timestamp. Runs with nothing changed make no backups. Found by
+the 2026-12-04 whole-repo review (S-28).
+
 ## [1.17.15] — `/perma-consolidate-review` commits its LOG entry on main, and only that file
 
 **Fixed: `/perma-consolidate-review` was unclear about where its LOG entry is committed.** Phase 5 step 1
