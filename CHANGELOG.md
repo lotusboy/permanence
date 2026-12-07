@@ -34,6 +34,12 @@ the 2026-12-04 whole-repo review (`.claude/axis/runs/2026-12-04-permanence-whole
 S-15). Whether Claude Code's permission rule actually let `--output` through was not tested; the fix
 closes the gap either way.
 
+**Fixed: an install could break the last rule of a `.gitignore` with no final newline.** `install.sh`
+adds three ignore rules to the end of your `.gitignore` when they are missing. If the last line had no
+final newline, the new rule joined onto it: `_personal/secrets.env` became
+`_personal/secrets.env__pycache__/`, so that file was no longer ignored. Now a final newline is added
+first. Found by the 2026-12-04 whole-repo review (S-22).
+
 ## [1.17.15] — `/perma-consolidate-review` commits its LOG entry on main, and only that file
 
 **Fixed: `/perma-consolidate-review` was unclear about where its LOG entry is committed.** Phase 5 step 1

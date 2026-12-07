@@ -32,8 +32,12 @@ git -C "$PERMA" config core.hooksPath .githooks
 # .gitignore is the owner's file and no upgrade replaces it, so a line the machinery starts to need
 # is added here, once, at the end. Without this an upgraded install showed runtime/__pycache__/ as an
 # untracked file for ever.
+# A last line with no final newline gets one first; otherwise the new rule joined onto it, and the
+# owner's last rule stopped working (review S-22: "secrets.env" became "secrets.env__pycache__/").
 for ig in '__pycache__/' '*.pyc' '.pytest_cache/'; do
-  grep -qxF "$ig" "$PERMA/.gitignore" 2>/dev/null || { printf '%s\n' "$ig" >> "$PERMA/.gitignore"; echo "  .gitignore: added $ig"; }
+  grep -qxF "$ig" "$PERMA/.gitignore" 2>/dev/null && continue
+  [ -s "$PERMA/.gitignore" ] && [ -n "$(tail -c1 "$PERMA/.gitignore")" ] && printf '\n' >> "$PERMA/.gitignore"
+  printf '%s\n' "$ig" >> "$PERMA/.gitignore"; echo "  .gitignore: added $ig"
 done
 echo "  hooks: core.hooksPath=.githooks (pre-commit people-guard + post-commit contents refresh)"
 
