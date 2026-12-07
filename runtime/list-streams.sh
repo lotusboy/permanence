@@ -42,8 +42,8 @@ case "${1:-}" in
       trimmed="${line#"${line%%[![:space:]]*}"}"
       case "$trimmed" in ('|'*) ;; (*) continue ;; esac
       IFS='|' read -r _ ws stream _ <<< "$line"
-      ws=$(printf '%s' "$ws" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
-      stream=$(printf '%s' "$stream" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+      ws=$(printf '%s' "$ws" | sed 's/`//g;s/^[[:space:]]*//;s/[[:space:]]*$//')
+      stream=$(printf '%s' "$stream" | sed 's/`//g;s/^[[:space:]]*//;s/[[:space:]]*$//')
       case "$ws" in (/*) ;; (*) continue ;; esac
       case "$ws" in (?*/) ws="${ws%/}" ;; esac
       [ -d "$ws" ] || continue

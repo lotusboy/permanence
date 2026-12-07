@@ -21,8 +21,10 @@ while IFS= read -r line; do
   trimmed="${line#"${line%%[![:space:]]*}"}"
   case "$trimmed" in ('|'*) ;; (*) continue ;; esac
   IFS='|' read -r _ ws stream _ <<< "$line"
-  ws=$(echo "$ws" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
-  stream=$(echo "$stream" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+  ws=$(echo "$ws" | sed 's/`//g;s/^[[:space:]]*//;s/[[:space:]]*$//')
+  stream=$(echo "$stream" | sed 's/`//g;s/^[[:space:]]*//;s/[[:space:]]*$//')
+  # Backticks are stripped above: Markdown invites `/path` and `stream`, and a backticked path used to
+  # match nothing while a backticked stream came back with its backticks (review 2026-12-04, S-24).
   case "$ws" in (/*) ;; (*) continue;; esac          # only path rows
   # Normalize a trailing slash before comparing — "/Users/me/proj/" and "/Users/me/proj" must
   # match the same workspaces. Left as-is, a trailing slash made a row match NEITHER the

@@ -23,6 +23,13 @@ commit id is recorded. A source with tags, such as the public template, was not 
 an install whose recorded version is a tag its source does not have still holds every changed file
 for review. Found by the 2026-12-04 whole-repo review (S-23).
 
+**Fixed: two kinds of registry row failed with no sign.** A path or stream written in backticks in
+`_meta/REGISTRY.md`, as Markdown invites, matched nothing, or came back with its backticks. Backticks
+are now ignored in both columns, by every reader of the registry. A row naming a stream that has no
+folder made the session hooks tell Claude to read files that do not exist; now they say the folder is
+missing and how to fix it. Not fixed: a row whose letter case differs from the working folder still
+matches nothing. Found by the 2026-12-04 whole-repo review (S-24).
+
 ## [1.17.16] — the events system is removed, Linux works, and fixes from the 4 Dec review
 
 **Changed: QUICKSTART no longer offers an install folder other than `~/permanence`.** It said to

@@ -17,8 +17,8 @@ while IFS= read -r line; do
   trimmed="${line#"${line%%[![:space:]]*}"}"
   case "$trimmed" in ('|'*) ;; (*) continue ;; esac
   IFS='|' read -r _ ws stream _ <<< "$line"
-  ws=$(echo "$ws" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
-  stream=$(echo "$stream" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+  ws=$(echo "$ws" | sed 's/`//g;s/^[[:space:]]*//;s/[[:space:]]*$//')
+  stream=$(echo "$stream" | sed 's/`//g;s/^[[:space:]]*//;s/[[:space:]]*$//')
   case "$ws" in (/*) ;; (*) continue;; esac          # only path rows
   [ "$stream" = "$TARGET" ] && printf '%s\n' "$ws"
 done < "$REG"
