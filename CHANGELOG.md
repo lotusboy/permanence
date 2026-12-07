@@ -14,6 +14,15 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [Unreleased]
+
+**Fixed: from a source with no tags, an upgrade recorded the text `FETCH_HEAD` as your version.** On
+the next run that name meant whatever had just been fetched, so your recorded version and the new
+template were the same commit, and every later template change looked like your own edit. Now the
+commit id is recorded. A source with tags, such as the public template, was not affected. Not fixed:
+an install whose recorded version is a tag its source does not have still holds every changed file
+for review. Found by the 2026-12-04 whole-repo review (S-23).
+
 ## [1.17.16] — the events system is removed, Linux works, and fixes from the 4 Dec review
 
 **Changed: QUICKSTART no longer offers an install folder other than `~/permanence`.** It said to

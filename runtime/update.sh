@@ -169,8 +169,11 @@ git -C "$PERMA" remote set-url --push _machinery DISABLED-private-notes-never-pu
 git -C "$PERMA" fetch -q --force --tags _machinery "$BRANCH" || { echo "Fetch failed — check the URL/branch and your access to the repo."; exit 1; }
 
 LATEST_TAG=$(git -C "$PERMA" tag --merged FETCH_HEAD --sort=-v:refname 2>/dev/null | head -1)
-TARGET="${LATEST_TAG:-FETCH_HEAD}"
-echo "installed: $CURRENT  →  latest: ${LATEST_TAG:-"(untagged, using $BRANCH HEAD)"}"
+# With no tag, the target is the fetched commit's id, never the name FETCH_HEAD: that name is recorded
+# as the version below, and on the next run it would mean whatever had just been fetched, so the
+# recorded version and the target would be one commit (review 2026-12-04, S-23).
+TARGET="${LATEST_TAG:-$(git -C "$PERMA" rev-parse FETCH_HEAD)}"
+echo "installed: $CURRENT  →  latest: ${LATEST_TAG:-"(untagged, using $BRANCH HEAD, ${TARGET:0:12})"}"
 
 # --no-renames: a rename line has TWO tab-separated paths ("R100<TAB>old<TAB>new"), which the
 # `read -r status path` loop below took as one path containing a tab. Checkout of that path failed
