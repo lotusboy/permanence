@@ -1,0 +1,39 @@
+name: macOS weekly
+
+# The test suite under macOS's own bash 3.2 and BSD tools, once a week (owner, 2026-12-07). Pull requests
+# run the suite on Ubuntu only, because GitHub's macOS runners are often short; a shortage here never
+# blocks a merge. A scheduled run that fails emails the person who last changed its schedule.
+on:
+  schedule:
+    - cron: "0 6 * * 1"   # Mondays 06:00 UTC
+  workflow_dispatch:       # or start it by hand from the Actions tab
+  pull_request:            # and on a pull request that changes this file, to test the change; not required
+    paths: [.github/workflows/macos-weekly.yml]
+
+jobs:
+  tests-macos:
+    name: Tests (macOS, bash 3.2)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # the upgrade tests build installs from real release tags
+      - name: Put macOS's own bash first, and check it is 3.2
+        shell: bash
+        run: |
+          set -e
+          # The scripts must work on the bash 3.2 that ships with macOS. A newer bash earlier on the
+          # runner's PATH would hide a 3.2-only break, so /bin goes first and the version is checked.
+          echo "/bin" >> "$GITHUB_PATH"
+          /bin/bash --version | head -1
+          /bin/bash -c '[ "${BASH_VERSINFO[0]}" -eq 3 ]' || { echo "expected bash 3.x in /bin"; exit 1; }
+      - name: Run runtime/tests with the standard library's own runner
+        shell: bash
+        run: |
+          set -e
+          bash --version | head -1
+          [ "$(command -v bash)" = /bin/bash ] || { echo "bash is $(command -v bash), not /bin/bash"; exit 1; }
+          # Several tests commit in scratch repos; a fresh runner has no git identity.
+          git config --global user.email "ci@example.com"
+          git config --global user.name "CI"
+          python3 -m unittest discover -s runtime/tests
