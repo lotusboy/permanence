@@ -60,6 +60,12 @@ only when the installed copy differs from the version about to be installed, and
 never overwritten: a second one gets a timestamp. Runs with nothing changed make no backups. Found by
 the 2026-12-04 whole-repo review (S-28).
 
+**Removed: `runtime/migrate-from-brain.sh`.** It moved a pre-rename `~/brain` install to `~/permanence`.
+No install still needed it, and it could stop half-way: its check for uncommitted changes ran after it
+had unloaded the old jobs and moved the folder, and the "re-run" it advised then found nothing to
+migrate. `docs/UPGRADE.md` now gives the same steps to do by hand. Found by the 2026-12-04 whole-repo
+review (S-17).
+
 ## [1.17.15] — `/perma-consolidate-review` commits its LOG entry on main, and only that file
 
 **Fixed: `/perma-consolidate-review` was unclear about where its LOG entry is committed.** Phase 5 step 1
