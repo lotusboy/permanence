@@ -133,6 +133,9 @@ mkdir -p "$PERMA/.consolidation"
 # No git grant at all (review S-15): `git log --output=<file>` writes any file, so the history is read
 # through runtime/timeline.sh, which takes only a count.
 #
+# No mkdir grant: this script makes .consolidation above, before the run. A grant is a prefix, so
+# "mkdir -p <that folder>:*" also allowed "mkdir -p <that folder> /any/other/folder".
+#
 # File writes are scoped to .consolidation/ ONLY — this pass is documented (SPEC.md,
 # perma-consolidate.md) as read-only except for its own report file, and an unscoped grant would let
 # an unattended, nobody-watching run touch anything, not just its report. Same three-spelling reason
@@ -177,7 +180,6 @@ ${HOLD[@]+"${HOLD[@]}"} "$CLAUDE_BIN" -p "/perma-consolidate" \
     "Bash($PERMA/runtime/timeline.sh:*)" "Bash($HOME/permanence/runtime/timeline.sh:*)" "Bash(~/permanence/runtime/timeline.sh:*)" \
     "Bash(date:*)" "Bash(ls:*)" \
     "Bash($PERMA/runtime/list-streams.sh:*)" "Bash($HOME/permanence/runtime/list-streams.sh:*)" "Bash(~/permanence/runtime/list-streams.sh:*)" \
-    "Bash(mkdir -p $PERMA/.consolidation:*)" "Bash(mkdir -p $HOME/permanence/.consolidation:*)" "Bash(mkdir -p ~/permanence/.consolidation:*)" \
   >> "$LOG" 2>&1
 RC=$?
 

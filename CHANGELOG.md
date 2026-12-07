@@ -35,6 +35,11 @@ model not in its table, so a new model family ended the warning with no sign. No
 tokens, the default's ceiling, and says it does not know that model's window. From the 2026-12-04
 whole-repo review (S-32).
 
+**Fixed: the unattended nightly run could create folders anywhere.** It was allowed
+`mkdir -p ~/permanence/.consolidation`, and a grant matches by prefix, so it also allowed
+`mkdir -p ~/permanence/.consolidation /any/other/folder`. The nightly script already makes that folder
+before the run starts, so the grant is removed.
+
 ## [1.17.16] — the events system is removed, Linux works, and fixes from the 4 Dec review
 
 **Changed: QUICKSTART no longer offers an install folder other than `~/permanence`.** It said to
