@@ -14,7 +14,7 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
-## [Unreleased]
+## [1.17.16] — the events system is removed, Linux works, and fixes from the 4 Dec review
 
 **Changed: QUICKSTART no longer offers an install folder other than `~/permanence`.** It said to
 override the folder with `PERMA_DIR` "if you genuinely need it elsewhere". Nothing passes `PERMA_DIR` to
