@@ -1,7 +1,7 @@
 """runtime/list-streams.sh is the one list of streams (v1.13.3, finding F20): a folder is a stream exactly
 when it has a PROJECT.md, at any depth; perma-meta is listed first and `_meta` never under its own name;
 hidden folders are not searched; a registry row does not make a stream. perma-help, generate-contents
-and the brief, list, consolidate and orchestrate commands all read it.
+and the brief, list and consolidate commands all read it.
 Standard library only. A scratch Permanence; the real scripts run against it through PERMA_DIR."""
 import os
 import subprocess
@@ -111,7 +111,7 @@ class CommandsReadTheOneList(unittest.TestCase):
             self.assertIn(f'"Bash({spelling}/runtime/list-streams.sh:*)"', text)
 
     def test_each_command_that_needs_every_stream_runs_the_script(self):
-        for name in ("perma-brief", "perma-list", "perma-consolidate", "perma-orchestrate"):
+        for name in ("perma-brief", "perma-list", "perma-consolidate"):
             text = (RUNTIME / "commands" / f"{name}.md").read_text()
             with self.subTest(command=name):
                 self.assertIn("runtime/list-streams.sh", text)

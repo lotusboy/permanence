@@ -112,7 +112,7 @@ role_lines() {  # role_lines <dir-whose-WIP.md-to-mention>
 }
 
 if [ "$BEST_STREAM" = "perma-meta" ]; then
-  echo "[perma] Perma-meta context (this workspace matched a perma-meta row in the registry). No customer stream loads here. /perma-brief, /perma-consolidate, /perma-orchestrate, /perma-contents are available; Permanence root is ~/permanence."
+  echo "[perma] Perma-meta context (this workspace matched a perma-meta row in the registry). No customer stream loads here. /perma-brief, /perma-consolidate, /perma-contents are available; Permanence root is ~/permanence."
   role_lines "$PERMA/_meta"
   exit 0
 fi

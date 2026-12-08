@@ -86,7 +86,6 @@ printf '\n\033[1mKeeping it honest\033[0m\n'
 show perma-consolidate        "read-only tidy pass — writes a report, changes nothing"
 show perma-consolidate-review "walk that report, decide each item, apply what you accept"
 show perma-contents           "regenerate the file inventory"
-show perma-orchestrate        "find ideas converging across streams you had not connected"
 
 printf '\n\033[1mSetting things up\033[0m\n'
 show perma-register       "turn a project into a Permanence stream"
@@ -157,7 +156,7 @@ printf '  switched on per project: https://github.com/lotusboy/bakehouse\n'
 streams=$(PERMA_DIR="$PERMA" bash "$PERMA/runtime/list-streams.sh" --count 2>/dev/null)
 # A registry row whose folder has no PROJECT.md: sessions load it, but no other command sees it.
 PERMA_DIR="$PERMA" bash "$PERMA/runtime/list-streams.sh" --check 2>/dev/null | while IFS= read -r s; do
-  printf '\n\033[33m! %s is registered but has no PROJECT.md, so the brief, list, consolidate and orchestrate passes do not see it. Check the stream name in _meta/REGISTRY.md, or add %s/%s/PROJECT.md.\033[0m\n' "$s" "$PERMA" "$s"
+  printf '\n\033[33m! %s is registered but has no PROJECT.md, so the brief, list and consolidate passes do not see it. Check the stream name in _meta/REGISTRY.md, or add %s/%s/PROJECT.md.\033[0m\n' "$s" "$PERMA" "$s"
 done
 printf '\n\033[90m%s streams (plus perma-meta) · %s commands · full reference: %s/SPEC.md\033[0m\n\n' \
   "$streams" "$(ls -1 "$CMDS"/perma-*.md 2>/dev/null | wc -l | tr -d ' ')" "$PERMA"

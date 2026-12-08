@@ -85,8 +85,8 @@ off it is the whole difference.
 
 Open `~/permanence/example/` and read a stream or two (`home/bathroom`, `home/kitchen`) — that's the
 shape and the conventions in action. Worth a proper look now: `example/.consolidation/REPORT-example.md`
-shows what a real `/perma-consolidate` pass actually produces, and `example/_meta/emergent.md` shows what
-`/perma-orchestrate` finds. Keep it around through step 6 below — you'll want it again.
+shows what a real `/perma-consolidate` pass actually produces. Keep it around through step 6 below —
+you'll want it again.
 
 ## 4. Install the machinery
 
@@ -146,7 +146,7 @@ A couple of things worth knowing:
 
 ## 6. Then just use it
 
-**Talk to Claude about the project as you work** — it keeps the stream updated. Run `/perma-brief` of a morning for the across-everything picture; `/perma-consolidate` occasionally to tidy. Ignore `/perma-orchestrate` until you've got a few streams.
+**Talk to Claude about the project as you work** — it keeps the stream updated. Run `/perma-brief` of a morning for the across-everything picture; `/perma-consolidate` occasionally to tidy.
 
 **`/perma-help` any time you've forgotten what's available** — it lists every command and shows which background pieces are actually switched on for *your* machine, so you're never guessing.
 
