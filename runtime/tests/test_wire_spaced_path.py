@@ -14,16 +14,15 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-BINDINGS = ("claude-code", "cursor", "devin", "antigravity")
+BINDINGS = ("claude-code", "devin", "antigravity")
 # Where each wire writes its hooks, under HOME.
 CONFIG = {
     "claude-code": ".claude/settings.json",
-    "cursor": ".cursor/hooks.json",
     "devin": ".config/devin/config.json",
     "antigravity": ".gemini/config/hooks.json",
 }
 # How many hook commands each wire writes.
-COUNT = {"claude-code": 4, "cursor": 2, "devin": 2, "antigravity": 2}
+COUNT = {"claude-code": 4, "devin": 2, "antigravity": 2}
 
 
 def commands(node):

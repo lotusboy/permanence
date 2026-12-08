@@ -21,6 +21,12 @@ streams, never applied without your say-so (SPEC.md invariant 5).
 the command, the example ledger in `example/`, and its mentions in the README, QUICKSTART, SPEC,
 `docs/TOOLS.md`, `perma-help` and the session-start message. See the migration note below.
 
+**Removed: the Cursor binding.** It wired Permanence's hooks and commands into Cursor. The maintainer
+does not use Cursor, and no other user is known. Removed: `runtime/bindings/cursor/`, its CI checks
+and test entries, and its parts of the README, SPEC and `docs/TOOL-SUPPORT.md`. Cursor now falls under
+the manual pointer, like any other tool. `design/cursor-binding.md` keeps what the work found. See the
+migration note below.
+
 ## [1.17.18] — programme groups are removed
 
 **Removed: programme groups (`/perma-register-group`).** A group let several repos report into one
