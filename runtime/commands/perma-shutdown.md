@@ -9,7 +9,7 @@ The evening bookend to `/perma-brief`. When I'm wrapping up for the day, get eve
 ## How to run it
 
 1. **Find the stream.**
-   - **No argument (`$ARGUMENTS` empty):** run `~/permanence/runtime/resolve-stream.sh "$(pwd -P)"` to get the stream for this workspace. If it comes back empty (unregistered) or `perma-meta`, skip the writes — just give me the chat summary (step 6) and note the workspace isn't a registered stream.
+   - **No argument (`$ARGUMENTS` empty):** run `~/permanence/runtime/resolve-stream.sh "$(pwd -P)"` to get the stream for this workspace. If it comes back empty (unregistered) or `perma-meta`, skip the writes — just give me the chat summary (step 5) and note the workspace isn't a registered stream.
    - **Argument looks like a path** (starts with `/` or `~`): run `~/permanence/runtime/resolve-stream.sh "<the given path>"` — it accepts any path, not just the working directory. Empty result → say so plainly, same as the no-argument case.
    - **Argument looks like a name** (anything else): treat it as a stream name directly. Confirm `~/permanence/<name>/PROJECT.md` exists. If there's no exact match, run `/perma-list` to see what's registered, and if more than one name looks close, list the candidates and ask which one — never guess.
 2. **Light pass over today — no deep digging.**
@@ -20,19 +20,18 @@ The evening bookend to `/perma-brief`. When I'm wrapping up for the day, get eve
    - `PROJECT.md` → refresh only "where things stand" (what moved today, what's mid-flight). Edit the affected lines, leave the rest intact, and bump the `Last updated YYYY-MM-DD` header to today. Do **not** regenerate the file.
    - `QUESTIONS.md` → add any genuinely new open threads that surfaced today, in the file's existing format/numbering. Don't duplicate ones already there; don't close anything.
    - Do **NOT** write `LOG.md`. The wind-down is about current state + open threads, not a chronological entry — this keeps the daily run from churning the log and colliding with the nightly consolidate. (If I ever want a daily log line, that's a deliberate add.)
-4. **Programme group task, if this workspace is in one.** *(Optional feature — if `~/permanence/_meta/GROUPS.md` doesn't exist, or its tables hold only the example rows, skip this step silently.)* Look up the workspace in `~/permanence/_meta/GROUPS.md` (longest-prefix match on cwd, same as the registry; a project is in exactly one group). If it has a row and no `left` date, read the group's **task doc** (in the target repo, or at the absolute path the row gives) and follow it, passing in this workspace's `role` and the group's current members with their local paths. The task doc owns the whole procedure — Permanence holds only the pointer, so no project file ever names Permanence. If the workspace is in no group, skip this step silently.
-5. **Commit Permanence writes, naming the same files both times.** Stage **only this stream's files** (the ones you touched in step 3), then commit with those same paths. List only the files you touched; both are shown here:
+4. **Commit Permanence writes, naming the same files both times.** Stage **only this stream's files** (the ones you touched in step 3), then commit with those same paths. List only the files you touched; both are shown here:
    - Stage: `git -C ~/permanence add -- <stream>/PROJECT.md <stream>/QUESTIONS.md`
    - Commit: `git -C ~/permanence commit -m "shutdown(<stream>): <one line on what moved>" -- <stream>/PROJECT.md <stream>/QUESTIONS.md`
 
    Do **not** `git add -A`, and do **not** commit without paths: another session may have its own writes in flight elsewhere in Permanence, staged or not, and a commit with no paths takes everything already staged. Sweeping those into this commit would mix unrelated work. Nothing to commit is a normal outcome — say so rather than making an empty commit. Never push (Permanence is local-first; if it has a remote at all, pushing is a separate deliberate act). *This step is the whole point of the wind-down: an uncommitted write is the one state git cannot recover, so a shutdown that leaves changes loose has not actually put the day away.*
-6. **Hand me a short summary — in chat, NOT saved to Permanence:**
+5. **Hand me a short summary — in chat, NOT saved to Permanence:**
    - ✅ **Done today** — what actually got finished.
    - 🔄 **In-flight** — each with an exact resume point (`file:line`) + the next action, so tomorrow-me doesn't have to reconstruct where I was.
    - 🎯 **One first move for tomorrow** — the single best thing to pick up first.
    - 🤝 **Waiting on / handoffs** — anything blocked on someone else, or emitted to another stream.
    - 💾 **Last backup** — one line: `ls -1t ~/Backups/perma-*.bundle.age | head -1`, its date from the filename, and "N days ago". No file → "no backup found". This is the last local backup `runtime/make-backup.sh` wrote; the off-machine copy is manual, so it may be older. At 7 days or more, add: run `runtime/make-backup.sh` after this commit, then copy the newest files in `~/Backups/` to the Drive.
-7. **Close gently.** Tell me it's fine to stop and close my tabs — the loops are in Permanence now **and committed**, and `/perma-brief` will hand them back when I want them, not tonight. Only say this once step 5 has actually committed (or confirmed there was nothing to commit); if the commit failed, say that plainly instead — a false "it's safe to stop" is worse than no reassurance.
+6. **Close gently.** Tell me it's fine to stop and close my tabs — the loops are in Permanence now **and committed**, and `/perma-brief` will hand them back when I want them, not tonight. Only say this once step 4 has actually committed (or confirmed there was nothing to commit); if the commit failed, say that plainly instead — a false "it's safe to stop" is worse than no reassurance.
 
 ## Guardrails
 

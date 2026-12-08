@@ -14,6 +14,26 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [Unreleased]
+
+**Removed: programme groups (`/perma-register-group`).** A group let several repos report into one
+shared plan-and-status folder, refreshed by `/perma-shutdown`. It was not being used: on the
+maintainer's machine the one group that could run had not updated its folder since 11 October, through
+5 shutdowns, and another group was stood down the day it was made. Removed: `/perma-register-group`,
+the group step in `/perma-shutdown` (its later steps move up one number), the group questions in
+`/perma-unregister`, `templates/programme-task-doc.md`, the example `_meta/GROUPS.md`, and the
+"Reporting outward" part of `perma-help`. SPEC's invariant 8 is kept as a "removed" line, so the
+numbers of the others do not change. See the migration note below.
+
+**Migration notes.**
+
+1. **`_meta/GROUPS.md` is no longer read.** If you have one, you may delete it; `/perma-help` names it
+   while it is there. Nothing else changes in Permanence.
+2. **Your programme folders and task docs are yours, and are left as they are.** They live in your own
+   repos (for example `docs/programme/`), or in a stream's `repo/programme/` folder. `/perma-shutdown`
+   no longer runs a group's task doc. To keep a programme folder up to date, follow its task doc by
+   hand, or delete the folder if nobody reads it.
+
 ## [1.17.17] — the nightly run loses three grants, and the last review fixes
 
 **Fixed: from a source with no tags, an upgrade recorded the text `FETCH_HEAD` as your version.** On

@@ -167,8 +167,6 @@ Keep it in that file rather than your shell profile — in your profile it can l
 
 **Optional — a role.** Once the basics feel natural, you can have Claude act as your project manager in every session: `echo pm > ~/permanence/runtime/.role` (`echo none` switches it off). It keeps a working board per stream so nothing lives only in the conversation. It is not needed to get value from Permanence. (The project team of agents that used to ship here moved to the [bakehouse](https://github.com/lotusboy/bakehouse) plugin in v1.12.0.) See [`runtime/roles/pm.md`](./runtime/roles/pm.md).
 
-**Programme groups, for a tech lead tracking a team's repos (`/perma-register-group`).** No setup step to skip here — it's just a command that sits inert until you actually use it, not a toggle. Still one owner's own Permanence, tracking several repos from one vantage point (clone them locally so `/perma-register-group` can read each one's `git log`) — nobody else on the team needs to run Permanence at all. `/perma-shutdown` in *any* member repo then refreshes one shared plan-and-status folder in the coordinating repo, written for a reader who isn't in the work (a manager or director) — it converges, so you never have to be in the "right" repo. (Not for coordinating different people's own laptops — see the README for why.) Reach for this only once a programme spans more than one repo and somebody outside the work keeps asking where things are.
-
 ---
 
 **The honest bit:** the real payoff is *your own* Permanence after a week or two, once it's holding state you'd otherwise lose. The example is just the bridge across the "empty Permanence, can't see the point yet" valley. Get one real stream going and let it accumulate.

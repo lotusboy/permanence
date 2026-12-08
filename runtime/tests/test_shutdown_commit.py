@@ -20,7 +20,8 @@ def git(repo, *args):
 
 class ShutdownCommit(unittest.TestCase):
     def test_step_5_commits_this_streams_files_and_nothing_else(self):
-        step5 = re.search(r"^5\. .*?(?=^6\. )", CMD.read_text(), re.S | re.M).group(0)
+        # Step 4 since 1.17.18 (the programme-group step before it was removed).
+        step5 = re.search(r"^4\. \*\*Commit.*?(?=^5\. )", CMD.read_text(), re.S | re.M).group(0)
         cmds = re.findall(r"`(git -C ~/permanence [^`]*)`", step5)
         self.assertEqual([c.split()[3] for c in cmds], ["add", "commit"], cmds)
         with tempfile.TemporaryDirectory() as tmp:
