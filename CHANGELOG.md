@@ -14,7 +14,7 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
-## [Unreleased]
+## [1.17.17] — the nightly run loses three grants, and the last review fixes
 
 **Fixed: from a source with no tags, an upgrade recorded the text `FETCH_HEAD` as your version.** On
 the next run that name meant whatever had just been fetched, so your recorded version and the new
