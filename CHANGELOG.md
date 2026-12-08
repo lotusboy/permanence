@@ -14,7 +14,7 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
-## [Unreleased]
+## [1.17.19] — /perma-orchestrate, the Cursor binding and CONTENTS.md are removed
 
 **Removed: `/perma-orchestrate`.** It looked for ideas converging across streams and proposed them into
 `_meta/emergent.md`. On the maintainer's machine it had not been used for about four months. Removed:
