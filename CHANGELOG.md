@@ -27,6 +27,27 @@ and test entries, and its parts of the README, SPEC and `docs/TOOL-SUPPORT.md`. 
 the manual pointer, like any other tool. `design/cursor-binding.md` keeps what the work found. See the
 migration note below.
 
+**Removed: `CONTENTS.md` and `/perma-contents`.** A git hook rebuilt a `CONTENTS.md` file list in
+every stream after each commit. Nothing read those files, and `/perma-contents` had not been used for
+four months on the maintainer's machine. Removed: `runtime/generate-contents.sh`,
+`/perma-contents`, the `post-commit` hook that ran it, and their mentions in the README, SPEC,
+`docs/TOOLS.md`, `perma-help`, the session-start messages and `/perma-unregister`. `.gitignore` still
+ignores `CONTENTS.md`, because existing installs hold some. See the migration note below.
+
+**Migration notes.**
+
+1. **`CONTENTS.md` files:** nothing makes or reads them any more. You may delete them all:
+   `find ~/permanence -name CONTENTS.md -not -path '*/.git/*' -delete`. They were never committed, so
+   git is unaffected.
+2. **Cursor:** if you used Permanence in Cursor, its hooks now point at scripts that are gone. Remove
+   the entries whose command contains `runtime/bindings/cursor/` from `~/.cursor/hooks.json`, and the
+   `perma-*` folders under `~/.cursor/skills/`. If neither exists, there is nothing to do.
+3. **`/perma-orchestrate`:** your own `_meta/emergent.md`, if you have one, is left as it is. Nothing
+   writes to it any more; keep it or delete it.
+4. **Removed commands in Claude Code, Antigravity and Devin** are cleaned up by the upgrade's
+   install step: Claude Code's copies are moved aside as `*.perma-removed`, and the other tools'
+   skill files are removed.
+
 ## [1.17.18] — programme groups are removed
 
 **Removed: programme groups (`/perma-register-group`).** A group let several repos report into one

@@ -1,5 +1,5 @@
 ---
-description: Remove a registered Permanence stream — deletes its folder (including gitignored derived files like CONTENTS.md) and its _meta/REGISTRY.md row in one step, so nothing is left orphaned. Destructive; always confirms first. Use when the owner says "unregister this project", "remove the <name> stream", or "delete the <name> project from Permanence".
+description: Remove a registered Permanence stream — deletes its folder (including gitignored files in it) and its _meta/REGISTRY.md row in one step, so nothing is left orphaned. Destructive; always confirms first. Use when the owner says "unregister this project", "remove the <name> stream", or "delete the <name> project from Permanence".
 ---
 
 # /perma-unregister — completely remove a Permanence stream
@@ -35,9 +35,9 @@ never anything gitignored that happened to be sitting there uncommitted.
    brings back its tracked files."* Stop here on anything but a clear yes.
 
 4. **Delete the folder outright** — `rm -rf ~/permanence/<stream>/`, not `git rm -r`. A plain
-   `git rm -r` only removes git-tracked files; it leaves the stream's own gitignored
-   `CONTENTS.md` behind as an orphaned, near-empty folder — the exact bug this command exists to
-   stop recurring. `rm -rf` clears the whole folder, tracked and gitignored content alike.
+   `git rm -r` only removes git-tracked files; it leaves the stream's gitignored files (an old
+   `CONTENTS.md`, for example) behind as an orphaned, near-empty folder — the exact bug this command
+   exists to stop recurring. `rm -rf` clears the whole folder, tracked and gitignored content alike.
 
 5. **Remove every matching row** from `_meta/REGISTRY.md` (all of them from step 3, not just the
    first).
@@ -53,16 +53,15 @@ never anything gitignored that happened to be sitting there uncommitted.
    undo those edits too.
 
 7. **Confirm.** Tell the owner it's gone, the commit hash, and that reverting that commit
-   restores the git-tracked files (CONTENTS.md won't come back — it was never committed, and
-   regenerates instantly for any other stream that still exists).
+   restores the git-tracked files (gitignored files do not come back: they were never committed).
 
 ## Guardrails
 
 - **Confirm before deleting, always.** This is the one command in this system that deletes a
   stream's committed files from the working folder; every other command only appends or edits
   state. The history stays in git.
-- **`rm -rf`, not `git rm`.** The whole point is removing gitignored derived files
-  (`CONTENTS.md`) too, which `git rm` cannot touch.
+- **`rm -rf`, not `git rm`.** The whole point is removing the stream's gitignored files too, which
+  `git rm` cannot touch.
 
 If `~/permanence` is missing, or the resolved stream doesn't exist, say so plainly rather than
 inventing content.

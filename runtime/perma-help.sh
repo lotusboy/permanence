@@ -85,7 +85,6 @@ show perma-shutdown "wind-down: today's open loops out of your head and into the
 printf '\n\033[1mKeeping it honest\033[0m\n'
 show perma-consolidate        "read-only tidy pass — writes a report, changes nothing"
 show perma-consolidate-review "walk that report, decide each item, apply what you accept"
-show perma-contents           "regenerate the file inventory"
 
 printf '\n\033[1mSetting things up\033[0m\n'
 show perma-register       "turn a project into a Permanence stream"

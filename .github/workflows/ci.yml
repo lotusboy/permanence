@@ -484,7 +484,7 @@ jobs:
       - name: Syntax-check every shell script
         run: |
           set -e
-          for f in $(find . -name "*.sh" -not -path "./.git/*") .githooks/pre-commit .githooks/post-commit .githooks/pre-push runtime/bindings/*/detect runtime/bindings/*/wire; do
+          for f in $(find . -name "*.sh" -not -path "./.git/*") .githooks/pre-commit .githooks/pre-push runtime/bindings/*/detect runtime/bindings/*/wire; do
             echo "checking $f"
             bash -n "$f"
           done
@@ -510,7 +510,7 @@ jobs:
 
       - name: ShellCheck
         run: |
-          shellcheck --severity=warning $(find . -name "*.sh" -not -path "./.git/*") .githooks/pre-commit .githooks/post-commit .githooks/pre-push runtime/bindings/*/detect runtime/bindings/*/wire
+          shellcheck --severity=warning $(find . -name "*.sh" -not -path "./.git/*") .githooks/pre-commit .githooks/pre-push runtime/bindings/*/detect runtime/bindings/*/wire
 
   install-matrix:
     strategy:

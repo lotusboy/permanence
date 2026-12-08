@@ -1,6 +1,0 @@
-#!/bin/bash
-# Permanence post-commit: refresh the derived CONTENTS.md indexes after every commit.
-# Must never block or noise up a commit — best-effort, silent.
-PERMA="${PERMA_DIR:-$HOME/permanence}"
-"$PERMA/runtime/generate-contents.sh" --quiet >/dev/null 2>&1 || true
-exit 0

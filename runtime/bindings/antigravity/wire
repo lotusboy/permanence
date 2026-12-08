@@ -148,8 +148,7 @@ fi
 # Skills: translate runtime/commands/*.md into ~/.gemini/config/skills/<name>/SKILL.md —
 # confirmed real, confirmed invokable both by description-matching and literal /name syntax.
 # Each command already carries a `description:` frontmatter field; reused directly rather than
-# re-derived. The one command without frontmatter (perma-contents.md) falls back to its first
-# heading/line.
+# re-derived. A command without frontmatter falls back to its first heading/line.
 CMD_SRC="$PERMA/runtime/commands"
 SKILLS_DST="$HOME/.gemini/config/skills"
 if command -v python3 >/dev/null 2>&1; then

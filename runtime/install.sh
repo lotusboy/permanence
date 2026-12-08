@@ -39,7 +39,7 @@ for ig in '__pycache__/' '*.pyc' '.pytest_cache/'; do
   [ -s "$PERMA/.gitignore" ] && [ -n "$(tail -c1 "$PERMA/.gitignore")" ] && printf '\n' >> "$PERMA/.gitignore"
   printf '%s\n' "$ig" >> "$PERMA/.gitignore"; echo "  .gitignore: added $ig"
 done
-echo "  hooks: core.hooksPath=.githooks (pre-commit people-guard + post-commit contents refresh)"
+echo "  hooks: core.hooksPath=.githooks (pre-commit people-guard + pre-push guard)"
 
 # 2. Scheduled tasks — cross-platform via schedule-task.sh (launchd/cron/schtasks, per OS)
 mkdir -p "$PERMA/runtime/logs"

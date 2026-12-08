@@ -4,9 +4,7 @@
   180 minutes and failed every day. Now the awake gate and caffeinate apply on macOS only.
 - S-29: a crontab that could not be read was treated as empty, so scheduling replaced every job in it
   with Permanence's one line. Now an unreadable crontab is left as it is.
-- S-21: generate-contents.sh tried BSD `stat` first; on GNU that call prints a filesystem block, which
-  was used as the date. Now the flavour is chosen once. (On macOS this test checks the BSD path; CI's
-  Ubuntu job checks the GNU path.)
+- S-21 (generate-contents.sh's `stat`) went with that script, removed in 1.17.19.
 
 Standard library only. Scratch HOME and a scratch Permanence. Linux is faked with a `uname` stub. The
 scheduler tools and `claude` are stubs; no real scheduler or Claude session is reached. An `id` stub
@@ -131,21 +129,6 @@ class LinuxPaths(unittest.TestCase):
         self.assertNotIn("ERROR", log)
         self.assertIn("claude -p /perma-consolidate", self.calls_made())
         self.assertNotIn("caffeinate", self.calls_made())
-
-    # --- S-21 -------------------------------------------------------------------------------------
-    def test_contents_lines_carry_a_date(self):
-        perma = self.base / "permanence"
-        (perma / "home" / "kitchen").mkdir(parents=True)
-        for f in ("PROJECT.md", "LOG.md"):
-            (perma / "home" / "kitchen" / f).write_text("x\n")
-        env = {"HOME": str(self.home), "PATH": os.environ["PATH"], "PERMA_DIR": str(perma)}   # the real uname
-        p = subprocess.run(["bash", str(RUNTIME / "generate-contents.sh"), "home/kitchen"],
-                           capture_output=True, text=True, env=env)
-        self.assertEqual(p.returncode, 0, p.stderr)
-        lines = [l for l in (perma / "home" / "kitchen" / "CONTENTS.md").read_text().splitlines() if l.startswith("- ")]
-        self.assertEqual(len(lines), 2, lines)
-        for line in lines:
-            self.assertRegex(line, r"^- \S+ — \d{4}-\d{2}-\d{2}$")
 
 
 if __name__ == "__main__":

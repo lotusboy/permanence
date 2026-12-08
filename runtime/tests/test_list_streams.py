@@ -1,7 +1,7 @@
 """runtime/list-streams.sh is the one list of streams (v1.13.3, finding F20): a folder is a stream exactly
 when it has a PROJECT.md, at any depth; perma-meta is listed first and `_meta` never under its own name;
-hidden folders are not searched; a registry row does not make a stream. perma-help, generate-contents
-and the brief, list and consolidate commands all read it.
+hidden folders are not searched; a registry row does not make a stream. perma-help and the brief, list
+and consolidate commands all read it.
 Standard library only. A scratch Permanence; the real scripts run against it through PERMA_DIR."""
 import os
 import subprocess
@@ -93,17 +93,6 @@ class OneList(unittest.TestCase):
         self.assertIn("Check the stream name in _meta/REGISTRY.md, or add", p.stdout)
         self.assertEqual(p.stdout.count("is registered but has no PROJECT.md"), 2)
 
-    def test_generate_contents_indexes_every_listed_stream_and_nothing_hidden(self):
-        p = subprocess.run(["bash", str(RUNTIME / "generate-contents.sh"), "--quiet"], capture_output=True,
-                           text=True, env=self.env)
-        self.assertEqual(p.returncode, 0, p.stderr)
-        for folder in ("_meta", "acme/shop", "acme/shop/archive", "solo", "with space/notes"):
-            self.assertTrue((self.perma / folder / "CONTENTS.md").is_file(), folder)
-        for folder in (".consolidation/snap", "acme/.hidden", "notes-only", "dirpm"):
-            self.assertFalse((self.perma / folder / "CONTENTS.md").exists(), folder)
-
-
-class CommandsReadTheOneList(unittest.TestCase):
     def test_the_nightly_consolidate_may_run_the_list(self):
         # It runs /perma-consolidate headless with a fixed allow-list; nobody is there to approve a prompt.
         text = (RUNTIME / "nightly-consolidate.sh").read_text()
