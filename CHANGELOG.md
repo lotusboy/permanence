@@ -14,7 +14,7 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
-## [Unreleased]
+## [1.17.18] — programme groups are removed
 
 **Removed: programme groups (`/perma-register-group`).** A group let several repos report into one
 shared plan-and-status folder, refreshed by `/perma-shutdown`. It was not being used: on the
