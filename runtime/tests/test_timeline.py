@@ -56,13 +56,38 @@ class Timeline(unittest.TestCase):
 
     def test_the_nightly_run_grants_the_timeline_script_and_no_git_command(self):
         text = NIGHTLY.read_text()
-        start = text.index('"$CLAUDE_BIN" -p "/perma-consolidate"')
+        start = text.index('"$CLAUDE_BIN" -p "/perma-consolidate')
         call = text[start:text.index('>> "$LOG"', start)]
         grants = re.findall(r'"(Bash\([^"]*\))"', call)
         self.assertGreater(len(grants), 5, call)   # the slice really holds the grant list
         self.assertEqual([g for g in grants if re.match(r"Bash\(git\b", g)], [], grants)
         for spelling in ("$PERMA", "$HOME/permanence", "~/permanence"):
             self.assertIn(f"Bash({spelling}/runtime/timeline.sh:*)", grants)
+
+    def test_the_nightly_run_grants_no_mkdir(self):
+        # A grant is a prefix: "mkdir -p <.consolidation>:*" also allowed further folders anywhere. The
+        # script makes .consolidation itself before the run, so the grant is gone.
+        text = NIGHTLY.read_text()
+        start = text.index('"$CLAUDE_BIN" -p "/perma-consolidate')
+        call = text[start:text.index('>> "$LOG"', start)]
+        grants = re.findall(r'"(Bash\([^"]*\))"', call)
+        self.assertGreater(len(grants), 5, call)
+        self.assertEqual([g for g in grants if re.match(r"Bash\(mkdir\b", g)], [], grants)
+        self.assertIn('mkdir -p "$PERMA/.consolidation"', text[:start])
+
+    def test_the_nightly_run_grants_no_date_or_ls_and_passes_the_run_id(self):
+        # The #77 review: with a shell redirect, a date or ls grant could write a file. The script makes
+        # the run id and checks .git itself, so neither grant is needed.
+        text = NIGHTLY.read_text()
+        start = text.index('"$CLAUDE_BIN" -p "/perma-consolidate')
+        call = text[start:text.index('>> "$LOG"', start)]
+        grants = re.findall(r'"(Bash\([^"]*\))"', call)
+        self.assertGreater(len(grants), 5, call)
+        self.assertEqual([g for g in grants if re.match(r"Bash\((date|ls)\b", g)], [], grants)
+        self.assertIn('"/perma-consolidate $RUN_ID"', call)
+        self.assertIn('RUN_ID="$(date +%Y-%m-%d-%H%M)"', text[:start])
+        command = (ROOT / "runtime" / "commands" / "perma-consolidate.md").read_text()
+        self.assertIn("$ARGUMENTS", command)
 
     def test_the_consolidate_command_reads_the_timeline_through_the_script(self):
         step1 = re.search(r"^1\. \*\*Timeline first\*\*.*$", CONSOLIDATE.read_text(), re.M).group(0)

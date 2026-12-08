@@ -118,6 +118,12 @@ if [ "$BEST_STREAM" = "perma-meta" ]; then
 fi
 
 STREAM_DIR="$PERMA/$BEST_STREAM"
+# A registry row naming a stream that has no folder used to send the session to read files that do not
+# exist (review 2026-12-04, S-24). Say so instead.
+if [ ! -d "$STREAM_DIR" ]; then
+  echo "[perma] The registry names the stream $BEST_STREAM for this workspace, but it has no folder ($STREAM_DIR). Nothing to load. Tell the owner: fix that row in ~/permanence/_meta/REGISTRY.md, or create the stream with /perma-register."
+  exit 0
+fi
 echo "[perma] Registered stream for this workspace: $BEST_STREAM ($STREAM_DIR)"
 echo "[perma] At session start, read the stream's operational files now: PROJECT.md and QUESTIONS.md, plus STRATEGY.md / PEOPLE.md if present, and the most recent entries of LOG.md (tail, not full history)."
 echo "[perma] Standing rule: this stream is the owner's externalised working memory. Update it whenever something material shifts (meetings, decisions, scope changes, Slack exchanges that move the picture) — without being asked. Never copy Permanence content or paths into team-facing artefacts or project repos (one-way flow). Anything persisted to Permanence is written in a gentle, accurate register."

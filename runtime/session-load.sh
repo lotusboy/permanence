@@ -41,4 +41,8 @@ stream="$("$PERMA/runtime/resolve-stream.sh" "$CWD" 2>/dev/null)"
 [ "$stream" = "perma-meta" ] && { [ -n "${marker:-}" ] && touch "$marker"; exit 0; }  # brief-level only
 
 [ -n "${marker:-}" ] && touch "$marker"
+if [ ! -d "$PERMA/$stream" ]; then     # a registry row naming a stream with no folder (review S-24)
+  printf 'Permanence: this workspace is registered as the "%s" stream, but that stream has no folder (%s/%s). Nothing to load; tell the owner the registry row needs fixing.\n' "$stream" "$PERMA" "$stream"
+  exit 0
+fi
 printf 'Permanence auto-load (once this session): this workspace is the "%s" stream. Before answering, read its current context now — %s/%s/PROJECT.md and QUESTIONS.md, plus the recent tail of LOG.md (and STRATEGY.md / PEOPLE.md if present) — so you continue with the project state instead of a blank slate. Keep it updated as things move.\n' "$stream" "$PERMA" "$stream"

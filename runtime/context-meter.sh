@@ -36,7 +36,9 @@
 # first that names it decides, with or without [1m]. If none does, a count above 200k means 1M, and at or
 # below it the line says "of 200k, or 1M if you chose [1m]".
 # CLAUDE_CODE_DISABLE_1M_CONTEXT=1 means every model runs at 200k, as Claude Code itself does.
-# A model not in the table prints nothing, and so does a count above the window.
+# A model not in the table is warned at 400k tokens, the default's ceiling, and the line says its window
+# is not known (review 2026-12-04, S-32: it used to print nothing, so a new model ended the warning with
+# no sign). A count above a known window prints nothing.
 #
 # Auto-compact window: Claude Code compacts at it, so the meter measures against the smaller of the model
 # window and that window (https://code.claude.com/docs/en/model-config, "Set the auto-compact window";
@@ -295,6 +297,10 @@ def context_line(found, threshold, hook):
     files = settings_files(hook.get("cwd") if isinstance(hook.get("cwd"), str) else "")
     sized = window_for(model, used, files)
     if not sized:
+        if used >= 400000:
+            print(f"[perma] context {used // 1000}k tokens used ({model}: this meter does not know its window, "
+                  "so it warns from 400k): at the next natural break, write back to the stream, if this "
+                  "workspace has one, then ask the owner to /compact.")
         return
     window, label = sized
     acw = auto_compact(model, files)
