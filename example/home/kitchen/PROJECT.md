@@ -14,7 +14,7 @@ Repaint the cabinet doors, replace the worktop and splashback. The painting is D
 
 ## Decisions
 
-- **Cabinet colour: deep green** — chosen to *carry the bathroom's warm palette through the house* rather than start fresh each room (see the cross-room note in the orchestration example).
+- **Cabinet colour: deep green** — chosen to *carry the bathroom's warm palette through the house* rather than start fresh each room.
 - **Worktop: hire it** — beyond DIY (templating, cutting, fixing). Got Jamie the fitter in.
 
 ## Open

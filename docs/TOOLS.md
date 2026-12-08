@@ -19,8 +19,6 @@ switched on. This page is the fixed reference.
 | `/perma-unregister` | core | Removes a stream and its registry row. Asks first. |
 | `/perma-consolidate` | core | Periodic tidy, part one: reads every stream and writes a report of proposed changes. Changes nothing. |
 | `/perma-consolidate-review` | core | Periodic tidy, part two: you decide each proposal, then the accepted ones are applied. |
-| `/perma-orchestrate` | core | Looks for ideas converging across streams and proposes them. Never edits a stream. |
-| `/perma-contents` | core | Regenerates the `CONTENTS.md` file inventories. |
 | `/perma-upgrade` | core | Upgrades the machinery to the latest release; shows the plan first. |
 | `/perma-help` | core | Lists the installed commands and what is switched on. |
 
@@ -42,7 +40,6 @@ comment is its full reference.
 | `perma-find.sh` | Where a person (or any string) appears: every file git lists in Permanence and in each nested repository (ignored files too) and every file name; with `--history`, every object in each git store (`.git` folders, bare repositories, `.git/modules`) and every other file in each git folder. Matches on raw bytes in UTF-8, Windows-1252, UTF-16 and JSON `\uXXXX` escapes, any case, composed or decomposed. Links are never followed. Every file on disk is searched or named; an "On disk" line, counted by `find`, shows where each went. `--people` lists the people named in PEOPLE.md files. Read-only. |
 | `perma-dp-check.sh` | Data-protection check: disk encryption, cloud-synced folders, folder permissions, remotes (nested repositories too), links out of Permanence, encrypted backups, each stream's `Data protection:` record, and whether `git filter-repo` is installed. Read-only. |
 | `list-streams.sh` | The one list of streams: every folder with a `PROJECT.md`, `perma-meta` first. `--count` counts them; `--check` names a registered stream with no `PROJECT.md`. |
-| `generate-contents.sh` | Rebuilds the `CONTENTS.md` inventories. |
 | `perma-help.sh` | What `/perma-help` prints. |
 
 ### Core: install, upgrade, backup, schedule
@@ -61,7 +58,6 @@ comment is its full reference.
 | Hook | What it is for |
 |---|---|
 | `pre-commit` | The people-rule guard: checks what you are about to commit in your notes. |
-| `post-commit` | Refreshes the `CONTENTS.md` inventories. |
 | `pre-push` | Stops a push to the public template when a commit it would add contains a word from your private list, `~/permanence/_personal/private-words.txt`. Does nothing without that file, and ignores a push to anywhere else. |
 
 ### Core: optional extras

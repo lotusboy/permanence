@@ -74,11 +74,11 @@ if [ -z "$BEST_STREAM" ]; then
   # these paths, never offer registration — tell them to point the session at the project instead.
   case "$CWD" in
     "$HOME"|"$HOME"/|/|/Users|/home|"$HOME"/Desktop|"$HOME"/Documents|"$HOME"/Downloads)
-      echo "[perma] This session's working folder is $CWD — a home/container folder, not a project. Perma-meta is available (/perma-brief, /perma-contents). Do NOT offer to register this path as a stream: set the session's working folder to the project's own folder first, then register that. If the owner asks to register, explain this rather than proceeding."
+      echo "[perma] This session's working folder is $CWD — a home/container folder, not a project. Perma-meta is available (/perma-brief). Do NOT offer to register this path as a stream: set the session's working folder to the project's own folder first, then register that. If the owner asks to register, explain this rather than proceeding."
       exit 0
       ;;
   esac
-  echo "[perma] This workspace ($CWD) is NOT registered in ~/permanence/_meta/REGISTRY.md. Perma-meta remains available (/perma-brief, /perma-contents full). If this looks like real project work, offer the owner ONCE to register it (one row: path -> stream; new stream folders need at least README/PROJECT/LOG per ~/permanence/README.md). Do not load any customer stream content unprompted."
+  echo "[perma] This workspace ($CWD) is NOT registered in ~/permanence/_meta/REGISTRY.md. Perma-meta remains available (/perma-brief). If this looks like real project work, offer the owner ONCE to register it (one row: path -> stream; new stream folders need at least README/PROJECT/LOG per ~/permanence/README.md). Do not load any customer stream content unprompted."
   exit 0
 fi
 
@@ -112,7 +112,7 @@ role_lines() {  # role_lines <dir-whose-WIP.md-to-mention>
 }
 
 if [ "$BEST_STREAM" = "perma-meta" ]; then
-  echo "[perma] Perma-meta context (this workspace matched a perma-meta row in the registry). No customer stream loads here. /perma-brief, /perma-consolidate, /perma-orchestrate, /perma-contents are available; Permanence root is ~/permanence."
+  echo "[perma] Perma-meta context (this workspace matched a perma-meta row in the registry). No customer stream loads here. /perma-brief and /perma-consolidate are available; Permanence root is ~/permanence."
   role_lines "$PERMA/_meta"
   exit 0
 fi

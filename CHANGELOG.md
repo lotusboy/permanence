@@ -14,6 +14,44 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [Unreleased]
+
+**Removed: `/perma-orchestrate`.** It looked for ideas converging across streams and proposed them into
+`_meta/emergent.md`. On the maintainer's machine it had not been used for about four months. Removed:
+the command, the example ledger in `example/`, and its mentions in the README, QUICKSTART, SPEC,
+`docs/TOOLS.md`, `perma-help` and the session-start message. See the migration note below.
+
+**Removed: the Cursor binding.** It wired Permanence's hooks and commands into Cursor. The maintainer
+does not use Cursor, and no other user is known. Removed: `runtime/bindings/cursor/`, its CI checks
+and test entries, and its parts of the README, SPEC and `docs/TOOL-SUPPORT.md`. Cursor now falls under
+the manual pointer, like any other tool. `design/cursor-binding.md` keeps what the work found. See the
+migration note below.
+
+**Removed: `CONTENTS.md` and `/perma-contents`.** A git hook rebuilt a `CONTENTS.md` file list in
+every stream after each commit. Nothing read those files, and `/perma-contents` had not been used for
+four months on the maintainer's machine. Removed: `runtime/generate-contents.sh`,
+`/perma-contents`, the `post-commit` hook that ran it, and their mentions in the README, SPEC,
+`docs/TOOLS.md`, `perma-help`, the session-start messages and `/perma-unregister`. `.gitignore` still
+ignores `CONTENTS.md`, because existing installs hold some. See the migration note below.
+
+**Migration notes.**
+
+1. **`CONTENTS.md` files:** nothing makes or reads them any more, and you may delete the generated
+   ones. Delete only files with the generated marker: a `CONTENTS.md` you wrote yourself was never
+   committed either (`.gitignore` ignores the name everywhere), so git could not bring it back. List
+   the generated ones first:
+   `find ~/permanence -name CONTENTS.md -not -path '*/.git/*' -exec grep -l 'by runtime/generate-contents.sh' {} +`
+   Then delete exactly those:
+   `find ~/permanence -name CONTENTS.md -not -path '*/.git/*' -exec grep -l 'by runtime/generate-contents.sh' {} + | while IFS= read -r f; do rm -- "$f"; done`
+2. **Cursor:** if you used Permanence in Cursor, its hooks now point at scripts that are gone. Remove
+   the entries whose command contains `runtime/bindings/cursor/` from `~/.cursor/hooks.json`, and the
+   `perma-*` folders under `~/.cursor/skills/`. If neither exists, there is nothing to do.
+3. **`/perma-orchestrate`:** your own `_meta/emergent.md`, if you have one, is left as it is. Nothing
+   writes to it any more; keep it or delete it.
+4. **Removed commands in Claude Code, Antigravity and Devin** are cleaned up by the upgrade's
+   install step: Claude Code's copies are moved aside as `*.perma-removed`, and the other tools'
+   skill files are removed.
+
 ## [1.17.18] — programme groups are removed
 
 **Removed: programme groups (`/perma-register-group`).** A group let several repos report into one

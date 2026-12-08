@@ -484,7 +484,7 @@ jobs:
       - name: Syntax-check every shell script
         run: |
           set -e
-          for f in $(find . -name "*.sh" -not -path "./.git/*") .githooks/pre-commit .githooks/post-commit .githooks/pre-push runtime/bindings/*/detect runtime/bindings/*/wire; do
+          for f in $(find . -name "*.sh" -not -path "./.git/*") .githooks/pre-commit .githooks/pre-push runtime/bindings/*/detect runtime/bindings/*/wire; do
             echo "checking $f"
             bash -n "$f"
           done
@@ -510,7 +510,7 @@ jobs:
 
       - name: ShellCheck
         run: |
-          shellcheck --severity=warning $(find . -name "*.sh" -not -path "./.git/*") .githooks/pre-commit .githooks/post-commit .githooks/pre-push runtime/bindings/*/detect runtime/bindings/*/wire
+          shellcheck --severity=warning $(find . -name "*.sh" -not -path "./.git/*") .githooks/pre-commit .githooks/pre-push runtime/bindings/*/detect runtime/bindings/*/wire
 
   install-matrix:
     strategy:
@@ -624,17 +624,7 @@ jobs:
           fi
           echo "devin/detect: correctly reports absent (proves the gate itself works, not a mocked devin)"
 
-      - name: Verify Cursor's detect correctly reports absent on a CI runner
-        shell: bash
-        run: |
-          set -e
-          if bash "${PERMA_DIR}/runtime/bindings/cursor/detect"; then
-            echo "FAILED: cursor/detect exited 0, but no Cursor CLI install exists on this runner"
-            exit 1
-          fi
-          echo "cursor/detect: correctly reports absent (proves the gate itself works, not a mocked cursor-agent)"
-
-      - name: Verify Antigravity/Devin/Cursor wire scripts actually succeed when the tool is present
+      - name: Verify Antigravity/Devin wire scripts actually succeed when the tool is present
         # No-op shim binaries so detect passes and wire genuinely runs — the JSON-merge and
         # Skills-translation logic otherwise had zero automated regression coverage (only the
         # correct detect-absent path was ever exercised). Not testing against the real tools'
@@ -647,7 +637,7 @@ jobs:
           set -e
           SHIM_DIR="${RUNNER_TEMP}/perma-shims"
           mkdir -p "$SHIM_DIR"
-          for name in agy devin cursor-agent; do
+          for name in agy devin; do
             printf '#!/bin/bash\nexit 0\n' > "$SHIM_DIR/$name"
             chmod +x "$SHIM_DIR/$name"
           done
@@ -655,11 +645,9 @@ jobs:
 
           bash "${PERMA_DIR}/runtime/bindings/antigravity/detect" && echo "antigravity/detect: OK (shim present)"
           bash "${PERMA_DIR}/runtime/bindings/devin/detect" && echo "devin/detect: OK (shim present)"
-          bash "${PERMA_DIR}/runtime/bindings/cursor/detect" && echo "cursor/detect: OK (shim present)"
 
           bash "${PERMA_DIR}/runtime/bindings/antigravity/wire"
           bash "${PERMA_DIR}/runtime/bindings/devin/wire"
-          bash "${PERMA_DIR}/runtime/bindings/cursor/wire"
 
           python3 - "$HOME/.gemini/config/hooks.json" <<'PY'
           import json, sys
@@ -685,22 +673,9 @@ jobs:
           grep -q "perma:begin" "$HOME/.config/devin/AGENTS.md" && echo "devin AGENTS.md: perma block present"
           test -f "$HOME/.config/devin/skills/perma-startup/SKILL.md" && echo "devin skills: OK"
 
-          python3 - "$HOME/.cursor/hooks.json" <<'PY'
-          import json, shlex, sys
-          # A hook command is the script path quoted for the shell (v1.17.10): read it as a shell would.
-          def script(h):
-              w = shlex.split(h.get("command", ""))
-              return w[0] if w else ""
-          d = json.load(open(sys.argv[1]))
-          assert any(script(h).endswith("session-start-hook.sh") for h in d["hooks"]["sessionStart"]), "sessionStart hook missing"
-          assert any(script(h).endswith("stop-hook.sh") for h in d["hooks"]["stop"]), "stop hook missing"
-          print("cursor hooks.json: OK")
-          PY
-          test -f "$HOME/.cursor/skills/perma-startup/SKILL.md" && echo "cursor skills: OK"
-
           # The project team moved to the bakehouse plugin in v1.12.0: no tool gets its commands, and
           # Antigravity gets no team note, agents or role hook.
-          for d in "$HOME/.config/devin/skills" "$HOME/.cursor/skills" "$HOME/.gemini/config/skills"; do
+          for d in "$HOME/.config/devin/skills" "$HOME/.gemini/config/skills"; do
             for c in perma-change perma-refactor perma-health; do
               if [ -e "$d/$c" ]; then echo "FAILED: team command $d/$c was installed"; exit 1; fi
             done
@@ -710,18 +685,17 @@ jobs:
           python3 -c "import json,sys; d=json.load(open(sys.argv[1])); assert 'perma-agent-roles' not in d, 'role hook wired'" "$HOME/.gemini/config/hooks.json"
           echo "no team commands, note, agents or role hook on any tool: OK"
 
-          # Idempotency: re-run all three and confirm no error and no duplicate entries.
+          # Idempotency: re-run both and confirm no error and no duplicate entries.
           bash "${PERMA_DIR}/runtime/bindings/antigravity/wire"
           bash "${PERMA_DIR}/runtime/bindings/devin/wire"
-          bash "${PERMA_DIR}/runtime/bindings/cursor/wire"
-          python3 - "$HOME/.cursor/hooks.json" <<'PY'
+          python3 - "$HOME/.config/devin/config.json" <<'PY'
           import json, shlex, sys
           # A hook command is the script path quoted for the shell (v1.17.10): read it as a shell would.
           def script(h):
               w = shlex.split(h.get("command", ""))
               return w[0] if w else ""
           d = json.load(open(sys.argv[1]))
-          n = sum(1 for h in d["hooks"]["sessionStart"] if script(h).endswith("session-start-hook.sh"))
+          n = sum(1 for g in d["hooks"]["SessionStart"] for h in g.get("hooks", []) if script(h).endswith("session-start-hook.sh"))
           assert n == 1, f"expected exactly 1 sessionStart entry after re-run, found {n}"
           print("idempotency: OK — re-running wire did not duplicate entries")
           PY

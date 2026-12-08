@@ -17,7 +17,6 @@ below states plainly what its owner carries — what's still done by hand — in
 | **Claude Code** | ✅ | ✅ | ✅ | ✅ | ✅ | Nothing |
 | **Antigravity** | ✅ | ✅ | ✅ | ✅ | ✅ | Nothing |
 | **Devin CLI** | ✅ | ✅ | ✅ | ✅ | ✅ | Nothing |
-| **Cursor** | ✅ | ✅ | ✅ | ✅ | ✅ | Nothing in interactive use — the standing instruction (a `stop` hook) never fires in headless (`-p`) sessions, which get no coverage; see `design/cursor-binding.md` §3.3.1 |
 | **AGENTS.md-reading tools** (Codex, droid, Amp, GitHub Copilot, Aider, Zed, Windsurf, Google Jules, ...) | ❌ | ❌ | ✅ | ❌ | ❓ | Orientation — say "good morning Permanence" (or run `/perma-startup <name-or-path>`) at the start of a session |
 | **Any other tool** (manual fallback) | ❌ | ❌ | ❌ | ❌ | ❓ | Everything — the fallback prompt has to be pasted in at the start of every session |
 | **Gemini CLI** (designed, permanently declined) | ❓ | 🔧 | 🔧 | ❓ | 🔧 | Everything, indefinitely — personal-account sign-in is rejected server-side by Google (reproduced twice 2026-09-13); a metered API key would route around it but is a cost decision explicitly declined — see `design/gemini-cli-binding.md` |
@@ -65,26 +64,8 @@ nothing.**
 
 ## Cursor
 
-A single `sessionStart` hook (`runtime/bindings/cursor/`) answers both the passive orientation and the
-forcing read — live-confirmed the more surprising way round from the other bindings: a prompt that
-never mentioned Permanence at all still caused the agent to spontaneously read and accurately report
-real stream content, purely because the injected instruction told it to. Command invocation is fully
-shipped too — commands translate into `~/.cursor/skills/<name>/SKILL.md`, confirmed invokable by literal
-`/name` syntax from a completely unrelated project, the cleanest command-invocation result of any
-binding built so far.
-
-**The standing instruction is shipped too, via a `stop` hook, but interactive-mode only.** Seven
-straight tests across two rounds found no working way to make a material fact, once mentioned,
-cause an unprompted write — normal wording, a forceful imperative wording, `postToolUse`
-reinforcement, and `stop` itself all failed, the last because it turned out not to fire in headless
-mode at all. An eighth test reversed that conclusion: `stop`'s `followup_message` genuinely does
-fire in real interactive Cursor use — confirmed directly by the owner in their own terminal, where
-an unprompted follow-up turn ran a real shell command and wrote an accurate LOG.md entry, no
-instruction to do so given. That fix (`runtime/bindings/cursor/stop-hook.sh`) is now wired for
-real, confirmed against the actual production stream too. See `design/cursor-binding.md` §3.3.1.
-**Owner carries: nothing in interactive use.** Headless (`-p`) sessions are the one gap left — `stop`
-is confirmed to never fire there, so a scripted/headless Cursor session still needs the stream
-updated by hand if something material comes up.
+No binding since v1.17.19: it was removed because nobody used it. Cursor falls back to the manual
+pointer below. `design/cursor-binding.md` keeps what the binding work found.
 
 ## AGENTS.md-reading tools (standing instruction only)
 
@@ -116,11 +97,9 @@ question 3, the model can still update a stream once told to look, but nothing t
 own. Either way, nothing errors — the only symptom is an empty `LOG.md` weeks later. The owner's
 remaining job here is orientation, by hand, every session.
 
-**Gemini CLI, Antigravity, Devin CLI, and Cursor are deliberately not on this list.** Antigravity,
-Devin, and Cursor all have their own real binding now (above) — Devin does read `AGENTS.md`, but
-through its own binding's dedicated global file, not this generic mechanism; Cursor's real
-binding doesn't use `AGENTS.md` at all, since no working global path was found for it (see the
-Cursor section above). Gemini CLI reads `GEMINI.md`, not `AGENTS.md`, confirmed directly against
+**Gemini CLI, Antigravity and Devin CLI are deliberately not on this list.** Antigravity and Devin
+have their own real binding (above) — Devin does read `AGENTS.md`, but through its own binding's
+dedicated global file, not this generic mechanism. Gemini CLI reads `GEMINI.md`, not `AGENTS.md`, confirmed directly against
 its own docs, and its binding is permanently declined (personal-account sign-in is rejected
 server-side by Google, reproduced twice 2026-09-13 — a metered API key would route around it but
 is a cost decision explicitly declined, see `design/gemini-cli-binding.md`), so it falls under

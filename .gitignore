@@ -1,4 +1,5 @@
 .consolidation/
+# CONTENTS.md: no longer made since 1.17.19; installs from before may still hold them.
 CONTENTS.md
 .perma-lock
 runtime/logs/
