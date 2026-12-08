@@ -123,6 +123,7 @@ cd "$PERMA" || exit 1
 # Marker for the artefact assert below: any REPORT written by THIS run is newer than this file.
 MARKER="$(mktemp "${TMPDIR:-/tmp}/perma-consolidate.marker.XXXXXX")"
 mkdir -p "$PERMA/.consolidation"
+RUN_ID="$(date +%Y-%m-%d-%H%M)"   # the report's name; passed to the command (no date grant, below)
 
 # --allowedTools entries are matched as LITERAL PREFIXES, so a granted "$HOME/permanence" path can never
 # match a command the model writes as "~/permanence". Headless there is nobody to approve the prompt, so the call is simply
@@ -132,6 +133,9 @@ mkdir -p "$PERMA/.consolidation"
 #
 # No git grant at all (review S-15): `git log --output=<file>` writes any file, so the history is read
 # through runtime/timeline.sh, which takes only a count.
+#
+# No date or ls grant: the run id is made here and passed to the command, and this script has already
+# checked .git. With a shell redirect, `date +'<text>' > <file>` or `ls > <file>` could write a file.
 #
 # No mkdir grant: this script makes .consolidation above, before the run. A grant is a prefix, so
 # "mkdir -p <that folder>:*" also allowed "mkdir -p <that folder> /any/other/folder".
@@ -173,12 +177,11 @@ if [ "$IS_MAC" -eq 1 ]; then
   HOLD=(caffeinate -i)
 fi
 
-${HOLD[@]+"${HOLD[@]}"} "$CLAUDE_BIN" -p "/perma-consolidate" \
+${HOLD[@]+"${HOLD[@]}"} "$CLAUDE_BIN" -p "/perma-consolidate $RUN_ID" \
   --permission-mode default --model sonnet \
   --allowedTools "Read" "Glob" "Grep" \
     "Edit($PERMA/.consolidation/*)" "Edit($HOME/permanence/.consolidation/*)" "Edit(~/permanence/.consolidation/*)" \
     "Bash($PERMA/runtime/timeline.sh:*)" "Bash($HOME/permanence/runtime/timeline.sh:*)" "Bash(~/permanence/runtime/timeline.sh:*)" \
-    "Bash(date:*)" "Bash(ls:*)" \
     "Bash($PERMA/runtime/list-streams.sh:*)" "Bash($HOME/permanence/runtime/list-streams.sh:*)" "Bash(~/permanence/runtime/list-streams.sh:*)" \
   >> "$LOG" 2>&1
 RC=$?

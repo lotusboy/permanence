@@ -40,6 +40,13 @@ whole-repo review (S-32).
 `mkdir -p ~/permanence/.consolidation /any/other/folder`. The nightly script already makes that folder
 before the run starts, so the grant is removed.
 
+**Fixed: the unattended nightly run no longer has `date` or `ls`.** Both were granted, and with a
+shell redirect either could write a file (`date +'<any text>' > <any file>`). Whether Claude Code's
+permission check lets such a redirect through was not tested; the grants are gone either way. The
+nightly script now makes the report's run id and passes it to `/perma-consolidate`, which skips its
+own `ls` check when given one, because the script has already checked the folder. A run you start
+yourself works as before.
+
 ## [1.17.16] — the events system is removed, Linux works, and fixes from the 4 Dec review
 
 **Changed: QUICKSTART no longer offers an install folder other than `~/permanence`.** It said to

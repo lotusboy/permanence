@@ -22,9 +22,11 @@ surface what's there to reconcile; you don't invent.
 
 ## Preconditions
 
-1. Confirm `~/permanence` exists and is a git repo with exactly `ls -d ~/permanence/.git`. If not, say so plainly and stop.
-   (Use that command, not `git rev-parse` or `git status`: the unattended nightly run grants
-   `ls` but not those, and a denied command there waits on a prompt nobody can answer.)
+1. **The run id:** if a run id (`YYYY-MM-DD-HHMM`) was given after the command (`$ARGUMENTS`), this is
+   the unattended nightly run. It has already checked that `~/permanence` is a git repo, so skip to
+   step 2, and use that run id in Phase 0. Otherwise confirm `~/permanence` exists and is a git repo
+   with `ls -d ~/permanence/.git`. If not, say so plainly and stop. (The nightly run is granted no
+   `ls` and no `date`: with a shell redirect, either could write a file.)
 2. That's it — no clean-tree requirement, because this pass writes nothing into the
    repo. (If the working tree has uncommitted edits, just note that the analysis
    reflects current file contents, committed or not.)
@@ -32,7 +34,8 @@ surface what's there to reconcile; you don't invent.
 ## Phase 0 — Orient
 
 1. **Timeline first**, the same one `perma-brief` reads: `~/permanence/runtime/timeline.sh 30`. (Use that script, not `git log`: the unattended nightly run is granted the script only, because `git log --output=<file>` can write any file.) The canonical chronology — read it before the per-stream reads so supersessions and staleness land in context.
-2. **Run id for the filename:** `RUN_ID=$(date +%Y-%m-%d-%H%M)`. The timestamp (not just the date) means several runs a day — or a scheduled nightly run plus a manual one — each get their own report without colliding.
+2. **Run id for the filename:** the one given after the command, if any; otherwise
+   `RUN_ID=$(date +%Y-%m-%d-%H%M)`. The timestamp (not just the date) means several runs a day — or a scheduled nightly run plus a manual one — each get their own report without colliding.
 3. **Discover the streams**, don't assume them: run `~/permanence/runtime/list-streams.sh`. Each line is a stream name, a tab, and its folder under `~/permanence/`; `perma-meta` comes first (its log is `~/permanence/LOG.md`). New streams appear automatically.
 
 ## Phase 1 — Analyse each stream
