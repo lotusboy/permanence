@@ -91,7 +91,6 @@ show perma-orchestrate        "find ideas converging across streams you had not 
 printf '\n\033[1mSetting things up\033[0m\n'
 show perma-register       "turn a project into a Permanence stream"
 show perma-unregister     "completely remove a stream — folder + registry row, one step"
-show perma-register-group "several repos → one shared programme folder (plan + RAG status)"
 show perma-upgrade         "pull the latest machinery from your team template"
 
 printf '\n\033[1mFinding and talking\033[0m\n'
@@ -143,49 +142,8 @@ done
 [ -s "$PERMA/runtime/.update-source" ] && on "/perma-upgrade source set — $(tr -d '[:space:]' < "$PERMA/runtime/.update-source")" \
                                       || off "/perma-upgrade — no source set, so it exits immediately (put your template repo URL in runtime/.update-source)"
 
-printf '\n\033[1mReporting outward\033[0m  \033[90m(plan + RAG status for someone outside the work)\033[0m\n'
-python3 - "$PERMA" <<'PY'
-import os, re, sys
-perma = sys.argv[1]
-p = os.path.join(perma, "_meta", "GROUPS.md")
-G, B, D = "\033[32m✅\033[0m", "\033[1m", "\033[90m"
-R, O = "\033[0m", "\033[90m○\033[0m "
-if not os.path.exists(p):
-    print(f"  {O} no _meta/GROUPS.md — programme reporting is off (optional; /perma-register-group sets it up){R}")
-    raise SystemExit
-def cells(l): return [c.strip().strip("`") for c in l.strip().strip("|").split("|")]
-def real(c):  # ignore header rows and the shipped illustrative rows
-    return c and not c[0].lower().startswith(("group", "#")) \
-       and "example-programme" not in c[0] and not any("/Users/you" in x for x in c)
-# Track which table we're in. Cell count can't discriminate: a Membership row (group|path|role|joined|
-# left) and a Groups row (group|target|folder|task doc) can both present 4-5 cells, so counting made
-# members overwrite the group.
-groups, members, table = {}, {}, None
-for l in open(p):
-    s = l.strip()
-    if s.lower().startswith("## group"):      table = "g"; continue
-    if s.lower().startswith("## membership"): table = "m"; continue
-    if s.startswith("##"):                    table = None; continue
-    if not s.startswith("|") or re.match(r"^\|\s*-", s): continue
-    c = cells(s)
-    if not real(c) or len(c) < 3 or not c[1].startswith("/"): continue
-    if table == "g":   groups[c[0]] = (c[1], c[2])
-    elif table == "m": members.setdefault(c[0], []).append((c[2], (c[4] if len(c) > 4 else "").strip()))
-if not groups and not members:
-    print(f"  {O} no programme groups configured yet — /perma-register-group to set one up{R}")
-else:
-    for g in sorted(set(list(groups) + list(members))):
-        tgt, folder = groups.get(g, ("?", "?"))
-        cur = [r for r, lf in members.get(g, []) if not lf]
-        gone = [r for r, lf in members.get(g, []) if lf]
-        print(f"  {G} {B}{g}{R} — {len(cur)} current: {', '.join(cur) or 'none'}"
-              + (f"  {D}(left: {', '.join(gone)}){R}" if gone else ""))
-        # A folder kept outside the target repo (SPEC §2 invariant 8) is written as an absolute or ~ path.
-        fx = os.path.expanduser(folder)
-        where = fx if os.path.isabs(fx) else os.path.join(tgt, folder) if tgt != '?' else 'unknown'
-        print(f"     folder: {D}{where}{R}")
-    print(f"     {D}a goodnight in any member repo refreshes the whole folder — it converges{R}")
-PY
+# Programme groups were removed in 1.17.18; an install from before may still hold the file.
+[ -f "$PERMA/_meta/GROUPS.md" ] && off "_meta/GROUPS.md is no longer read (programme groups were removed in 1.17.18); you may delete it"
 
 printf '\n\033[1mHolding the day together\033[0m  \033[90m(externalised memory, time anchors, re-entry points)\033[0m\n'
 printf '  the /perma-startup ↔ /perma-shutdown bookends, the weekday nudge above,\n'

@@ -17,7 +17,6 @@ switched on. This page is the fixed reference.
 | `/perma-list` | core | Lists every registered stream. Read-only. |
 | `/perma-register` | core | Registers an existing project as a stream, seeded from its README. |
 | `/perma-unregister` | core | Removes a stream and its registry row. Asks first. |
-| `/perma-register-group` | core | Registers several repos as one programme group with a shared plan-and-status folder. |
 | `/perma-consolidate` | core | Periodic tidy, part one: reads every stream and writes a report of proposed changes. Changes nothing. |
 | `/perma-consolidate-review` | core | Periodic tidy, part two: you decide each proposal, then the accepted ones are applied. |
 | `/perma-orchestrate` | core | Looks for ideas converging across streams and proposes them. Never edits a stream. |

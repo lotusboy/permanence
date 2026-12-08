@@ -1,9 +1,9 @@
-"""/perma-register and /perma-register-group commit only what they wrote. Step 6 of each said to commit
+"""/perma-register commits only what it wrote. Its step 6 said to commit
 with no paths, and a commit with no paths takes everything already staged: another session's work in
-~/permanence, or the repo owner's own staged work in the target repo, went into the register commit.
-Found by the review of PR #63 (the same gap /perma-shutdown and /perma-unregister had). Now step 6 of
-each names the same paths it stages. These run step 6's commands exactly as the command files write
-them, in scratch repos. Standard library only."""
+~/permanence, went into the register commit. Found by the review of PR #63 (the same gap /perma-shutdown
+and /perma-unregister had). Now step 6 names the same paths it stages. This runs step 6's commands
+exactly as the command file writes them, in a scratch repo. (/perma-register-group, tested here too,
+was removed in 1.17.18.) Standard library only."""
 import re
 import subprocess
 import tempfile
@@ -51,7 +51,7 @@ class RegisterCommit(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.base = Path(self.tmp.name)
         self.perma = self.base / "permanence"
-        scratch_repo(self.perma, ["home/garden/PROJECT.md", "_meta/REGISTRY.md", "_meta/GROUPS.md"])
+        scratch_repo(self.perma, ["home/garden/PROJECT.md", "_meta/REGISTRY.md"])
         # Another session's work, already staged.
         (self.perma / "home/garden/PROJECT.md").write_text("staged by another session\n")
         git(self.perma, "add", "home/garden/PROJECT.md")
@@ -76,26 +76,6 @@ class RegisterCommit(unittest.TestCase):
         self.assertEqual(committed(self.perma),
                          ["_meta/REGISTRY.md", "home/kitchen/LOG.md", "home/kitchen/PROJECT.md"])
         self.assertEqual(staged(self.perma), ["home/garden/PROJECT.md"])
-
-    def test_register_group_commits_only_what_it_wrote_in_each_repo(self):
-        cmds = step6("perma-register-group.md")
-        self.assertEqual(verbs(cmds), ["add", "commit", "add", "commit"], cmds)
-        target = self.base / "target"
-        scratch_repo(target, ["src/app.py", ".gitignore"])
-        (target / "src/app.py").write_text("the repo owner's staged work\n")
-        git(target, "add", "src/app.py")
-        # Steps 2 to 4.
-        (self.perma / "_meta/GROUPS.md").write_text("x\n| a row |\n")
-        (target / "docs/programme").mkdir(parents=True)
-        (target / "docs/programme/UPDATING.md").write_text("task doc\n")
-        (target / ".gitignore").write_text("x\ndocs/programme/.updating.lock\n")
-        for c in cmds:
-            self.run_cmd(c, **{"<target repo>": str(target), "<programme folder>": "docs/programme/",
-                               "<group>": "kitchen-programme"})
-        self.assertEqual(committed(self.perma), ["_meta/GROUPS.md"])
-        self.assertEqual(staged(self.perma), ["home/garden/PROJECT.md"])
-        self.assertEqual(committed(target), [".gitignore", "docs/programme/UPDATING.md"])
-        self.assertEqual(staged(target), ["src/app.py"])
 
 
 if __name__ == "__main__":
