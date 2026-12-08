@@ -36,9 +36,13 @@ ignores `CONTENTS.md`, because existing installs hold some. See the migration no
 
 **Migration notes.**
 
-1. **`CONTENTS.md` files:** nothing makes or reads them any more. You may delete them all:
-   `find ~/permanence -name CONTENTS.md -not -path '*/.git/*' -delete`. They were never committed, so
-   git is unaffected.
+1. **`CONTENTS.md` files:** nothing makes or reads them any more, and you may delete the generated
+   ones. Delete only files with the generated marker: a `CONTENTS.md` you wrote yourself was never
+   committed either (`.gitignore` ignores the name everywhere), so git could not bring it back. List
+   the generated ones first:
+   `find ~/permanence -name CONTENTS.md -not -path '*/.git/*' -exec grep -l 'by runtime/generate-contents.sh' {} +`
+   Then delete exactly those:
+   `find ~/permanence -name CONTENTS.md -not -path '*/.git/*' -exec grep -l 'by runtime/generate-contents.sh' {} + | while IFS= read -r f; do rm -- "$f"; done`
 2. **Cursor:** if you used Permanence in Cursor, its hooks now point at scripts that are gone. Remove
    the entries whose command contains `runtime/bindings/cursor/` from `~/.cursor/hooks.json`, and the
    `perma-*` folders under `~/.cursor/skills/`. If neither exists, there is nothing to do.
