@@ -23,3 +23,6 @@ decided: owner, 2026-12-24
 serves: an owner who unregisters a stream does not lose notes that git does not hold; 2 of 2 stream shapes where "its history stays in git" was false (a linked folder, a nested repository). How many installs hold such a stream is not known.
 ground: "runtime/commands/perma-unregister.md" "runtime/tests/" "CHANGELOG.md"
 branch: fix/W1-unregister-linked-nested
+BASE: fdc0e12
+record folder: runs/2026-12-24-W1-step1-review, in the records worktree
+route: normal (the door, 2026-12-24: 40 files under the ground paths)
