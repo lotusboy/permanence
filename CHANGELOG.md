@@ -16,6 +16,19 @@ streams, never applied without your say-so (SPEC.md invariant 5).
 
 ## [Unreleased]
 
+**Fixed: `/perma-unregister` could delete notes that git does not hold.** For a stream folder that is a
+symbolic link, or that holds a git repository of its own, git keeps only a pointer. The command's check
+passed, it said "its history stays in git", and the delete then removed the notes for good. On macOS it
+followed the link and deleted the folder outside Permanence. Step 2 now also checks for a link (the
+stream folder itself, or a folder above it), and asks Permanence's git for every file in the stream by
+name. If there is a link, or a file git does not hold, it stops before asking for a yes, and says which
+and why. A gitignored file stops it too, because no revert could bring that file back; until now such
+files went with the folder. That includes a `CONTENTS.md` left over from before 1.17.19. Only
+`.DS_Store` still goes without a stop. The delete never goes through a link. The command file says what
+to do after each stop: for a gitignored file, move it out or delete it, then run the command again; for a
+link or another repository, take the notes out by hand, and it then removes the registry row and git's
+entry. Found by the review of 2026-12-24 (S-1).
+
 **Added: `.team/`, for work on Permanence itself.** The folder holds what the project team (the
 bakehouse plugin for Claude Code) reads when a change is made to this repository: the binding, the
 gate list, a test runner, the measure step and the tracker. No script in `runtime/` reads it,
