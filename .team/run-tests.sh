@@ -3,9 +3,10 @@
 # Usage: .team/run-tests.sh [-v] runtime/tests/test_x.py ...   Exit 0 only when every file passes.
 #
 # Each file runs with its own HOME, git config and temp folder, as a CI runner gives it, so a test
-# never reads or writes the real home folder. Stub launchctl, crontab and schtasks go first on PATH
-# and refuse every call, so no test can reach this machine's real scheduler. A test that needs a
-# scheduler call to succeed brings its own stub.
+# never reads or writes the real home folder. Git's system config is switched off too, so a
+# machine-wide hooks path or template folder cannot reach a test's scratch repositories. Stub
+# launchctl, crontab and schtasks go first on PATH and refuse every call, so no test can reach this
+# machine's real scheduler. A test that needs a scheduler call to succeed brings its own stub.
 set -uo pipefail
 top="$(cd "$(dirname "$0")/.." && pwd)"
 verbose=""
@@ -25,7 +26,7 @@ one() {  # one test file, with its own HOME, git config, temp folder and stub sc
   done
   # $verbose is empty or -v, so it is left unquoted on purpose
   # shellcheck disable=SC2086
-  (cd "$top" && HOME="$w/home" GIT_CONFIG_GLOBAL="$w/home/.gitconfig" TMPDIR="$w/tmp" \
+  (cd "$top" && HOME="$w/home" GIT_CONFIG_GLOBAL="$w/home/.gitconfig" GIT_CONFIG_NOSYSTEM=1 TMPDIR="$w/tmp" \
     PATH="$w/stubs:$PATH" PYTHONDONTWRITEBYTECODE=1 \
     python3 -m unittest discover $verbose -s runtime/tests -p "$name") || rc=1
   rm -rf "${w:?}"
