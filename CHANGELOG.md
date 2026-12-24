@@ -14,6 +14,15 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [Unreleased]
+
+**Added: `.team/`, for work on Permanence itself.** The folder holds what the project team (the
+bakehouse plugin for Claude Code) reads when a change is made to this repository: the binding, the
+gate list, a test runner, the measure step and the tracker. No script in `runtime/` reads it,
+`install.sh` does not look at it, and `/perma-upgrade` does not deliver it, so an existing install
+never receives it. A fresh install made from a later release will hold the folder; it does nothing
+there and can be deleted. `.team/README.md` says what each file is.
+
 ## [1.17.19] — /perma-orchestrate, the Cursor binding and CONTENTS.md are removed
 
 **Removed: `/perma-orchestrate`.** It looked for ideas converging across streams and proposed them into
