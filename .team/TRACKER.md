@@ -57,3 +57,6 @@ decided: owner, 2026-12-24
 serves: a change to a command file is mutation-tested without hand setup, so a weakened command that still passes its tests is seen in the work order that weakens it; 7 of 12 command files (the 7 a test reads). The other 5 get no row: they have no test to run, and that is a gap in the tests, not in the binding.
 ground: ".team/binding.json" ".team/TRACKER.md"
 branch: fix/W2-command-mutation-routes
+BASE: 03fb325
+record folder: runs/2026-12-24-W2-step1-review, in the records worktree
+route: normal (the door, 2026-12-24: both ground paths are outside the code roots, so they are not counted)
