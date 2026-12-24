@@ -76,7 +76,8 @@ the folder.
    undo those edits too.
 
 7. **Confirm.** Tell the owner it's gone, the commit hash, and that reverting that commit
-   restores the git-tracked files (gitignored files do not come back: they were never committed).
+   restores the files git held. By step 2's check, that is every file in the folder except a
+   `.DS_Store`.
 
 ## When step 2 stops
 

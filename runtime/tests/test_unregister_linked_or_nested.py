@@ -335,6 +335,18 @@ class UnregisterLinkedOrNested(unittest.TestCase):
             (repo / STREAM / "LOG.md").write_text("notes\n")
             self.commit(repo)
             self.assertIn(f"{STREAM}/LOG.md", self.checks(repo))
+        with self.subTest("a note in a folder named .DS_Store"):
+            self.assertIn(f"{STREAM}/.DS_Store/note.md", self.checks(self.ordinary("ds-folder", ".DS_Store/note.md")))
+        with self.subTest("a note named s*r.md, beside a held star.md that its name would match as a pattern"):
+            repo = self.ordinary("star", "star.md")
+            (repo / ".git/info").mkdir(exist_ok=True)
+            (repo / ".git/info/exclude").write_text("s\\*r.md\n")
+            (repo / STREAM / "s*r.md").write_text("notes\n")
+            self.assertIn(f"{STREAM}/s*r.md", self.checks(repo))
+        with self.subTest("a link inside the stream"):
+            repo = self.ordinary("inner-link")
+            (repo / STREAM / "private.md").symlink_to(self.outside("inner-link"))
+            self.assertIn(f"{STREAM}/private.md", self.checks(repo))
         for folder in ("code/notes.git", "code/.history"):
             with self.subTest("a repository whose folder is not called .git: " + folder):
                 repo = self.ordinary("bare-" + folder[-4:])
