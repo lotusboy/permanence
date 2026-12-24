@@ -20,10 +20,12 @@ streams, never applied without your say-so (SPEC.md invariant 5).
 symbolic link, or that holds a git repository of its own, git keeps only a pointer. The command's check
 passed, it said "its history stays in git", and the delete then removed the notes for good. On macOS it
 followed the link and deleted the folder outside Permanence. Step 2 now also checks for a link (the
-stream folder itself, or a folder above it) and for a `.git` anywhere in the stream. If it finds one, it
-stops before asking for a yes, and says which and why. The delete no longer ends in `/`, so it removes a
-link and not the folder the link points to. To unregister such a stream, first move its notes, or remove
-the link, by hand. Found by the review of 2026-12-24 (S-1).
+stream folder itself, or a folder above it), and asks Permanence's git for every file in the stream by
+name. If there is a link, or a file git neither holds nor ignores, it stops before asking for a yes, and
+says which and why. Gitignored files still go with the delete, and do not come back. The delete never
+goes through a link. To unregister such a stream, move its folder out of Permanence by hand (for a link,
+remove the link); the command file then says how to remove the registry row and git's entry. Found by the
+review of 2026-12-24 (S-1).
 
 **Added: `.team/`, for work on Permanence itself.** The folder holds what the project team (the
 bakehouse plugin for Claude Code) reads when a change is made to this repository: the binding, the
