@@ -1,0 +1,8 @@
+{
+  "_about": "Permanence's gate list. Tests run through .team/run-tests.sh: each file with its own HOME and stub scheduler tools.",
+  "gates": [
+    {"id": "unit", "command": "bash .team/run-tests.sh <the work order's test files>", "pass": "exit 0", "when": "after every commit"},
+    {"id": "test-moves", "command": "python3 .team/measure-tests.py <record folder>/moves.measured.json <the work order's test files>", "pass": "bakehouse run predict-gate.sh check --measured <record folder>/moves.measured.json exits 0", "when": "on BASE into moves.baseline.json first; then after the change"},
+    {"id": "suite", "command": "bash .team/run-tests.sh runtime/tests/test_*.py", "pass": "exit 0", "when": "before close"}
+  ]
+}
