@@ -26,3 +26,4 @@ branch: fix/W1-unregister-linked-nested
 BASE: fdc0e12
 record folder: runs/2026-12-24-W1-step1-review, in the records worktree
 route: normal (the door, 2026-12-24: 40 files under the ground paths)
+prediction: moves.prediction.json in the record folder, approved by the owner, 2026-12-24. It also covers a stream that sits inside a linked parent folder, and leaves step 3's question as it is (the owner's go, 2026-12-24).
