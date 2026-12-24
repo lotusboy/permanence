@@ -10,7 +10,9 @@ the same way `/perma-shutdown` does.
 
 **Destructive.** This deletes a stream's folder from `~/permanence`. Its history stays in git, so
 `git revert` on the commit this makes brings the folder back — but only what was git-tracked,
-never anything gitignored that happened to be sitting there uncommitted.
+never anything gitignored that happened to be sitting there uncommitted. For a stream that is a
+link, or that holds a git repository of its own, git keeps only a pointer, not the notes: step 2
+stops on both.
 
 ## Steps
 
@@ -19,11 +21,26 @@ never anything gitignored that happened to be sitting there uncommitted.
    otherwise treat it as a stream name directly (exact match — use `/perma-list` first if
    unsure). Not found → say so plainly and stop.
 
-2. **Check for uncommitted work first.**
-   `git -C ~/permanence status --short -- <stream>/ _meta/REGISTRY.md` — if
-   anything shows, stop and say so. Uncommitted content in the stream would be deleted silently;
-   an uncommitted edit to the registry would go into this command's commit, and
-   reverting that commit would undo it.
+2. **Check that git can bring the stream back.** Run all three checks. If any of them prints
+   anything, errors included, stop before step 3 and tell the owner which one and why.
+
+   *Uncommitted work:*
+   `git -C ~/permanence status --short -- <stream>/ _meta/REGISTRY.md`
+   Uncommitted content in the stream would be deleted silently; an uncommitted edit to the registry
+   would go into this command's commit, and reverting that commit would undo it.
+
+   *A link:*
+   `[ "$(cd ~/permanence/<stream> && pwd -P)" = "$(cd ~/permanence && pwd -P)/<stream>" ] || echo "<stream> is a symbolic link, or sits inside one"`
+   The notes are really in another folder. Git holds only the link, so a delete could remove notes
+   that no revert brings back.
+
+   *A git repository of its own:*
+   `find ~/permanence/<stream> -name .git`
+   Each path printed belongs to a repository inside the stream. Permanence's git holds at most a
+   pointer to it, so a delete would remove its notes and could remove its whole history.
+
+   For a link or a repository, do not work around the stop. The owner decides what happens to those
+   notes, and moves them or removes the link by hand.
 
 3. **Show what will be removed, then confirm — don't proceed without an explicit yes.** Tell the
    owner:
@@ -34,8 +51,9 @@ never anything gitignored that happened to be sitting there uncommitted.
    Ask plainly: *"Delete the `<stream>` folder? Its history stays in git; reverting the commit
    brings back its tracked files."* Stop here on anything but a clear yes.
 
-4. **Delete the folder outright** — `rm -rf ~/permanence/<stream>/`, not `git rm -r`. A plain
-   `git rm -r` only removes git-tracked files; it leaves the stream's gitignored files (an old
+4. **Delete the folder outright** — `rm -rf -- ~/permanence/<stream>`, not `git rm -r`, and with
+   no `/` at the end: with one, `rm` on macOS follows a link and deletes the folder it points to.
+   A plain `git rm -r` only removes git-tracked files; it leaves the stream's gitignored files (an old
    `CONTENTS.md`, for example) behind as an orphaned, near-empty folder — the exact bug this command
    exists to stop recurring. `rm -rf` clears the whole folder, tracked and gitignored content alike.
 
@@ -59,7 +77,7 @@ never anything gitignored that happened to be sitting there uncommitted.
 
 - **Confirm before deleting, always.** This is the one command in this system that deletes a
   stream's committed files from the working folder; every other command only appends or edits
-  state. The history stays in git.
+  state. The history stays in git only for a stream that passed all of step 2's checks.
 - **`rm -rf`, not `git rm`.** The whole point is removing the stream's gitignored files too, which
   `git rm` cannot touch.
 
