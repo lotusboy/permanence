@@ -27,3 +27,10 @@ BASE: fdc0e12
 record folder: runs/2026-12-24-W1-step1-review, in the records worktree
 route: normal (the door, 2026-12-24: 40 files under the ground paths)
 prediction: moves.prediction.json in the record folder, approved by the owner, 2026-12-24. It also covers a stream that sits inside a linked parent folder, and leaves step 3's question as it is (the owner's go, 2026-12-24).
+built by: an engineer agent, 2026-12-24
+result: 1 command file (2 checks added in step 2, 1 delete command changed in step 4, 2 places that promise history reworded), 1 new test file, 1 changelog entry; judged on 326 suite keys: 4 moved as predicted (absent -> pass), 0 unpredicted, 322 must-not-move unchanged. Live outputs moved: nothing.
+result files: moves.prediction.json, moves.baseline.json, moves.measured.json (sealed with measure-report.json), suite.base.json, suite.after.json, engineer-mutations.json, result.md, drivers/ in the record folder.
+result gates: unit pass (2 files, 6 tests); test-moves pass (check: 4 predicted and happened, 0 missed, 0 unpredicted, 0 must-not-move moved); suite pass (326 tests: 325 pass, 1 skip). Each of the 4 new tests fails against BASE's command file (output in result.md). Mutation (engineer): 7 of 8 killed; the survivor, E8, changes the sentence that says to stop, which no test reads; its disposition waits for the reviewer.
+result commits: a01aa26 (the command file and its test, seal-code), 65bd338 (the changelog entry), this tracker commit.
+found-not-fixed: `.team/binding.json` has no mutation route for `runtime/commands/` (the batch used a copy with one added); for a stream name with a space, step 2 stops but wrongly calls the stream a link, because the command file writes the path without quotes.
+done: W1 built, 2026-12-24. Not yet reviewed, merged or closed.
