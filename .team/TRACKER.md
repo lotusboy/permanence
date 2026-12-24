@@ -60,3 +60,5 @@ branch: fix/W2-command-mutation-routes
 BASE: 03fb325
 record folder: runs/2026-12-24-W2-step1-review, in the records worktree
 route: normal (the door, 2026-12-24: both ground paths are outside the code roots, so they are not counted)
+correction, 2026-12-24: the count above is 8 of 12, not 7. A run showed that `test_list_streams.py` reads `perma-list.md` (and `perma-brief.md` and `perma-consolidate.md`); the name is built in the test, so a search of the sources missed it. The 4 command files with no row are `perma-dp-check.md`, `perma-find.md`, `perma-help.md` and `perma-upgrade.md`.
+prediction: moves.prediction.json in the record folder (no test key moves), approved by the owner, 2026-12-24.
