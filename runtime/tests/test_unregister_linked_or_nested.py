@@ -1,9 +1,12 @@
 """Review S-1: /perma-unregister said "its history stays in git" and then deleted a stream git does not hold.
 For a stream that is a link, or that is a git repository of its own, git holds only a pointer; step 2's check
 printed nothing, and step 4 deleted the notes for good. Step 2 must stop on both, and step 4 must not follow a link.
+The first review of that fix (F1): a list of bad shapes let others through, so step 2 now asks Permanence's git for
+every file by name, and passes only when git holds it, or ignores it by a rule of its own.
 These run the commands exactly as steps 2 and 4 of the command file write them, in a scratch repo.
 Standard library only."""
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -49,10 +52,10 @@ class UnregisterLinkedOrNested(unittest.TestCase):
         git(repo, "add", "-A")
         git(repo, "-c", "user.name=CI", "-c", "user.email=ci@example.com", "commit", "-q", "-m", "init")
 
-    def run_cmd(self, repo, cmd):
-        cmd = cmd.replace("~/permanence", str(repo)).replace("<stream>", STREAM)
+    def run_cmd(self, repo, cmd, stream=STREAM, shell="sh"):
+        cmd = cmd.replace("~/permanence", str(repo)).replace("<stream>", stream)
         self.assertNotRegex(cmd, r"~|<stream>")  # never run a command that still names a real folder
-        p = subprocess.run(cmd, shell=True, capture_output=True, text=True)
+        p = subprocess.run([shell, "-c", cmd], cwd=self.top, capture_output=True, text=True)
         return p.stdout + p.stderr
 
     def checks(self, repo):
@@ -121,6 +124,179 @@ class UnregisterLinkedOrNested(unittest.TestCase):
         self.run_cmd(repo, delete)
         self.assertTrue((notes / "LOG.md").is_file(), f"{delete} deleted the folder the link points to")
         self.assertFalse((repo / STREAM).is_symlink(), f"{delete} left the link in place")
+
+    # The first review's fix round: one positive check, and its way out.
+
+    def ordinary(self, name, *files):
+        """A committed Permanence whose stream is an ordinary folder holding these files."""
+        repo = self.scratch(name)
+        (repo / ".gitignore").write_text(".DS_Store\nCONTENTS.md\nprivate.md\ncode/\n")
+        for f in ("PROJECT.md", *files):
+            (repo / STREAM / f).parent.mkdir(parents=True, exist_ok=True)
+            (repo / STREAM / f).write_text("x\n")
+        self.commit(repo)
+        return repo
+
+    def nested(self, name, folder=STREAM):
+        """A Permanence that holds this folder, a repository of its own, as a pointer."""
+        repo = self.scratch(name)
+        git(self.top, "init", "-q", str(repo / folder))
+        (repo / folder / "LOG.md").write_text("notes\n")
+        self.commit(repo / folder)
+        self.commit(repo)
+        return repo
+
+    def test_step_2_stops_on_a_pointer_whose_repository_is_gone(self):
+        with self.subTest("its .git was removed by hand"):
+            repo = self.nested("removed")
+            shutil.rmtree(repo / STREAM / ".git")
+            self.assertIn(f"{STREAM}/LOG.md", self.checks(repo))
+        with self.subTest("Permanence was cloned to a second machine"):
+            repo = self.top / "cloned" / "second"
+            git(self.top, "clone", "-q", str(self.nested("cloned")), str(repo))
+            (repo / STREAM / "LOG.md").write_text("written on the second machine\n")
+            self.assertIn(f"{STREAM}/LOG.md", self.checks(repo))
+        with self.subTest("the pointer is deeper in the stream"):
+            repo = self.nested("deeper-pointer", f"{STREAM}/sub")
+            shutil.rmtree(repo / STREAM / "sub/.git")
+            self.assertIn(f"{STREAM}/sub/LOG.md", self.checks(repo))
+
+    def test_step_2_stops_on_a_stream_another_repository_holds(self):
+        with self.subTest("the folder above the stream is a repository"):
+            repo = self.nested("above-repo", "home")
+            (repo / STREAM).mkdir()
+            (repo / STREAM / "LOG.md").write_text("notes\n")
+            self.assertIn(f"{STREAM}/LOG.md", self.checks(repo))
+        with self.subTest("a gitignored repository four folders down"):
+            repo = self.ordinary("far-down")
+            git(self.top, "init", "-q", str(repo / STREAM / "a/b/c/code"))
+            self.assertIn(f"{STREAM}/a/b/c/code/.git", self.checks(repo))
+        for kind in ("folder", "file", "file that points nowhere"):
+            with self.subTest("the folder above is gitignored, and a repository: its .git is a " + kind):
+                name = "ignored-" + kind.replace(" ", "-")
+                repo = self.scratch(name)
+                (repo / ".gitignore").write_text("home/\n")
+                if kind == "folder":
+                    git(self.top, "init", "-q", str(repo / "home"))
+                else:
+                    main = self.outside(name)
+                    git(self.top, "init", "-q", str(main))
+                    self.commit(main)
+                    git(main, "worktree", "add", "-q", str(repo / "home"))
+                    if kind != "file":
+                        main.rename(main.parent / "moved")
+                (repo / STREAM).mkdir()
+                (repo / STREAM / "LOG.md").write_text("notes\n")
+                self.commit(repo)
+                self.assertIn("git finds another repository", self.checks(repo))
+        with self.subTest("a .git folder with nothing in it"):
+            repo = self.ordinary("empty-git")
+            (repo / STREAM / ".git").mkdir()
+            self.assertIn(f"{STREAM}/.git", self.checks(repo))
+
+    def test_step_2_names_each_file_git_does_not_hold(self):
+        status, _, proof = (step(2) + ["", "", ""])[:3]
+        with self.subTest("a new file: the status check sees it by itself"):
+            repo = self.ordinary("new")
+            (repo / STREAM / "new.md").write_text("never committed\n")
+            self.assertIn(f"?? {STREAM}/new.md", self.run_cmd(repo, status))
+        with self.subTest("a new file: the proof names it by itself"):
+            self.assertIn(f"{STREAM}/new.md", self.run_cmd(repo, proof))
+        with self.subTest("notes behind a link: the proof names them by itself"):
+            repo = self.scratch("behind")
+            (repo / STREAM).parent.mkdir()
+            (repo / STREAM).symlink_to(self.outside("behind"))
+            self.commit(repo)
+            self.assertIn(f"{STREAM}/LOG.md", self.run_cmd(repo, proof))
+        for flag, mark in (("--skip-worktree", "S"), ("--assume-unchanged", "h")):
+            with self.subTest("a file git was told not to look at: " + flag):
+                repo = self.ordinary("unwatched" + mark)
+                git(repo, "update-index", flag, f"{STREAM}/PROJECT.md")
+                self.assertIn(f"{mark} {STREAM}/PROJECT.md", self.checks(repo))
+        # The assistant's shell may be any of these, and they read a redirection differently.
+        for shell in filter(shutil.which, ("sh", "bash", "zsh")):
+            with self.subTest("held files, and gitignored ones beside them, in " + shell):
+                repo = self.ordinary(f"held-{shell}", "a b.md", "st*r.md", "caf\u00e9.md", "cafe\u0301 2.md", ".DS_Store", "private.md", "code/a.c")
+                self.assertEqual("".join(self.run_cmd(repo, c, shell=shell) for c in step(2)), "")
+            with self.subTest("every file is gitignored, in " + shell):
+                repo = self.scratch(f"all-ignored-{shell}")
+                (repo / ".gitignore").write_text("home/\n")
+                (repo / STREAM).mkdir(parents=True)
+                (repo / STREAM / "LOG.md").write_text("x\n")
+                self.commit(repo)
+                self.assertEqual("".join(self.run_cmd(repo, c, shell=shell) for c in step(2)), "")
+
+    def test_step_2_gives_a_true_reason_for_an_odd_name(self):
+        repo = self.ordinary("odd")
+        (repo / "home/my kitchen").mkdir()
+        (repo / "home/my kitchen/PROJECT.md").write_text("x\n")
+        self.commit(repo)
+        for name, cause in (("home/my kitchen", "has a space"), (f"{STREAM}/", "ends in /"), ("home/gone", "no folder has exactly this name"),
+                            ("Home/Kitchen", "another name")):
+            with self.subTest(name):
+                said = "".join(self.run_cmd(repo, c, stream=name) for c in step(2))
+                self.assertIn(cause, said)
+                self.assertNotIn("is a symbolic link", said)
+
+    def test_step_4_deletes_a_stream_and_nothing_through_a_linked_folder(self):
+        (delete,) = step(4)
+        with self.subTest("an ordinary stream goes, its gitignored files too"):
+            repo = self.ordinary("goes", ".DS_Store", "sub/CONTENTS.md")
+            self.assertEqual(self.run_cmd(repo, delete), "")
+            self.assertFalse((repo / STREAM).exists())
+            self.assertTrue((repo / "work/garden/PROJECT.md").is_file())
+        with self.subTest("a stream at the top of Permanence goes"):
+            self.assertEqual(self.run_cmd(repo, delete, stream="work"), "")
+            self.assertFalse((repo / "work").exists())
+        with self.subTest("a folder above the stream is a link: nothing goes"):
+            repo = self.scratch("through")
+            notes = self.outside("through", "kitchen")
+            (repo / "home").symlink_to(notes.parent)
+            self.assertIn("not deleted", self.run_cmd(repo, delete))
+            self.assertTrue((notes / "LOG.md").is_file())
+        with self.subTest("a name with a space: the stream named as its first word stays"):
+            repo = self.ordinary("first-word")
+            self.assertIn("not deleted", self.run_cmd(repo, delete, stream=f"{STREAM} two"))
+            self.assertTrue((repo / STREAM / "PROJECT.md").is_file())
+
+    def test_the_way_out_after_a_stop_unregisters_the_stream(self):
+        text = re.search(r"^## When step 2 stops.*?(?=^## )", CMD.read_text(), re.S | re.M)
+        self.assertIsNotNone(text, "the command file does not say what to do after a stop")
+        held, both, registry = re.findall(r"`(git -C ~/permanence [^`]*)`", text.group(0))
+
+        def way_out(repo):
+            (repo / "_meta/REGISTRY.md").write_text("the row is gone\n")
+            self.run_cmd(repo, both if self.run_cmd(repo, held) else registry)
+            self.assertEqual(git(repo, "status", "--short"), "")
+            self.assertIn("_meta/REGISTRY.md", git(repo, "show", "--name-only", "--format=%s", "HEAD"))
+            self.assertIn(f"unregister {STREAM}", git(repo, "log", "-1", "--format=%s"))
+            self.assertEqual(self.run_cmd(repo, held), "")
+
+        with self.subTest("the owner removed the link"):
+            repo = self.scratch("out-link")
+            notes = self.outside("out-link")
+            (repo / STREAM).parent.mkdir()
+            (repo / STREAM).symlink_to(notes)
+            self.commit(repo)
+            (repo / STREAM).unlink()
+            way_out(repo)
+            self.assertTrue((notes / "LOG.md").is_file())
+        with self.subTest("the owner moved the repository out"):
+            repo = self.nested("out-nested")
+            (repo / STREAM).rename(self.top / "out-nested" / "moved")
+            way_out(repo)
+        with self.subTest("the owner moved it out and committed that"):
+            repo = self.nested("out-committed")
+            (repo / STREAM).rename(self.top / "out-committed" / "moved")
+            self.commit(repo)
+            way_out(repo)
+        with self.subTest("a folder above the stream is the link"):
+            repo = self.scratch("out-above")
+            notes = self.outside("out-above", "kitchen")
+            (repo / "home").symlink_to(notes.parent)
+            self.commit(repo)
+            way_out(repo)
+            self.assertTrue((notes / "LOG.md").is_file())
 
 
 if __name__ == "__main__":
