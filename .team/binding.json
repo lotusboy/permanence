@@ -1,0 +1,69 @@
+{
+  "_about": "Repository facts for the project team (the bakehouse plugin). Records mode: run folders live in the records worktree, never in this repository. These files are for work on Permanence itself; an install does not use them.",
+  "owned": true,
+  "register": "health.json",
+  "signal": {
+    "script": "health-signal",
+    "ref": "HEAD",
+    "fix": "(?i)(^fix\\b|\\breview\\b|\\bS-[0-9]+\\b)",
+    "codeRoots": [
+      "runtime/",
+      ".githooks/"
+    ],
+    "part": "^runtime/((?!tests/)[^/]+)"
+  },
+  "tracker": {
+    "file": ".team/TRACKER.md",
+    "id": "^W[0-9]+$"
+  },
+  "measure": {
+    "commands": [
+      "git log --no-merges --numstat -- runtime/{part}"
+    ]
+  },
+  "gates": {
+    "byteIdentical": ".team/gates.json#gates",
+    "predictedMoves": {
+      "gates": ".team/gates.json#gates",
+      "prediction": "moves.prediction.json"
+    }
+  },
+  "branches": {
+    "refactor": "refactor/{id}-step{n}-{name}",
+    "change": "fix/{id}-{name}"
+  },
+  "records": {
+    "codeRoots": [
+      "runtime/",
+      ".githooks/"
+    ]
+  },
+  "mutation": {"command": ["bash", ".team/run-tests.sh"], "timeout": 900,
+    "tests": [
+      {"files": ".githooks/pre-commit", "tests": ["runtime/tests/test_pre_commit_guard.py", "runtime/tests/test_release_docs_pass_people_rule.py", "runtime/tests/test_update_failures_reported.py"]},
+      {"files": ".githooks/pre-push", "tests": ["runtime/tests/test_pre_commit_guard.py", "runtime/tests/test_pre_push_guard.py"]},
+      {"files": "runtime/bindings/antigravity/wire", "tests": ["runtime/tests/test_antigravity_wire.py", "runtime/tests/test_wire_spaced_path.py"]},
+      {"files": "runtime/bindings/claude-code/wire", "tests": ["runtime/tests/test_claude_code_hooks.py", "runtime/tests/test_claude_code_skills.py", "runtime/tests/test_claude_code_upgrade.py", "runtime/tests/test_command_backup.py", "runtime/tests/test_wire_spaced_path.py"]},
+      {"files": "runtime/bindings/devin/wire", "tests": ["runtime/tests/test_wire_spaced_path.py"]},
+      {"files": "runtime/context-meter.sh", "tests": ["runtime/tests/test_claude_code_hooks.py", "runtime/tests/test_context_meter.py"]},
+      {"files": "runtime/install.sh", "tests": ["runtime/tests/test_block_merge.py", "runtime/tests/test_install_gitignore.py", "runtime/tests/test_install_schedule_status.py", "runtime/tests/test_role_file.py", "runtime/tests/test_shutdown_nudge_time.py", "runtime/tests/test_update_failures_reported.py"]},
+      {"files": "runtime/lib/block-merge.sh", "tests": ["runtime/tests/test_block_merge.py", "runtime/tests/test_update_file_modes.py"]},
+      {"files": "runtime/lib/role-file.sh", "tests": ["runtime/tests/test_role_file.py", "runtime/tests/test_update_file_modes.py"]},
+      {"files": "runtime/list-streams.sh", "tests": ["runtime/tests/test_list_streams.py", "runtime/tests/test_registry_rows.py"]},
+      {"files": "runtime/make-backup.sh", "tests": ["runtime/tests/test_make_backup.py"]},
+      {"files": "runtime/nightly-consolidate.sh", "tests": ["runtime/tests/test_linux_paths.py", "runtime/tests/test_list_streams.py", "runtime/tests/test_timeline.py"]},
+      {"files": "runtime/perma-dp-check.sh", "tests": ["runtime/tests/test_data_protection.py"]},
+      {"files": "runtime/perma-find.sh", "tests": ["runtime/tests/test_data_protection.py"]},
+      {"files": "runtime/perma-help.sh", "tests": ["runtime/tests/test_data_protection.py", "runtime/tests/test_list_streams.py", "runtime/tests/test_perma_help_groups.py", "runtime/tests/test_perma_help_old_event_hooks.py", "runtime/tests/test_stale_loops.py"]},
+      {"files": "runtime/pre-compact.sh", "tests": ["runtime/tests/test_claude_code_hooks.py", "runtime/tests/test_pre_compact.py"]},
+      {"files": "runtime/resolve-path.sh", "tests": ["runtime/tests/test_registry_rows.py"]},
+      {"files": "runtime/resolve-stream.sh", "tests": ["runtime/tests/test_project_folder_identity.py", "runtime/tests/test_registry_rows.py", "runtime/tests/test_role_file.py"]},
+      {"files": "runtime/schedule-task.sh", "tests": ["runtime/tests/test_install_schedule_status.py", "runtime/tests/test_linux_paths.py", "runtime/tests/test_schedule_home_guard.py", "runtime/tests/test_shutdown_nudge_time.py"]},
+      {"files": "runtime/session-load.sh", "tests": ["runtime/tests/test_claude_code_hooks.py", "runtime/tests/test_claude_code_upgrade.py", "runtime/tests/test_registry_rows.py"]},
+      {"files": "runtime/session-start.sh", "tests": ["runtime/tests/test_claude_code_hooks.py", "runtime/tests/test_claude_code_upgrade.py", "runtime/tests/test_perma_help_old_event_hooks.py", "runtime/tests/test_project_folder_identity.py", "runtime/tests/test_registry_rows.py", "runtime/tests/test_role_file.py"]},
+      {"files": "runtime/shutdown-nudge.sh", "tests": ["runtime/tests/test_shutdown_nudge_time.py"]},
+      {"files": "runtime/stale-loops.sh", "tests": ["runtime/tests/test_stale_loops.py"]},
+      {"files": "runtime/timeline.sh", "tests": ["runtime/tests/test_timeline.py"]},
+      {"files": "runtime/update.sh", "tests": ["runtime/tests/test_install_from_latest_release.py", "runtime/tests/test_install_schedule_status.py", "runtime/tests/test_release_docs_pass_people_rule.py", "runtime/tests/test_update_failures_reported.py", "runtime/tests/test_update_file_modes.py", "runtime/tests/test_update_untagged_source.py", "runtime/tests/test_update_untracked_files.py"]}
+    ]}
+}

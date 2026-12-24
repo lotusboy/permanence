@@ -1,0 +1,25 @@
+# .team
+
+Files for work on Permanence itself. They tell the project team (the
+[bakehouse](https://github.com/lotusboy/bakehouse) plugin for Claude Code) what it needs to know
+about this repository.
+
+**If you installed Permanence to use it, this folder does nothing.** No script in `runtime/` reads
+it, `install.sh` does not look at it, and `/perma-upgrade` never delivers it. You can delete it.
+
+| File | What it is |
+|---|---|
+| `binding.json` | the repository's facts: where the tracker is, the gates, the branch names, which tests cover which script |
+| `gates.json` | the gate list: the checks a work order names |
+| `run-tests.sh` | runs test files as CI does; each file gets its own `HOME` and stub scheduler tools that refuse every call |
+| `measure-tests.py` | the measure step: each test's result as one key in a flat JSON file |
+| `TRACKER.md` | the work orders |
+
+The team's records (each job's prediction, measurements and review findings) are not in this
+repository. They live in a separate folder beside the clone, on a local branch that is never pushed.
+
+To run the whole test suite the way the team does:
+
+```bash
+bash .team/run-tests.sh runtime/tests/test_*.py
+```
