@@ -2,7 +2,7 @@
 For a stream that is a link, or that is a git repository of its own, git holds only a pointer; step 2's check
 printed nothing, and step 4 deleted the notes for good. Step 2 must stop on both, and step 4 must not follow a link.
 The first review of that fix (F1): a list of bad shapes let others through, so step 2 now asks Permanence's git for
-every file by name, and passes only when git holds it, or ignores it by a rule of its own.
+every file by name, and passes only when git holds each one. The re-check (F7, F8, F9): a file git ignores is not held.
 These run the commands exactly as steps 2 and 4 of the command file write them, in a scratch repo.
 Standard library only."""
 import re
@@ -188,7 +188,7 @@ class UnregisterLinkedOrNested(unittest.TestCase):
                 (repo / STREAM).mkdir()
                 (repo / STREAM / "LOG.md").write_text("notes\n")
                 self.commit(repo)
-                self.assertIn("git finds another repository", self.checks(repo))
+                self.assertIn(f"{STREAM}/LOG.md", self.checks(repo))
         with self.subTest("a .git folder with nothing in it"):
             repo = self.ordinary("empty-git")
             (repo / STREAM / ".git").mkdir()
@@ -215,15 +215,8 @@ class UnregisterLinkedOrNested(unittest.TestCase):
                 self.assertIn(f"{mark} {STREAM}/PROJECT.md", self.checks(repo))
         # The assistant's shell may be any of these, and they read a redirection differently.
         for shell in filter(shutil.which, ("sh", "bash", "zsh")):
-            with self.subTest("held files, and gitignored ones beside them, in " + shell):
-                repo = self.ordinary(f"held-{shell}", "a b.md", "st*r.md", "caf\u00e9.md", "cafe\u0301 2.md", ".DS_Store", "private.md", "code/a.c")
-                self.assertEqual("".join(self.run_cmd(repo, c, shell=shell) for c in step(2)), "")
-            with self.subTest("every file is gitignored, in " + shell):
-                repo = self.scratch(f"all-ignored-{shell}")
-                (repo / ".gitignore").write_text("home/\n")
-                (repo / STREAM).mkdir(parents=True)
-                (repo / STREAM / "LOG.md").write_text("x\n")
-                self.commit(repo)
+            with self.subTest("held files, and a .DS_Store beside them, in " + shell):
+                repo = self.ordinary(f"held-{shell}", "a b.md", "st*r.md", "caf\u00e9.md", "cafe\u0301 2.md", ".DS_Store", "sub/.DS_Store")
                 self.assertEqual("".join(self.run_cmd(repo, c, shell=shell) for c in step(2)), "")
 
     def test_step_2_gives_a_true_reason_for_an_odd_name(self):
@@ -232,7 +225,7 @@ class UnregisterLinkedOrNested(unittest.TestCase):
         (repo / "home/my kitchen/PROJECT.md").write_text("x\n")
         self.commit(repo)
         for name, cause in (("home/my kitchen", "has a space"), (f"{STREAM}/", "ends in /"), ("home/gone", "no folder has exactly this name"),
-                            ("Home/Kitchen", "another name")):
+                            ("Home/Kitchen", "Home/Kitchen")):
             with self.subTest(name):
                 said = "".join(self.run_cmd(repo, c, stream=name) for c in step(2))
                 self.assertIn(cause, said)
@@ -297,6 +290,83 @@ class UnregisterLinkedOrNested(unittest.TestCase):
             self.commit(repo)
             way_out(repo)
             self.assertTrue((notes / "LOG.md").is_file())
+
+    # The re-check's fix round: a file git ignores is a file git does not hold.
+
+    def test_step_2_stops_on_a_stream_under_a_pointer_whose_repository_is_gone(self):
+        for how in ("removed", "cloned"):
+            for rule in ("", "home/\n", "*.md\n"):
+                with self.subTest(f"the .git above was lost: {how}; ignore rule: {rule.strip() or 'none'}"):
+                    name = f"under-{how}-{len(rule)}"
+                    repo = self.nested(name, "home")
+                    if how == "removed":
+                        shutil.rmtree(repo / "home/.git")
+                    else:
+                        git(self.top, "clone", "-q", str(repo), str(self.top / name / "second"))
+                        repo = self.top / name / "second"
+                    (repo / STREAM).mkdir(parents=True)
+                    (repo / STREAM / "LOG.md").write_text("the only copy\n")
+                    (repo / ".gitignore").write_text(rule)
+                    self.commit(repo)
+                    self.assertIn(f"{STREAM}/LOG.md", self.checks(repo))
+
+        with self.subTest("the only file there is a CONTENTS.md"):
+            repo = self.nested("under-contents", "home")
+            shutil.rmtree(repo / "home/.git")
+            (repo / STREAM).mkdir()
+            (repo / STREAM / "CONTENTS.md").write_text("written by hand\n")
+            self.assertIn(f"{STREAM}/CONTENTS.md", self.checks(repo))
+
+    def test_step_2_stops_on_every_file_git_ignores(self):
+        with self.subTest("a note, by a rule of Permanence"):
+            self.assertIn(f"{STREAM}/private.md", self.checks(self.ordinary("rule", "private.md")))
+        with self.subTest("a CONTENTS.md, whoever made it"):
+            self.assertIn(f"{STREAM}/CONTENTS.md", self.checks(self.ordinary("contents", "CONTENTS.md")))
+        with self.subTest("a note, by the owner's personal ignore file"):
+            repo = self.ordinary("personal")
+            (self.top / "personal" / "ignore").write_text("*.log\n")
+            git(repo, "config", "core.excludesFile", str(self.top / "personal" / "ignore"))
+            (repo / STREAM / "calls.log").write_text("notes\n")
+            self.assertIn(f"{STREAM}/calls.log", self.checks(repo))
+        with self.subTest("the whole stream"):
+            repo = self.scratch("whole")
+            (repo / ".gitignore").write_text("home/\n")
+            (repo / STREAM).mkdir(parents=True)
+            (repo / STREAM / "LOG.md").write_text("notes\n")
+            self.commit(repo)
+            self.assertIn(f"{STREAM}/LOG.md", self.checks(repo))
+        for folder in ("code/notes.git", "code/.history"):
+            with self.subTest("a repository whose folder is not called .git: " + folder):
+                repo = self.ordinary("bare-" + folder[-4:])
+                git(self.top, "init", "-q", "--bare", str(repo / STREAM / folder))
+                self.assertIn(f"{STREAM}/{folder}/", self.checks(repo))
+
+    def test_the_advice_after_a_stop_lets_the_command_go_on(self):
+        text = re.search(r"^## When step 2 stops.*?(?=^## )", CMD.read_text(), re.S | re.M).group(0)
+
+        def advice(repo, start, file):
+            """Run the one command of the section that starts like this, on this file, in Permanence's folder."""
+            (cmd,) = [c for c in re.findall(r"`([^`]+)`", text) if c.startswith(start)] or [""]
+            self.assertIn("<file>", cmd, f"no advice that starts {start!r}")
+            p = subprocess.run(["sh", "-c", cmd.replace("<file>", file)], cwd=repo, capture_output=True, text=True)
+            return p.stdout
+
+        with self.subTest("a gitignored cache file, deleted by name"):
+            repo = self.ordinary("cache", "code/cache.bin")
+            cache = f"{STREAM}/code/cache.bin"
+            self.assertIn(cache, self.checks(repo))
+            self.assertIn(".gitignore", advice(repo, "git check-ignore", cache))
+            (repo / cache).unlink()
+            self.assertEqual(self.checks(repo), "")
+        for mark, flags in (("S", ["skip-worktree"]), ("h", ["assume-unchanged"]), ("s", ["skip-worktree", "assume-unchanged"])):
+            with self.subTest("the mark " + mark):
+                repo = self.ordinary("mark-" + "-".join(flags))
+                for flag in flags:
+                    git(repo, "update-index", "--" + flag, f"{STREAM}/PROJECT.md")
+                self.assertIn(f"{mark} {STREAM}/PROJECT.md", self.checks(repo))
+                for flag in flags:
+                    advice(repo, f"git update-index --no-{flag}", f"{STREAM}/PROJECT.md")
+                self.assertEqual(self.checks(repo), "")
 
 
 if __name__ == "__main__":
