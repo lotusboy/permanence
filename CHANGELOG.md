@@ -36,6 +36,15 @@ gate list, a test runner, the measure step and the tracker. No script in `runtim
 never receives it. A fresh install made from a later release will hold the folder; it does nothing
 there and can be deleted. `.team/README.md` says what each file is.
 
+**Changed: a pull request's CI no longer runs the install check on macOS.** GitHub's macOS runners are
+often short. Of 40 CI runs in December 2026, 17 had at least one macOS install job cancelled after 15
+minutes because no runner was found. 11 of those were on pull requests, where the job then had to be run
+again by hand before a merge. If you open a pull request here, `install-matrix` now runs on Ubuntu and
+Windows only. The macOS install is still proved before every release: the push to `main` runs all three,
+and the release tag waits for all of them. Nothing changes in an install.
+`runtime/tests/test_ci_macos_install_leg.py` checks this from the workflow file's text; it is skipped
+where `.github/workflows/ci.yml` or `.team/` is absent.
+
 ## [1.17.19] — /perma-orchestrate, the Cursor binding and CONTENTS.md are removed
 
 **Removed: `/perma-orchestrate`.** It looked for ideas converging across streams and proposed them into
