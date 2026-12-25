@@ -393,6 +393,24 @@ class HeldRecord(Steps):
         self.template("v97.0.3", B)
         self.assert_left_alone(B)
 
+    def test_a_record_is_not_used_after_an_older_update_sh_held_files_back(self):
+        """An older update.sh, put back by the owner, delivers a release and does not touch the record."""
+        self.template("v97.0.1", A, B)
+        self.upgrade()
+        self.template("v97.0.2", A, B)
+        git(self.inst, "fetch", "-q", "--tags", str(self.src))
+        git(self.inst, "checkout", "-q", "v97.0.2", "--", B)
+        git(self.inst, "commit", "-qm", "perma-upgrade: partial machinery update, 1 file(s) left for review (src)")
+        self.owner_takes("v97.0.1", B)
+        self.template("v97.0.3", B)
+        self.assert_left_alone(B)
+
+    def test_the_record_is_written_when_the_owner_ignores_the_meta_folder(self):
+        self.owner_writes(".gitignore", (self.inst / ".gitignore").read_text() + "_meta/\n")
+        self.template("v97.0.1", A, B)
+        self.upgrade()
+        self.assertIn(["held", "v97.0.0", A], self.record())
+
 
 if __name__ == "__main__":
     unittest.main()
