@@ -14,18 +14,21 @@ B = "docs/TOOL-SUPPORT.md"                  # the owner never touched it
 C = "docs/TOOLS.md"                         # the same, and a later release removes it
 ADDED = "runtime/added-by-release.md"       # the held upgrade adds it
 REMOVED = "docs/UPGRADE.md"                 # the held upgrade removes it
+OWNER_REMOVED = "templates/QUESTIONS.template.md"   # the owner removed it before that release did
 
 
 class PartialUpgrade(UpgradeFixture):
     def setUp(self):
-        """v97.0.1 changes A, B and C, adds one file and removes one. Its upgrade holds A only."""
+        """v97.0.1 changes A, B and C, adds one file and removes two. Its upgrade holds A only."""
         super().setUp()
         self.edit(self.inst, A, "the owner's own line")
-        git(self.inst, "commit", "-qam", "customise A")
+        (self.inst / OWNER_REMOVED).unlink()
+        git(self.inst, "commit", "-qam", "customise A, remove a file")
         self.edit(self.src, B, "B in v97.0.1")
         self.edit(self.src, C, "C in v97.0.1")
         (self.src / ADDED).write_text("added in v97.0.1\n")
-        (self.src / REMOVED).unlink()
+        for rel in (REMOVED, OWNER_REMOVED):
+            (self.src / rel).unlink()
         self.release("v97.0.1", A)
         code, self.first = self.apply()
         self.assertEqual(code, 0, self.first)
@@ -85,14 +88,16 @@ class PartialUpgrade(UpgradeFixture):
         git(self.inst, "commit", "-qam", "edit three delivered files")
         for rel in (C, ADDED):
             (self.src / rel).unlink()
+        (self.src / OWNER_REMOVED).write_text("back in v97.0.2\n")
         self.release("v97.0.2", B)
         out = self.dry_run()
-        self.assertEqual(self.for_review(out), sorted([A, B, C]))
+        self.assertEqual(self.for_review(out), sorted([A, B, C, OWNER_REMOVED]))
         self.assertIn("1 file(s) you added", out)              # ADDED: kept, not deleted
         code, out = self.apply()
         self.assertEqual(code, 0, out)
         for rel in (B, C, ADDED):
             self.assertIn("the owner's later line", (self.inst / rel).read_text())
+        self.assertFalse((self.inst / OWNER_REMOVED).exists())
 
     def test_d_the_recorded_version_stays_while_a_file_is_held(self):
         self.assertIn("recorded version stays v97.0.0", self.first)

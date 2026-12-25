@@ -257,7 +257,14 @@ content_differs() {  # content_differs <ref-a> <ref-b> <path>: true when the pat
 LATER_RELEASES=$(git -C "$PERMA" tag --contains "$CURRENT" --merged "$TARGET" 2>/dev/null)
 owner_changed() {  # owner_changed <path>: true when your copy is none of those releases' copies
   local tag
-  for tag in "$CURRENT" $LATER_RELEASES; do
+  content_differs "$CURRENT" HEAD "$1" || return 1
+  # No copy here: a release that dropped the path matches that whoever removed it, so ask who did. It
+  # is yours unless the commit that removed it is an upgrade's own (they all start "perma-upgrade:").
+  if ! git -C "$PERMA" cat-file -e "HEAD:$1" 2>/dev/null; then
+    ! git -C "$PERMA" log -1 --diff-filter=D --format=%s HEAD -- "$1" 2>/dev/null | grep -q '^perma-upgrade:'
+    return
+  fi
+  for tag in $LATER_RELEASES; do
     content_differs "$tag" HEAD "$1" || return 1
   done
 }
