@@ -250,6 +250,17 @@ echo "$CHANGED" | sed 's/^/  /'
 content_differs() {  # content_differs <ref-a> <ref-b> <path>: true when the path's content differs
   [ "$(git -C "$PERMA" rev-parse -q --verify "$1:$3" 2>/dev/null)" != "$(git -C "$PERMA" rev-parse -q --verify "$2:$3" 2>/dev/null)" ]
 }
+# Your copy is not your change when it is the copy of your recorded version, or of any release after it
+# up to the target. An upgrade that holds a file back leaves the recorded version where it was, so the
+# files it did deliver match a later release, not the recorded one. Before this check, the next release
+# that touched them held them all as "customized locally" (review 2026-12-24, S-2).
+LATER_RELEASES=$(git -C "$PERMA" tag --contains "$CURRENT" --merged "$TARGET" 2>/dev/null)
+owner_changed() {  # owner_changed <path>: true when your copy is none of those releases' copies
+  local tag
+  for tag in "$CURRENT" $LATER_RELEASES; do
+    content_differs "$tag" HEAD "$1" || return 1
+  done
+}
 
 CHANGED_FILES=()
 DELETED_FILES=()
@@ -260,24 +271,23 @@ while IFS=$'\t' read -r status path; do
   if [ "$status" = "D" ]; then
     # HEAD..TARGET shows a path as "D" whenever HEAD has it and TARGET does not — which is true both
     # when the template removed it AND when you added it yourself. Only the first is a deletion. A
-    # path counts as template-deleted only if the template shipped it at your recorded version
-    # ($CURRENT). Anything else is yours, and is kept. Found 23 September 2026: a v1.2.1 -> v1.4.0
-    # dry run would have deleted 8 files the owner had added (a personal role file, a set of
-    # scripts) although the template deleted nothing in that range.
-    if [ "$CURRENT" != "unknown" ] && git -C "$PERMA" cat-file -e "$CURRENT:$path" 2>/dev/null; then
+    # path counts as template-deleted only if your copy is a release's own (owner_changed, above), or
+    # if the template shipped the path at your recorded version ($CURRENT). Anything else is yours,
+    # and is kept. (HEAD always has the path here, so with no usable $CURRENT it reads as changed.)
+    # Found 23 September 2026: a v1.2.1 -> v1.4.0 dry run would have deleted 8 files the owner had
+    # added (a personal role file, a set of scripts) although the template deleted nothing in that range.
+    if ! owner_changed "$path"; then
+      DELETED_FILES+=("$path")
+    elif [ "$CURRENT" != "unknown" ] && git -C "$PERMA" cat-file -e "$CURRENT:$path" 2>/dev/null; then
       # The template shipped this path at your recorded version and no longer does — a genuine
-      # deletion (or rename-away) candidate. But if YOU changed this path since $CURRENT, applying
-      # that unconditionally would silently destroy your edit — no flag, no warning — exactly the
+      # deletion (or rename-away) candidate. But YOU changed this path, so applying that
+      # unconditionally would silently destroy your edit — no flag, no warning — exactly the
       # case a modified-but-not-deleted file is already protected from below. Route it to
       # CONFLICTS instead. Found by adversarial review, 2026-09-28
       # (.claude/axis/runs/2026-09-28-v1.5.0-update-sh-review), live-reproduced twice: a template deletion
       # and a template rename-away of a file the owner had customised were both previously applied
       # silently.
-      if ! content_differs "$CURRENT" HEAD "$path"; then
-        DELETED_FILES+=("$path")
-      else
-        CONFLICTS+=("$path")
-      fi
+      CONFLICTS+=("$path")
     else
       KEPT_FILES+=("$path")
     fi
@@ -293,6 +303,7 @@ if [ "${#KEPT_FILES[@]}" -gt 0 ]; then
 fi
 
 # --- conflict detection: three buckets, decided per file against your recorded version ---
+# "You changed it" is owner_changed, above: a file an earlier upgrade delivered is not your change.
 #   you changed it, the template changed it   -> CONFLICTS  (negotiated in /perma-upgrade)
 #   you changed it, the template did NOT      -> YOURS      (left exactly as it is; nothing to decide)
 #   the template changed it, you did NOT      -> applied
@@ -317,7 +328,7 @@ if [ "$CURRENT" != "unknown" ] && git -C "$PERMA" rev-parse -q --verify "$CURREN
     # Already the release's content (an earlier pass delivered it): nothing to decide. Applying it
     # changes no content and gives the file the release's mode.
     content_differs HEAD "$TARGET" "$path" || continue
-    if content_differs "$CURRENT" HEAD "$path"; then
+    if owner_changed "$path"; then
       if ! content_differs "$CURRENT" "$TARGET" "$path"; then
         YOURS_FILES+=("$path")
       else
