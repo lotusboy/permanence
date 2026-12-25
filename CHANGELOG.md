@@ -38,10 +38,10 @@ there and can be deleted. `.team/README.md` says what each file is.
 
 **Changed: a pull request's CI no longer runs the install check on macOS.** GitHub's macOS runners are
 often short. Of 40 CI runs in December 2026, 17 had at least one macOS install job cancelled after 15
-minutes because no runner was found. 11 of those were on pull requests, where the job then had to be run
-again by hand before a merge. If you open a pull request here, `install-matrix` now runs on Ubuntu and
-Windows only. The macOS install is still proved before every release: the push to `main` runs all three,
-and the release tag waits for all of them. Nothing changes in an install.
+minutes because no runner was found. 11 of those were on pull requests, and 7 of the 11 were run again.
+If you open a pull request here, `install-matrix` now runs on Ubuntu and Windows only. The macOS install
+is still proved before every release: the push to `main` runs all three, and the release tag waits for
+all of them. Nothing changes in an install.
 `runtime/tests/test_ci_macos_install_leg.py` checks this from the workflow file's text; it is skipped
 where `.github/workflows/ci.yml` or `.team/` is absent.
 
