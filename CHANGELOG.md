@@ -16,6 +16,17 @@ streams, never applied without your say-so (SPEC.md invariant 5).
 
 ## [Unreleased]
 
+**Changed: a pull request's CI no longer runs the install check on macOS.** GitHub's macOS runners are
+often short. Of 40 CI runs in December 2026, 17 had at least one macOS install job cancelled after 15
+minutes because no runner was found. 11 of those were on pull requests, and 7 of the 11 were run again.
+If you open a pull request here, `install-matrix` now runs on Ubuntu and Windows only. The macOS install
+is still proved before every release: the push to `main` runs all three, and the release tag waits for
+all of them. Nothing changes in an install.
+`runtime/tests/test_ci_macos_install_leg.py` checks this from the workflow file's text; it is skipped
+where `.github/workflows/ci.yml` or `.team/` is absent.
+
+## [1.17.20] — /perma-unregister no longer deletes notes git does not hold; .team/ is added
+
 **Fixed: `/perma-unregister` could delete notes that git does not hold.** For a stream folder that is a
 symbolic link, or that holds a git repository of its own, git keeps only a pointer. The command's check
 passed, it said "its history stays in git", and the delete then removed the notes for good. On macOS it
@@ -35,15 +46,6 @@ gate list, a test runner, the measure step and the tracker. No script in `runtim
 `install.sh` does not look at it, and `/perma-upgrade` does not deliver it, so an existing install
 never receives it. A fresh install made from a later release will hold the folder; it does nothing
 there and can be deleted. `.team/README.md` says what each file is.
-
-**Changed: a pull request's CI no longer runs the install check on macOS.** GitHub's macOS runners are
-often short. Of 40 CI runs in December 2026, 17 had at least one macOS install job cancelled after 15
-minutes because no runner was found. 11 of those were on pull requests, and 7 of the 11 were run again.
-If you open a pull request here, `install-matrix` now runs on Ubuntu and Windows only. The macOS install
-is still proved before every release: the push to `main` runs all three, and the release tag waits for
-all of them. Nothing changes in an install.
-`runtime/tests/test_ci_macos_install_leg.py` checks this from the workflow file's text; it is skipped
-where `.github/workflows/ci.yml` or `.team/` is absent.
 
 ## [1.17.19] — /perma-orchestrate, the Cursor binding and CONTENTS.md are removed
 
