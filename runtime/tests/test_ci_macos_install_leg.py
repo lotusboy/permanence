@@ -46,7 +46,8 @@ class InstallMatrixLegs(unittest.TestCase):
     def legs(self, event):
         """The runners the job uses on this event: its matrix's `os`, a plain list or one list per event."""
         self.assertNotIn("if", self.install, "install-matrix has a job-level `if`, which can stop its legs")
-        self.assertRegex(self.install.get("runs-on", ""), r"\A\s*\$\{\{\s*matrix\.os\s*\}\}\s*\Z", "install-matrix does not run on its matrix's `os`")
+        self.assertRegex(self.install.get("runs-on", ""), r"\A\s*\$\{\{\s*matrix\.os\s*\}\}\s*\Z",
+                         "install-matrix's `runs-on` is not `${{ matrix.os }}`")
         m = re.search(r"^      matrix:\n        os: (.+)\s*\Z", self.install.get("strategy", ""), re.M)
         self.assertIsNotNone(m, "install-matrix's matrix is not one `os` line, last in `strategy`")
         by_event = BY_EVENT.fullmatch(m.group(1))
@@ -59,7 +60,7 @@ class InstallMatrixLegs(unittest.TestCase):
         for name, job in self.jobs.items():
             if name != "install-matrix" and not re.fullmatch(r"\s*github\.event_name == 'push'( &&[^|]*)?\s*", job.get("if", "")):
                 self.assertNotIn("macos", (job.get("runs-on", "") + job.get("strategy", "")).lower(),
-                                 f"the {name} job names a macOS runner, and its `if` does not keep it to a push")
+                                 f"the {name} job names a macOS runner, and this test cannot see an `if` that keeps it to a push")
 
     def test_a_push_runs_all_three_legs(self):
         self.assertEqual(self.legs("push"), ["ubuntu-latest", "macos-latest", "windows-latest"])
