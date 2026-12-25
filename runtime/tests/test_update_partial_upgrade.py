@@ -1,8 +1,10 @@
 """After an upgrade that held a customised file back, the next upgrade holds only what the owner changed
 (review 2026-12-24, S-2). The recorded version stays at the old release while a file is held, so every
 file that upgrade delivered differed from the recorded version's copy, and the next release that touched
-one listed it as "customized locally". Standard library only; the fixture is shared with
-test_update_failures_reported.
+one listed it as "customized locally". Now such an upgrade records which release it delivered and which
+files it held (RECORD). A file is the owner's when it differs from the copy last delivered; equal text in
+some other release proves nothing (review of W7, F1 and F2). Standard library only; the fixture is shared
+with test_update_failures_reported.
 """
 import subprocess
 import unittest
@@ -15,9 +17,92 @@ C = "docs/TOOLS.md"                         # the same, and a later release remo
 ADDED = "runtime/added-by-release.md"       # the held upgrade adds it
 REMOVED = "docs/UPGRADE.md"                 # the held upgrade removes it
 OWNER_REMOVED = "templates/QUESTIONS.template.md"   # the owner removed it before that release did
+RECORD = "_meta/UPGRADE-HELD"               # what a held upgrade records
 
 
-class PartialUpgrade(UpgradeFixture):
+class Steps(UpgradeFixture):
+    """One helper for each kind of step: the template's, the owner's, the upgrade's."""
+
+    def edit(self, repo, rel, line):
+        with open(repo / rel, "a") as f:
+            f.write(f"\n{line}\n")
+
+    def template(self, version, *changed, **kinds):
+        """The next release: changed files get one more line; add= and drop= name one file each."""
+        for rel in changed:
+            self.edit(self.src, rel, f"# changed in {version}")
+        if "add" in kinds:
+            (self.src / kinds["add"]).write_text(f"added in {version}\n")
+        if "drop" in kinds:
+            (self.src / kinds["drop"]).unlink()
+        self.release(version)
+
+    def owner_edits(self, *rels):
+        for rel in rels:
+            self.edit(self.inst, rel, "the owner's own line")
+        git(self.inst, "commit", "-qm", "owner: edit", "--", *rels)
+
+    def owner_writes(self, rel, text):
+        (self.inst / rel).write_text(text)
+        git(self.inst, "add", "--", rel)
+        git(self.inst, "commit", "--allow-empty", "-qm", "owner: write", "--", rel)
+
+    def owner_takes(self, version, *rels):
+        """The owner puts a release's copy in place: "Take theirs", or a return to an older copy."""
+        git(self.inst, "fetch", "-q", "--tags", str(self.src))
+        git(self.inst, "checkout", "-q", version, "--", *rels)
+        git(self.inst, "commit", "-qm", f"owner: the copy of {version}", "--", *rels)
+
+    def owner_removes(self, rel, *how):
+        git(self.inst, "rm", "-q", rel)
+        git(self.inst, "commit", "-q", *(how or ("-m", "owner: remove")))
+
+    def upgrade(self):
+        code, out = self.apply()
+        self.assertEqual(code, 0, out)
+        return out
+
+    def dry_run(self):
+        p = subprocess.run(["bash", str(self.inst / "runtime" / "update.sh")],
+                           capture_output=True, text=True, env=self.env)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        return p.stdout
+
+    def under(self, heading, out):
+        """The paths listed under the line that holds the heading."""
+        lines = iter(out.splitlines())
+        if not any(heading in line for line in lines):
+            return []
+        paths = []
+        for line in lines:
+            if not line.startswith("  "):
+                break
+            paths.append(line.strip())
+        return sorted(paths)
+
+    def for_review(self, out):
+        return self.under("need review before being applied", out)
+
+    def record(self):
+        """The record as committed, one list per line; None when there is none."""
+        if not git(self.inst, "ls-tree", "HEAD", "--", RECORD):
+            return None
+        return [line.split("\t") for line in git(self.inst, "show", f"HEAD:{RECORD}").splitlines()]
+
+    def assert_left_alone(self, rel, heading="need review before being applied"):
+        """The dry run lists the path under the heading, and the apply leaves the owner's state as it is."""
+        f = self.inst / rel
+        before = f.read_text() if f.exists() else None
+        self.assertIn(rel, self.under(heading, self.dry_run()))
+        self.upgrade()
+        self.assertEqual(f.read_text() if f.exists() else None, before)
+
+    def assert_delivered(self, *rels):
+        for rel in rels:
+            self.assertEqual((self.inst / rel).read_text(), (self.src / rel).read_text())
+
+
+class PartialUpgrade(Steps):
     def setUp(self):
         """v97.0.1 changes A, B and C, adds one file and removes two. Its upgrade holds A only."""
         super().setUp()
@@ -36,28 +121,6 @@ class PartialUpgrade(UpgradeFixture):
         for rel in (B, C, ADDED):
             self.assertEqual((self.inst / rel).read_text(), (self.src / rel).read_text())
         self.assertFalse((self.inst / REMOVED).exists())
-
-    def edit(self, repo, rel, line):
-        with open(repo / rel, "a") as f:
-            f.write(f"\n{line}\n")
-
-    def for_review(self, out):
-        """The paths listed under the "need review" line."""
-        lines = iter(out.splitlines())
-        if not any("need review before being applied" in line for line in lines):
-            return []
-        paths = []
-        for line in lines:
-            if not line.startswith("  "):
-                break
-            paths.append(line.strip())
-        return sorted(paths)
-
-    def dry_run(self):
-        p = subprocess.run(["bash", str(self.inst / "runtime" / "update.sh")],
-                           capture_output=True, text=True, env=self.env)
-        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-        return p.stdout
 
     def test_a_a_file_the_held_upgrade_delivered_takes_the_next_change(self):
         (self.src / REMOVED).write_text("back in v97.0.2\n")   # the held upgrade removed it, not the owner
@@ -106,6 +169,229 @@ class PartialUpgrade(UpgradeFixture):
         code, out = self.apply()
         self.assertEqual(code, 0, out)
         self.assertEqual(self.recorded(), "v97.0.0")
+
+
+class OwnersChange(Steps):
+    """What the owner did stays, and is listed, whatever text or commit subject it happens to have."""
+    KEPT = "file(s) you added are not in the template"
+
+    def setUp(self):
+        super().setUp()
+        self.owner_edits(A)
+
+    # The owner's text equals some release's copy (F1).
+    def test_the_owner_goes_back_to_an_earlier_release_of_a_delivered_file(self):
+        self.template("v97.0.1", B)
+        self.template("v97.0.2", A, B)
+        self.upgrade()
+        self.owner_takes("v97.0.1", B)
+        self.assert_left_alone(B)                              # the same release again
+        self.template("v97.0.3", B)
+        self.assert_left_alone(B)
+
+    def test_the_owner_goes_back_and_the_next_release_drops_the_file(self):
+        self.template("v97.0.1", B)
+        self.template("v97.0.2", A, B)
+        self.upgrade()
+        self.owner_takes("v97.0.1", B)
+        self.template("v97.0.3", drop=B)
+        self.assert_left_alone(B)
+
+    def test_the_owner_restores_a_file_a_release_dropped(self):
+        self.template("v97.0.1", A, add=ADDED)
+        self.upgrade()
+        self.template("v97.0.2", drop=ADDED)
+        self.upgrade()
+        self.owner_writes(ADDED, "added in v97.0.1\n")
+        self.assert_left_alone(ADDED, self.KEPT)               # the same release again
+        self.template("v97.0.3", B)
+        self.assert_left_alone(ADDED, self.KEPT)
+
+    # The owner's removal (F2, F3).
+    def removed_file_returns(self, version, rel=REMOVED):
+        self.template(version, add=rel)
+        self.assert_left_alone(rel)
+        self.assertFalse((self.inst / rel).exists())
+
+    def test_a_removal_amended_into_the_upgrades_commit(self):
+        self.template("v97.0.1", A)
+        self.template("v97.0.2", B)
+        self.upgrade()
+        self.owner_removes(REMOVED, "--amend", "--no-edit")
+        self.removed_file_returns("v97.0.3")
+
+    def test_a_removal_in_a_commit_named_like_the_upgrades(self):
+        self.template("v97.0.1", A)
+        self.template("v97.0.2", B)
+        self.upgrade()
+        self.owner_removes(REMOVED, "-m", "perma-upgrade: the owner chose to drop docs/UPGRADE.md")
+        self.removed_file_returns("v97.0.3")
+
+    def restored_after_the_upgrade_removed_it(self):
+        text = (self.src / REMOVED).read_text()
+        self.template("v97.0.1", A, drop=REMOVED)
+        self.upgrade()
+        self.assertFalse((self.inst / REMOVED).exists())
+        self.owner_writes(REMOVED, text)
+
+    def test_a_removal_inside_a_merge_after_an_upgrade_removed_the_file_once(self):
+        self.restored_after_the_upgrade_removed_it()
+        git(self.inst, "checkout", "-q", "-b", "side")
+        self.owner_writes("docs/n.md", "n\n")
+        git(self.inst, "checkout", "-q", "main")
+        git(self.inst, "merge", "-q", "--no-ff", "--no-commit", "side")
+        self.owner_removes(REMOVED, "-m", "merge side, and drop the file")
+        self.removed_file_returns("v97.0.2")
+
+    def test_a_removal_after_a_restore_is_still_known_one_held_upgrade_later(self):
+        self.restored_after_the_upgrade_removed_it()
+        self.owner_removes(REMOVED)
+        self.template("v97.0.2", B)
+        self.upgrade()
+        self.removed_file_returns("v97.0.3")
+
+    def test_a_removal_of_a_file_the_held_upgrade_added(self):
+        self.template("v97.0.1", A, add=ADDED)
+        self.upgrade()
+        self.owner_removes(ADDED)
+        self.removed_file_returns("v97.0.2", ADDED)
+
+
+class NothingHeld(Steps):
+    """No file was ever held, so there is no record: the recorded version decides, as it always did."""
+
+    def test_the_owners_file_with_the_text_a_skipped_release_shipped_is_kept(self):
+        self.owner_writes(ADDED, "added in v97.0.1\n")
+        self.template("v97.0.1", B, add=ADDED)
+        self.template("v97.0.2", B, drop=ADDED)
+        self.assert_left_alone(ADDED, "file(s) you added are not in the template")
+
+    def test_a_file_the_owner_took_early_from_a_later_release_is_listed(self):
+        self.template("v97.0.1", B)
+        self.owner_takes("v97.0.1", B)
+        self.template("v97.0.2", B)
+        self.assert_left_alone(B)
+
+    def test_a_full_upgrade_leaves_no_record(self):
+        self.template("v97.0.1", B)
+        self.upgrade()
+        self.assertEqual(self.recorded(), "v97.0.1")
+        self.assertFalse((self.inst / RECORD).exists())
+
+
+class HeldRecord(Steps):
+    """The record itself: written with a held upgrade, followed by the next one, gone with the last file."""
+
+    def setUp(self):
+        super().setUp()
+        self.owner_edits(A)
+
+    def forget(self):
+        """The install as a held upgrade by an earlier update.sh leaves it: no record."""
+        if self.record() is not None:
+            self.owner_removes(RECORD)
+
+    def test_the_held_upgrades_own_commit_records_the_release_and_the_held_file(self):
+        self.template("v97.0.1", A, B, drop=REMOVED)
+        self.upgrade()
+        self.assertEqual(self.record(), [["recorded", "v97.0.0"], ["delivered", "v97.0.1"],
+                                         ["held", "v97.0.0", A], ["removed", "v97.0.1", REMOVED]])
+        committed = git(self.inst, "show", "--name-only", "--format=", "HEAD").split()
+        self.assertIn(B, committed)
+        self.assertIn(RECORD, committed)
+        self.assertEqual(self.recorded(), "v97.0.0")
+        # The same run again changes nothing.
+        head = git(self.inst, "rev-parse", "HEAD")
+        self.assertIn("Nothing applied", self.upgrade())
+        self.assertEqual(git(self.inst, "rev-parse", "HEAD"), head)
+
+    def test_a_held_upgrade_that_also_changes_update_sh_is_recorded(self):
+        self.template("v97.0.1", A, B, "runtime/update.sh")
+        self.assertIn("re-checking with the updated script", self.upgrade())
+        self.assertEqual(self.record()[1:], [["delivered", "v97.0.1"], ["held", "v97.0.0", A]])
+        self.template("v97.0.2", B)
+        self.assertEqual(self.for_review(self.dry_run()), [A])
+
+    def test_three_held_upgrades_in_a_row(self):
+        for i in (1, 2, 3):
+            self.template(f"v97.0.{i}", A, B)
+            self.assertEqual(self.for_review(self.dry_run()), [A])
+            self.upgrade()
+            self.assert_delivered(B)
+            self.assertIn(["held", "v97.0.0", A], self.record())    # still based on the first release
+        self.assertEqual(self.recorded(), "v97.0.0")
+
+    def test_a_file_held_later_is_recorded_with_the_release_it_is_based_on(self):
+        self.template("v97.0.1", A, B)
+        self.upgrade()
+        self.owner_edits(B)
+        self.template("v97.0.2", B)
+        self.assert_left_alone(B)
+        self.assertIn(["held", "v97.0.1", B], self.record())
+        self.template("v97.0.3", C)
+        self.assert_left_alone(B)                              # held again, though v97.0.3 left it alone
+        self.owner_takes("v97.0.1", B)                         # the edit is undone: the base, untouched
+        self.assertEqual(self.for_review(self.dry_run()), [A])
+        self.upgrade()
+        self.assert_delivered(B)
+
+    def test_take_theirs_on_one_of_two_held_files(self):
+        self.owner_edits(B)
+        self.template("v97.0.1", A, B)
+        self.assertEqual(self.for_review(self.upgrade()), sorted([A, B]))
+        self.owner_takes("v97.0.1", B)
+        self.template("v97.0.2", A, B)
+        self.assertEqual(self.for_review(self.dry_run()), [A])
+        self.upgrade()
+        self.assert_delivered(B)
+        self.assertEqual([line for line in self.record() if line[0] == "held"], [["held", "v97.0.0", A]])
+
+    def test_the_last_held_file_is_resolved_and_the_record_goes(self):
+        self.template("v97.0.1", A, B)
+        self.upgrade()
+        self.assertIsNotNone(self.record())
+        self.owner_takes("v97.0.1", A)                         # everything matches the release now
+        self.upgrade()
+        self.assertEqual(self.recorded(), "v97.0.1")
+        self.assertIsNone(self.record())
+        self.assertFalse((self.inst / RECORD).exists())
+
+    def test_the_last_held_file_is_resolved_and_the_next_release_lands_in_full(self):
+        self.template("v97.0.1", A, B)
+        self.upgrade()
+        self.assertIsNotNone(self.record())
+        self.owner_takes("v97.0.1", A)
+        self.template("v97.0.2", A, B)
+        self.assertEqual(self.for_review(self.upgrade()), [])
+        self.assert_delivered(A, B)
+        self.assertEqual(self.recorded(), "v97.0.2")
+        self.assertIsNone(self.record())
+        self.assertEqual(git(self.inst, "status", "--porcelain"), "")
+
+    def test_with_no_record_the_recorded_version_decides_and_take_theirs_ends_it(self):
+        self.template("v97.0.1", A, B, C)
+        self.upgrade()
+        self.forget()
+        self.template("v97.0.2", B, drop=C)
+        for rel in (A, B, C):                                  # B and C: one last false entry each
+            self.assert_left_alone(rel)
+        self.owner_takes("v97.0.2", B)
+        self.template("v97.0.3", B)
+        self.assertNotIn(B, self.for_review(self.dry_run()))
+        self.upgrade()
+        self.assert_delivered(B)
+
+    def test_a_record_made_under_another_recorded_version_is_not_used(self):
+        """An older update.sh moves the version and leaves the record behind."""
+        self.template("v97.0.1", A, B)
+        self.upgrade()
+        self.template("v97.0.2", A, B)
+        self.owner_takes("v97.0.2", A, B)
+        (self.inst / "_meta/VERSION").write_text("v97.0.2")
+        git(self.inst, "commit", "-qam", "as an older update.sh would")
+        self.owner_takes("v97.0.1", B)
+        self.template("v97.0.3", B)
+        self.assert_left_alone(B)
 
 
 if __name__ == "__main__":
