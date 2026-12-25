@@ -394,6 +394,16 @@ class HeldRecord(Steps):
         self.assert_delivered(B)
         self.assertEqual([line for line in self.record() if line[0] == "held"], [["held", "v97.0.0", A]])
 
+    def test_take_theirs_amended_into_the_upgrades_commit(self):
+        """/perma-upgrade, Phase 5: "add it to the same commit". The record stays trusted."""
+        self.owner_edits(B)
+        self.template("v97.0.1", A, B, C)
+        self.upgrade()
+        git(self.inst, "checkout", "-q", "v97.0.1", "--", B)
+        git(self.inst, "commit", "-q", "--amend", "--no-edit")
+        self.template("v97.0.2", B, C)
+        self.assertEqual(self.for_review(self.dry_run()), [A])
+
     def test_the_last_held_file_is_resolved_and_the_record_goes(self):
         self.template("v97.0.1", A, B)
         self.upgrade()
