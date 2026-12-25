@@ -73,6 +73,6 @@
       {"files": "runtime/shutdown-nudge.sh", "tests": ["runtime/tests/test_shutdown_nudge_time.py"]},
       {"files": "runtime/stale-loops.sh", "tests": ["runtime/tests/test_stale_loops.py"]},
       {"files": "runtime/timeline.sh", "tests": ["runtime/tests/test_timeline.py"]},
-      {"files": "runtime/update.sh", "tests": ["runtime/tests/test_install_from_latest_release.py", "runtime/tests/test_install_schedule_status.py", "runtime/tests/test_release_docs_pass_people_rule.py", "runtime/tests/test_update_failures_reported.py", "runtime/tests/test_update_file_modes.py", "runtime/tests/test_update_untagged_source.py", "runtime/tests/test_update_untracked_files.py"]}
+      {"files": "runtime/update.sh", "tests": ["runtime/tests/test_install_from_latest_release.py", "runtime/tests/test_install_schedule_status.py", "runtime/tests/test_release_docs_pass_people_rule.py", "runtime/tests/test_update_failures_reported.py", "runtime/tests/test_update_file_modes.py", "runtime/tests/test_update_partial_upgrade.py", "runtime/tests/test_update_untagged_source.py", "runtime/tests/test_update_untracked_files.py"]}
     ]}
 }

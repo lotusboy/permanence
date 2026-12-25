@@ -25,6 +25,25 @@ all of them. Nothing changes in an install.
 `runtime/tests/test_ci_macos_install_leg.py` checks this from the workflow file's text; it is skipped
 where `.github/workflows/ci.yml` or `.team/` is absent.
 
+**Fixed: after an upgrade that held one of your files back, the next upgrade called files you never
+touched "customized locally".** While a file you customised is held back, the recorded version stays at
+the old release. `update.sh` compared every file with that old release only. So each file the upgrade had
+just delivered looked like your change, and the next release that touched it held it back too. A file the
+upgrade had added was listed as yours, and stayed when a release removed it. An upgrade that holds a file
+back now also writes down what it did, in `_meta/UPGRADE-HELD`: the release it delivered, each file it
+held with the version that file is based on, and the files it removed. The next upgrade goes by that. A
+file you changed or removed since is listed for review, or kept, as before. That now includes a file such
+an upgrade added and you then removed, as long as the releases still ship it: if one release drops the
+file and a later one brings it back, it still returns without a question. The other files are updated, or removed
+when the release removes them. Choosing "Take theirs" ends the hold for that file. The upgrade that ends
+with nothing held deletes `_meta/UPGRADE-HELD` and records the new version.
+
+If an earlier upgrade already held a file back, your install has no such record yet. You see the false
+entries one last time: choose "Take theirs" for each listed file you never changed, and they do not
+return. If `runtime/update.sh` is one of them, take it first, then run `/perma-upgrade` again. It is
+one of them only when the earlier upgrade had brought you a newer copy of it. Found by the review of
+2026-12-24 (S-2).
+
 ## [1.17.20] — /perma-unregister no longer deletes notes git does not hold; .team/ is added
 
 **Fixed: `/perma-unregister` could delete notes that git does not hold.** For a stream folder that is a

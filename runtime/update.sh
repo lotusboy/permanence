@@ -73,8 +73,8 @@ stop_before_install() {  # stop_before_install <what failed> <git's message>
   # from HEAD, staged or not, was changed by this run: put them back, so the next run starts clean.
   local f written files=()
   while IFS= read -r -d '' f; do files+=("$f"); done < <( {
-    git -C "$PERMA" diff -z --name-only HEAD -- "${PATHS[@]}"
-    git -C "$PERMA" diff -z --cached --name-only -- "${PATHS[@]}"
+    git -C "$PERMA" diff -z --name-only HEAD -- "${PATHS[@]}" "$HELD_RECORD"
+    git -C "$PERMA" diff -z --cached --name-only -- "${PATHS[@]}" "$HELD_RECORD"
   } 2>/dev/null | sort -zu)
   # File by file. A working copy that matches the index was written by git (or removed by git rm):
   # take it back to HEAD, or delete it when HEAD has no such file (git added it). One that does not
@@ -132,16 +132,22 @@ report_install() {  # returns 1 after explaining, when install.sh reported a fai
   return 1
 }
 
+stop_uncommitted() {  # stop_uncommitted <what failed> <the message>
+  printf '%s\n' "$2" >&2
+  echo "❌ Upgrade not committed: $1 failed (the message is above)." >&2
+  echo "   The release's files are in place in $PERMA but not committed. Fix the cause; then" >&2
+  echo "   git -C \"$PERMA\" status shows the changes: commit the machinery paths and _meta/VERSION," >&2
+  echo "   and run --apply again to check that nothing is left." >&2
+  exit 1
+}
 add_or_stop() {  # add_or_stop <git add arguments>...
   local err
-  if ! err=$(git -C "$PERMA" add "$@" 2>&1); then
-    printf '%s\n' "$err" >&2
-    echo "❌ Upgrade not committed: git add failed (git's message is above)." >&2
-    echo "   The release's files are in place in $PERMA but not committed. Fix the cause; then" >&2
-    echo "   git -C \"$PERMA\" status shows the changes: commit the machinery paths and _meta/VERSION," >&2
-    echo "   and run --apply again to check that nothing is left." >&2
-    exit 1
-  fi
+  err=$(git -C "$PERMA" add "$@" 2>&1) || stop_uncommitted "git add" "$err"
+}
+
+HELD_RECORD="_meta/UPGRADE-HELD"   # what an upgrade that held files back leaves (see RECORD, below)
+drop_record() {  # take the record out of the next commit; false, with git's message, when that fails
+  git -C "$PERMA" rm -q -f --ignore-unmatch -- "$HELD_RECORD" 2>&1
 }
 
 echo "fetching from $SRC ($BRANCH) ..."
@@ -208,6 +214,7 @@ if [ -z "$CHANGED" ]; then
       fi
       printf '%s' "$LATEST_TAG" > "$PERMA/_meta/VERSION"
       add_or_stop -- _meta/VERSION
+      err=$(drop_record) || stop_uncommitted "removing $HELD_RECORD" "$err"
       if ! git -C "$PERMA" diff --cached --quiet; then
         commit_or_stop "perma-upgrade: machinery already matches $LATEST_TAG; version recorded ($SRC)"
       fi
@@ -251,6 +258,104 @@ content_differs() {  # content_differs <ref-a> <ref-b> <path>: true when the pat
   [ "$(git -C "$PERMA" rev-parse -q --verify "$1:$3" 2>/dev/null)" != "$(git -C "$PERMA" rev-parse -q --verify "$2:$3" 2>/dev/null)" ]
 }
 
+# What the last upgrade delivered, when it held files back. The recorded version then stays where it
+# was, so it cannot say what is in place here. Without this record, the next release that touched a
+# delivered file held it as "customized locally" (review 2026-12-24, S-2). Comparing with the text of
+# every later release is no answer: a text you went back to, or wrote yourself, can equal one of them
+# (review of W7, F1). One tab-separated line each, committed with the upgrade it describes:
+#   recorded  <version>          the recorded version it was made under
+#   delivered <version>          the release it delivered: what every path not named below is based on
+#   held      <version> <path>   held back for review: your copy is still based on this version
+#   removed   <version> <path>   an upgrade removed it, with this version
+# A file of its own, not lines in _meta/VERSION: an older update.sh reads that whole file as one
+# version. With no record, or one that is not trusted, the recorded version decides, as it always did:
+# that may ask you about more files, never fewer. It is trusted only as this script left it, and only
+# while it says what is in place:
+#   - the commit that last touched it is this script's own, by its subject. That alone proves little (you
+#     can write one), so it only ever adds a reason to distrust: what you removed is judged by the
+#     commits that touched the file, below, and "Take theirs" may be amended into that commit;
+#   - it was made under the present recorded version, and names a release this clone has;
+#   - no older update.sh, which does not know the record, delivered files since. Its commits say "left
+#     for review", or "refreshed (update.sh itself changed"; this script's are worded otherwise.
+# Any run that puts files in place takes the record out in the same step, before it commits anything. So
+# a run that stops half-way leaves no record, and the last step writes a new one. The second pass after a
+# change of this script gets the earlier record's commit from the first (_PERMA_UPDATE_RECORD_COMMIT).
+RECORD_COMMIT="${_PERMA_UPDATE_RECORD_COMMIT-$(git -C "$PERMA" log -1 --format=%H HEAD -- "$HELD_RECORD")}"
+RECORD=""
+case "$(git -C "$PERMA" log -1 --format=%s "${RECORD_COMMIT:-HEAD}")" in
+  "perma-upgrade: "*" file(s) held for review ("*)
+    [ -n "$RECORD_COMMIT" ] && RECORD=$(git -C "$PERMA" cat-file blob "$RECORD_COMMIT:$HELD_RECORD" 2>/dev/null) ;;
+esac
+in_record() {  # in_record <kind> [<path>]: print the version on that line; false when there is none
+  local kind version path
+  while IFS=$'\t' read -r kind version path; do
+    [ "$kind" = "$1" ] && [ "$path" = "${2:-}" ] && { printf '%s' "$version"; return 0; }
+  done <<< "$RECORD"
+  return 1
+}
+is_version() {  # is_version <ref>: true when it names a commit this clone has
+  git -C "$PERMA" rev-parse -q --verify "$1^{commit}" >/dev/null 2>&1
+}
+DELIVERED=$(in_record delivered)
+if [ "$(in_record recorded)" != "$CURRENT" ] || ! is_version "$CURRENT" || ! is_version "$DELIVERED" \
+   || [ -n "$(git -C "$PERMA" log -1 --format=%H --grep='^perma-upgrade: partial .* left for review' \
+         --grep='^perma-upgrade: machinery refreshed (update.sh itself changed' "$RECORD_COMMIT..HEAD")" ]; then
+  RECORD=""
+  DELIVERED=""
+fi
+based_on() {  # based_on <path>: print the version last delivered here for the path
+  local version
+  # A held file that now has the delivered release's content is no longer held: you took theirs.
+  if version=$(in_record held "$1") && content_differs "$DELIVERED" HEAD "$1"; then
+    printf '%s' "$version"
+  else
+    printf '%s' "${DELIVERED:-$CURRENT}"
+  fi
+}
+touched_since_removal() {  # touched_since_removal <path>: for a path on a removed line
+  # From the commit that first recorded the removal, not from the one that last touched the record: a
+  # later commit on the record must not hide what you did to the file in between.
+  local line since
+  line=$(printf 'removed\t%s\t%s' "$(in_record removed "$1")" "$1")
+  since=$(git -C "$PERMA" log --format=%H -S"$line" "$RECORD_COMMIT" -- "$HELD_RECORD" | tail -1)
+  # --full-history: git otherwise leaves out what a merge undid.
+  [ -z "$since" ] || [ -n "$(git -C "$PERMA" log -1 --full-history --format=%H "$since..HEAD" -- "$1")" ]
+}
+owner_changed() {  # owner_changed <path>: true when your copy is not the one last delivered here
+  content_differs "$(based_on "$1")" HEAD "$1" && return 0
+  # Your copy is the one delivered. One case is left, and only with a record: neither has the path. If
+  # an upgrade removed it, it is your change only when you have touched it since. If none did, it is
+  # your removal when the recorded version had it; otherwise the path is simply new.
+  [ -n "$DELIVERED" ] || return 1
+  git -C "$PERMA" cat-file -e "HEAD:$1" 2>/dev/null && return 1
+  if in_record removed "$1" >/dev/null; then
+    touched_since_removal "$1"
+  else
+    git -C "$PERMA" cat-file -e "$CURRENT:$1" 2>/dev/null
+  fi
+}
+write_record() {  # after an upgrade that held files back; reads the record before it
+  local kind version path text err
+  text=$(
+    printf 'recorded\t%s\ndelivered\t%s\n' "$CURRENT" "$TARGET"
+    for path in "${CONFLICTS[@]}"; do
+      printf 'held\t%s\t%s\n' "$(based_on "$path")" "$path"
+    done
+    # shortcut: a file removed in the pass that also updates this script is not listed, so if a later
+    # release brings it back it is held for review once; list it when a release does that.
+    for path in "${DELETED_FILES[@]:-}"; do
+      [ -n "$path" ] && printf 'removed\t%s\t%s\n' "$TARGET" "$path"
+    done
+    while IFS=$'\t' read -r kind version path; do
+      [ "$kind" = "removed" ] || continue
+      git -C "$PERMA" cat-file -e "$TARGET:$path" 2>/dev/null && continue
+      touched_since_removal "$path" || printf 'removed\t%s\t%s\n' "$version" "$path"
+    done <<< "$RECORD"
+  )
+  err=$( { printf '%s\n' "$text" > "$PERMA/$HELD_RECORD"; } 2>&1) || stop_uncommitted "writing $HELD_RECORD" "$err"
+  add_or_stop -f -- "$HELD_RECORD"   # -f: your .gitignore may cover _meta/
+}
+
 CHANGED_FILES=()
 DELETED_FILES=()
 KEPT_FILES=()
@@ -260,24 +365,23 @@ while IFS=$'\t' read -r status path; do
   if [ "$status" = "D" ]; then
     # HEAD..TARGET shows a path as "D" whenever HEAD has it and TARGET does not — which is true both
     # when the template removed it AND when you added it yourself. Only the first is a deletion. A
-    # path counts as template-deleted only if the template shipped it at your recorded version
-    # ($CURRENT). Anything else is yours, and is kept. Found 23 September 2026: a v1.2.1 -> v1.4.0
-    # dry run would have deleted 8 files the owner had added (a personal role file, a set of
-    # scripts) although the template deleted nothing in that range.
-    if [ "$CURRENT" != "unknown" ] && git -C "$PERMA" cat-file -e "$CURRENT:$path" 2>/dev/null; then
+    # path counts as template-deleted only if your copy is the one last delivered (owner_changed,
+    # above), or if the template shipped the path at your recorded version ($CURRENT). Anything else is
+    # yours, and is kept. (HEAD always has the path here, so with no usable $CURRENT it reads as changed.)
+    # Found 23 September 2026: a v1.2.1 -> v1.4.0 dry run would have deleted 8 files the owner had
+    # added (a personal role file, a set of scripts) although the template deleted nothing in that range.
+    if ! owner_changed "$path"; then
+      DELETED_FILES+=("$path")
+    elif [ "$CURRENT" != "unknown" ] && git -C "$PERMA" cat-file -e "$CURRENT:$path" 2>/dev/null; then
       # The template shipped this path at your recorded version and no longer does — a genuine
-      # deletion (or rename-away) candidate. But if YOU changed this path since $CURRENT, applying
-      # that unconditionally would silently destroy your edit — no flag, no warning — exactly the
+      # deletion (or rename-away) candidate. But YOU changed this path, so applying that
+      # unconditionally would silently destroy your edit — no flag, no warning — exactly the
       # case a modified-but-not-deleted file is already protected from below. Route it to
       # CONFLICTS instead. Found by adversarial review, 2026-09-28
       # (.claude/axis/runs/2026-09-28-v1.5.0-update-sh-review), live-reproduced twice: a template deletion
       # and a template rename-away of a file the owner had customised were both previously applied
       # silently.
-      if ! content_differs "$CURRENT" HEAD "$path"; then
-        DELETED_FILES+=("$path")
-      else
-        CONFLICTS+=("$path")
-      fi
+      CONFLICTS+=("$path")
     else
       KEPT_FILES+=("$path")
     fi
@@ -292,7 +396,9 @@ if [ "${#KEPT_FILES[@]}" -gt 0 ]; then
   printf '  %s\n' "${KEPT_FILES[@]}"
 fi
 
-# --- conflict detection: three buckets, decided per file against your recorded version ---
+# --- conflict detection: three buckets, decided per file ---
+# "You changed it" is owner_changed, above: against the version last delivered here for the file.
+# "The template changed it" is against your recorded version.
 #   you changed it, the template changed it   -> CONFLICTS  (negotiated in /perma-upgrade)
 #   you changed it, the template did NOT      -> YOURS      (left exactly as it is; nothing to decide)
 #   the template changed it, you did NOT      -> applied
@@ -317,7 +423,7 @@ if [ "$CURRENT" != "unknown" ] && git -C "$PERMA" rev-parse -q --verify "$CURREN
     # Already the release's content (an earlier pass delivered it): nothing to decide. Applying it
     # changes no content and gives the file the release's mode.
     content_differs HEAD "$TARGET" "$path" || continue
-    if content_differs "$CURRENT" HEAD "$path"; then
+    if owner_changed "$path"; then
       if ! content_differs "$CURRENT" "$TARGET" "$path"; then
         YOURS_FILES+=("$path")
       else
@@ -442,6 +548,10 @@ if [ "${#DELETED_FILES[@]}" -gt 0 ]; then
   err=$(git -C "$PERMA" rm -q -- "${DELETED_FILES[@]}" 2>&1) \
     || stop_before_install "remove the files this release deletes" "$err"
 fi
+# These files are no longer what the earlier record says, so it goes before anything is committed.
+if [ $((${#APPLY_FILES[@]} + ${#DELETED_FILES[@]})) -gt 0 ]; then
+  err=$(drop_record) || stop_before_install "take out $HELD_RECORD, the earlier upgrade's record" "$err"
+fi
 
 # If update.sh itself just landed, everything computed above (PATHS, CHANGED_FILES, CONFLICTS)
 # came from the OLD script and no longer reflects the truth — a release that adds a whole new
@@ -465,7 +575,7 @@ if $self_updated; then
   chmod_applied_scripts "${APPLY_FILES[@]:-}"
   add_or_stop -- "${APPLY_FILES[@]}"
   if ! git -C "$PERMA" diff --cached --quiet; then
-    commit_or_stop "perma-upgrade: machinery refreshed (update.sh itself changed — continuing with the updated script) ($SRC)"
+    commit_or_stop "perma-upgrade: machinery refreshed, first pass (update.sh itself changed — continuing with the updated script) ($SRC)"
   fi
   DEPTH="${_PERMA_UPDATE_REEXEC_DEPTH:-0}"
   if [ "$DEPTH" -ge 3 ]; then
@@ -475,6 +585,7 @@ if $self_updated; then
   echo ""
   echo "runtime/update.sh itself just changed — re-checking with the updated script to see what it now tracks ..."
   export _PERMA_UPDATE_REEXEC_DEPTH=$((DEPTH + 1))
+  export _PERMA_UPDATE_RECORD_COMMIT="${RECORD:+$RECORD_COMMIT}"
   exec bash "$PERMA/runtime/update.sh" --apply
 fi
 
@@ -497,6 +608,7 @@ mkdir -p "$PERMA/_meta"
 if [ "${#CONFLICTS[@]}" -eq 0 ]; then
   printf '%s' "${LATEST_TAG:-$TARGET}" > "$PERMA/_meta/VERSION"
   add_or_stop -- _meta/VERSION
+  err=$(drop_record) || stop_uncommitted "removing $HELD_RECORD" "$err"
 fi
 if [ "${#APPLY_FILES[@]}" -gt 0 ]; then
   add_or_stop -- "${APPLY_FILES[@]}"
@@ -523,7 +635,15 @@ for p in "${PATHS[@]}"; do
   fi
 done
 
-if git -C "$PERMA" diff --cached --quiet; then
+NOTHING_APPLIED=0
+git -C "$PERMA" diff --cached --quiet -- . ":(exclude)$HELD_RECORD" && NOTHING_APPLIED=1
+# What is held, and what every other file is now based on, in this same commit (see RECORD, above).
+if [ "${#CONFLICTS[@]}" -gt 0 ] && is_version "$CURRENT"; then
+  write_record
+fi
+
+if [ "$NOTHING_APPLIED" = 1 ]; then
+  git -C "$PERMA" diff --cached --quiet || commit_or_stop "perma-upgrade: nothing applied, ${#CONFLICTS[@]} file(s) held for review ($SRC)"
   if [ "${#CONFLICTS[@]}" -gt 0 ]; then
     echo "Nothing applied — every changed file is flagged for review above; none applied blind."
   else
@@ -537,7 +657,7 @@ elif [ "${#CONFLICTS[@]}" -eq 0 ]; then
     echo "Machinery updated to ${LATEST_TAG:-$TARGET} and committed, but install.sh failed — see below."
   fi
 else
-  commit_or_stop "perma-upgrade: partial machinery update, ${#CONFLICTS[@]} file(s) left for review ($SRC)"
+  commit_or_stop "perma-upgrade: partial machinery update, ${#CONFLICTS[@]} file(s) held for review ($SRC)"
   if [ "$INSTALL_RC" -eq 0 ]; then
     echo "✅ ${#APPLY_FILES[@]} non-conflicting file(s) updated and committed; recorded version stays $CURRENT until the ${#CONFLICTS[@]} flagged file(s) below are resolved."
   else
