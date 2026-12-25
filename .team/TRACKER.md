@@ -84,3 +84,8 @@ mustNotMove: every existing key of the suite (335 on BASE); the check names `ins
 decided: owner, 2026-12-25
 serves: a pull request no longer waits for a macOS runner: 17 of the 26 cancellations measured (255 of 390 minutes) were on pull-request runs, and those go. The 9 on pushes to `main` stay. They hold no merge; they hold only the release tag, and that is what still proves the macOS install before a release.
 ground: ".github/workflows/ci.yml" "runtime/tests/test_ci_macos_install_leg.py" ".team/binding.json" "CHANGELOG.md" ".team/TRACKER.md"
+branch: fix/W6-macos-install-leg-on-main
+BASE: b1e3130
+record folder: runs/2026-12-25-W6-step1-review, in the records worktree
+route: normal (the door, 2026-12-25: 5 files in the paths; 4 of them are outside the code roots and not counted)
+go: the owner approved the work order, 2026-12-25.
