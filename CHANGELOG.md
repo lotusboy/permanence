@@ -14,6 +14,17 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [Unreleased]
+
+**Changed: a pull request's CI no longer runs the install check on macOS.** GitHub's macOS runners are
+often short. Of 40 CI runs in December 2026, 17 had at least one macOS install job cancelled after 15
+minutes because no runner was found. 11 of those were on pull requests, and 7 of the 11 were run again.
+If you open a pull request here, `install-matrix` now runs on Ubuntu and Windows only. The macOS install
+is still proved before every release: the push to `main` runs all three, and the release tag waits for
+all of them. Nothing changes in an install.
+`runtime/tests/test_ci_macos_install_leg.py` checks this from the workflow file's text; it is skipped
+where `.github/workflows/ci.yml` or `.team/` is absent.
+
 ## [1.17.20] — /perma-unregister no longer deletes notes git does not hold; .team/ is added
 
 **Fixed: `/perma-unregister` could delete notes that git does not hold.** For a stream folder that is a

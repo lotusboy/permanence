@@ -42,6 +42,7 @@
     "tests": [
       {"files": ".githooks/pre-commit", "tests": ["runtime/tests/test_pre_commit_guard.py", "runtime/tests/test_release_docs_pass_people_rule.py", "runtime/tests/test_update_failures_reported.py"]},
       {"files": ".githooks/pre-push", "tests": ["runtime/tests/test_pre_commit_guard.py", "runtime/tests/test_pre_push_guard.py"]},
+      {"files": ".github/workflows/ci.yml", "tests": ["runtime/tests/test_ci_macos_install_leg.py"]},
       {"files": "runtime/bindings/antigravity/wire", "tests": ["runtime/tests/test_antigravity_wire.py", "runtime/tests/test_wire_spaced_path.py"]},
       {"files": "runtime/bindings/claude-code/wire", "tests": ["runtime/tests/test_claude_code_hooks.py", "runtime/tests/test_claude_code_skills.py", "runtime/tests/test_claude_code_upgrade.py", "runtime/tests/test_command_backup.py", "runtime/tests/test_wire_spaced_path.py"]},
       {"files": "runtime/bindings/devin/wire", "tests": ["runtime/tests/test_wire_spaced_path.py"]},
