@@ -29,13 +29,19 @@ where `.github/workflows/ci.yml` or `.team/` is absent.
 touched "customized locally".** While a file you customised is held back, the recorded version stays at
 the old release. `update.sh` compared every file with that old release only. So each file the upgrade had
 just delivered looked like your change, and the next release that touched it held it back too. A file the
-upgrade had added was listed as yours, and stayed when a release removed it. `update.sh` now also
-compares with the releases after your recorded version. Only the files you changed or removed are listed
-for review; the rest are updated, or removed when the release removes them. If an earlier upgrade already
-held a file back, your install may still list `runtime/update.sh` for review, and it then keeps running
-the old check. If you never changed that file, choose "Take theirs" for it in `/perma-upgrade`, then run
-`/perma-upgrade` again: the other false entries go. This covers releases with a version tag; an update
-source with no tags still behaves as before. Found by the review of 2026-12-24 (S-2).
+upgrade had added was listed as yours, and stayed when a release removed it. An upgrade that holds a file
+back now also writes down what it did, in `_meta/UPGRADE-HELD`: the release it delivered, each file it
+held with the version that file is based on, and the files it removed. The next upgrade goes by that. A
+file you changed or removed since is listed for review, or kept, as before; that now includes a file such
+an upgrade added and you then removed, which used to come back. The other files are updated, or removed
+when the release removes them. Choosing "Take theirs" ends the hold for that file. The upgrade that ends
+with nothing held deletes `_meta/UPGRADE-HELD` and records the new version.
+
+If an earlier upgrade already held a file back, your install has no such record yet. You see the false
+entries one last time: choose "Take theirs" for each listed file you never changed, and they do not
+return. If `runtime/update.sh` is one of them, take it first, then run `/perma-upgrade` again. It is
+one of them only when the earlier upgrade had brought you a newer copy of it. Found by the review of
+2026-12-24 (S-2).
 
 ## [1.17.20] — /perma-unregister no longer deletes notes git does not hold; .team/ is added
 

@@ -36,6 +36,11 @@ a new release also changes that file, `/perma-upgrade` won't pick a winner for y
 started from, what you have now, and what the release wants — then asks. This is the only place an
 upgrade needs your judgment; everything else is mechanical.
 
+While a file is held back, `_meta/VERSION` stays at the old release, and `_meta/UPGRADE-HELD` says which
+release the other files are at and which files are held. The next upgrade reads it to tell your changes
+from its own. Leave it alone; it goes when nothing is held any more. If it is lost, the next upgrade
+compares with the old release only, and so asks about more files than it needs to.
+
 ## Why `/perma-upgrade` double-checks itself after applying
 
 Occasionally a release adds a whole new tracked file or folder, not just a change to an existing
@@ -81,7 +86,8 @@ Commit or stash anything uncommitted in `~/brain` first. Then:
 
 An upgrade refreshes the machinery only: `runtime/`, `.githooks/`, `templates/`, `docs/`, `design/`,
 and `SPEC.md`, `README.md`, `QUICKSTART.md`, `CHANGELOG.md`. It never touches a stream or `_personal/`, and in `_meta/`
-it writes only the version it has reached (`_meta/VERSION`). (`docs/` joined that list in v1.7.1. An install with no `docs/` folder at all receives
+it writes only the version it has reached (`_meta/VERSION`) and, while it holds a file back, a note of
+what it delivered (`_meta/UPGRADE-HELD`, above). (`docs/` joined that list in v1.7.1. An install with no `docs/` folder at all receives
 the whole folder on its next upgrade.)
 
 Two things stop `--apply` before it changes anything. Each prints one plain line saying which:
