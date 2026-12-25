@@ -243,6 +243,17 @@ class OwnersChange(Steps):
         self.owner_removes(REMOVED, "-m", "merge side, and drop the file")
         self.removed_file_returns("v97.0.2")
 
+    def test_a_restore_and_a_removal_on_a_merged_branch(self):
+        text = (self.src / REMOVED).read_text()
+        self.template("v97.0.1", A, drop=REMOVED)
+        self.upgrade()
+        git(self.inst, "checkout", "-q", "-b", "side")
+        self.owner_writes(REMOVED, text)
+        self.owner_removes(REMOVED)
+        git(self.inst, "checkout", "-q", "main")
+        git(self.inst, "merge", "-q", "--no-ff", "--no-edit", "side")
+        self.removed_file_returns("v97.0.2")
+
     def test_a_removal_after_a_restore_is_still_known_one_held_upgrade_later(self):
         self.restored_after_the_upgrade_removed_it()
         self.owner_removes(REMOVED)
