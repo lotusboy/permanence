@@ -14,7 +14,7 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
-## [Unreleased]
+## [1.17.20] — /perma-unregister no longer deletes notes git does not hold; .team/ is added
 
 **Fixed: `/perma-unregister` could delete notes that git does not hold.** For a stream folder that is a
 symbolic link, or that holds a git repository of its own, git keeps only a pointer. The command's check
