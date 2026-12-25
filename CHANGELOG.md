@@ -25,6 +25,18 @@ all of them. Nothing changes in an install.
 `runtime/tests/test_ci_macos_install_leg.py` checks this from the workflow file's text; it is skipped
 where `.github/workflows/ci.yml` or `.team/` is absent.
 
+**Fixed: after an upgrade that held one of your files back, the next upgrade called files you never
+touched "customized locally".** While a file you customised is held back, the recorded version stays at
+the old release. `update.sh` compared every file with that old release only. So each file the upgrade had
+just delivered looked like your change, and the next release that touched it held it back too. A file the
+upgrade had added was listed as yours, and stayed when a release removed it. `update.sh` now also
+compares with the releases after your recorded version. Only the files you changed or removed are listed
+for review; the rest are updated, or removed when the release removes them. If an earlier upgrade already
+held a file back, your install may still list `runtime/update.sh` for review, and it then keeps running
+the old check. If you never changed that file, choose "Take theirs" for it in `/perma-upgrade`, then run
+`/perma-upgrade` again: the other false entries go. This covers releases with a version tag; an update
+source with no tags still behaves as before. Found by the review of 2026-12-24 (S-2).
+
 ## [1.17.20] — /perma-unregister no longer deletes notes git does not hold; .team/ is added
 
 **Fixed: `/perma-unregister` could delete notes that git does not hold.** For a stream folder that is a
