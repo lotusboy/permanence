@@ -126,3 +126,6 @@ serves: an owner who keeps one customised machinery file can go on upgrading: of
 ground: "runtime/update.sh" "runtime/tests/test_update_partial_upgrade.py" ".team/binding.json" "CHANGELOG.md" ".team/TRACKER.md"
 branch: fix/W7-upgrade-false-conflicts
 route: normal (the door, 2026-12-25: 5 files in the paths; 3 of them are outside the code roots and not counted). Running mode fast: no sealed prediction; the engineer runs the tests it touches and the whole suite runs before close.
+BASE: 717bdbb
+record folder: runs/2026-12-25-W7-step1-review, in the records worktree
+go: the owner approved the work order, 2026-12-25, and that the new test runs `runtime/update.sh` inside a temporary folder through `.team/run-tests.sh`, as the other upgrade tests do.
