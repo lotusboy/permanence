@@ -6,6 +6,7 @@ files it held (RECORD). A file is the owner's when it differs from the copy last
 some other release proves nothing (review of W7, F1 and F2). Standard library only; the fixture is shared
 with test_update_failures_reported.
 """
+import os
 import subprocess
 import unittest
 
@@ -88,6 +89,15 @@ class Steps(UpgradeFixture):
         if not git(self.inst, "ls-tree", "HEAD", "--", RECORD):
             return None
         return [line.split("\t") for line in git(self.inst, "show", f"HEAD:{RECORD}").splitlines()]
+
+    def edit_record(self, message):
+        """The owner changes the record, not what it says, and commits that."""
+        self.edit(self.inst, RECORD, "")
+        git(self.inst, "commit", "-qm", message, "--", RECORD)
+
+    def squash_everything(self):
+        tree = git(self.inst, "write-tree").strip()
+        git(self.inst, "reset", "-q", "--hard", git(self.inst, "commit-tree", tree, "-m", "import").strip())
 
     def assert_left_alone(self, rel, heading="need review before being applied"):
         """The dry run lists the path under the heading, and the apply leaves the owner's state as it is."""
@@ -261,6 +271,33 @@ class OwnersChange(Steps):
         self.upgrade()
         self.removed_file_returns("v97.0.3")
 
+    # The same removal, after something was done to the record (F10).
+    def restored_then_removed(self):
+        self.restored_after_the_upgrade_removed_it()
+        self.owner_removes(REMOVED)
+
+    def test_a_removal_before_all_history_is_squashed(self):
+        self.restored_then_removed()
+        self.squash_everything()
+        self.removed_file_returns("v97.0.2")
+
+    def test_a_removal_before_the_owner_edits_the_record(self):
+        self.restored_then_removed()
+        self.edit_record("owner: the record")
+        self.removed_file_returns("v97.0.2")
+
+    def test_a_removal_before_the_owner_edits_the_record_under_the_upgrades_subject(self):
+        self.restored_then_removed()
+        self.edit_record("perma-upgrade: partial machinery update, 1 file(s) held for review (src)")
+        self.removed_file_returns("v97.0.2")
+
+    def test_a_removal_before_a_later_held_upgrade_is_reverted(self):
+        self.restored_then_removed()
+        self.template("v97.0.2", B)
+        self.upgrade()
+        git(self.inst, "revert", "--no-edit", "HEAD")
+        self.removed_file_returns("v97.0.3")
+
     def test_a_removal_of_a_file_the_held_upgrade_added(self):
         self.template("v97.0.1", A, add=ADDED)
         self.upgrade()
@@ -415,6 +452,137 @@ class HeldRecord(Steps):
         self.owner_takes("v97.0.1", B)
         self.template("v97.0.3", B)
         self.assert_left_alone(B)
+
+    def test_a_record_is_not_used_after_an_older_update_sh_stopped_between_its_passes(self):
+        self.template("v97.0.1", A, B)
+        self.upgrade()
+        self.template("v97.0.2", A, B)
+        git(self.inst, "fetch", "-q", "--tags", str(self.src))
+        git(self.inst, "checkout", "-q", "v97.0.2", "--", B)
+        git(self.inst, "commit", "-qm",
+            "perma-upgrade: machinery refreshed (update.sh itself changed — continuing with the updated script) (src)")
+        self.owner_takes("v97.0.1", B)
+        self.template("v97.0.3", B)
+        self.assert_left_alone(B)
+
+    # A record that would no longer be true is not left in force (F9).
+    def test_an_upgrade_that_stops_between_its_two_passes_leaves_no_record_in_force(self):
+        self.template("v97.0.1", A, B)
+        self.upgrade()
+        script = self.src / "runtime/update.sh"
+        script.write_text(script.read_text().replace(
+            "set -uo pipefail\n", 'set -uo pipefail\n[ -e "$HOME/stop" ] && { echo "Fetch failed"; exit 1; }\n', 1))
+        self.template("v97.0.2", A, B)
+        stop = self.inst.parent / "home" / "stop"
+        stop.write_text("")
+        code, out = self.apply()
+        stop.unlink()
+        self.assertEqual(code, 1, out)
+        self.assertIn("re-checking with the updated script", out)
+        self.assert_delivered(B)                               # the first pass brought v97.0.2's copy
+        self.owner_takes("v97.0.1", B)
+        self.assert_left_alone(B)
+
+    def test_the_second_pass_still_goes_by_the_earlier_record(self):
+        self.template("v97.0.1", A, B, drop=REMOVED)
+        self.upgrade()
+        self.owner_edits(B)
+        self.template("v97.0.2", A, B, "runtime/update.sh")
+        self.assertIn("re-checking with the updated script", self.upgrade())
+        self.assertEqual(self.record(), [["recorded", "v97.0.0"], ["delivered", "v97.0.2"], ["held", "v97.0.1", B],
+                                         ["held", "v97.0.0", A], ["removed", "v97.0.1", REMOVED]])
+
+    def lock(self, path, mode):
+        old = path.stat().st_mode
+        os.chmod(path, mode)
+        self.addCleanup(os.chmod, path, old)
+
+    def assert_stopped(self):
+        head = git(self.inst, "rev-parse", "HEAD")
+        code, out = self.apply()
+        self.assertEqual(code, 1, out)
+        self.assertIn("❌ Upgrade", out)
+        self.assertIn(RECORD, out)
+        self.assertNotIn("✅", out)
+        self.assertEqual(git(self.inst, "rev-parse", "HEAD"), head)
+
+    def test_a_record_that_cannot_be_replaced_stops_the_upgrade(self):
+        self.template("v97.0.1", A, B)
+        self.upgrade()
+        self.template("v97.0.2", A, B)
+        self.lock(self.inst / RECORD, 0o444)
+        self.lock(self.inst / "_meta", 0o555)
+        self.assert_stopped()
+        self.assertEqual(git(self.inst, "status", "--porcelain"), "")    # the files are put back
+
+    def test_a_record_that_cannot_be_written_stops_the_upgrade(self):
+        self.template("v97.0.1", A, B)
+        self.upgrade()
+        self.template("v97.0.2", A)                            # nothing to apply, only the record to write
+        self.lock(self.inst / RECORD, 0o444)
+        self.assert_stopped()
+
+    def test_a_write_protected_record_is_replaced_and_true(self):
+        self.template("v97.0.1", A, B)
+        self.upgrade()
+        os.chmod(self.inst / RECORD, 0o444)
+        self.template("v97.0.2", A, B)
+        self.upgrade()
+        self.assertIn(["delivered", "v97.0.2"], self.record())
+        self.owner_takes("v97.0.1", B)
+        self.assert_left_alone(B)
+
+    # What must not be asked: files the owner never touched (F13).
+    def test_a_file_that_is_new_in_a_later_release_is_delivered(self):
+        self.template("v97.0.1", A, B)
+        self.upgrade()
+        self.template("v97.0.2", add=ADDED)
+        self.assertEqual(self.for_review(self.upgrade()), [A])
+        self.assert_delivered(ADDED)
+
+    def test_a_file_an_upgrade_removed_returns_after_an_unrelated_commit(self):
+        self.template("v97.0.1", A, drop=REMOVED)
+        self.upgrade()
+        self.owner_writes("docs/n.md", "n\n")
+        self.template("v97.0.2", add=REMOVED)
+        self.assertEqual(self.for_review(self.upgrade()), [A])
+        self.assert_delivered(REMOVED)
+        self.assertNotIn("removed", [line[0] for line in self.record()])
+
+    def test_a_held_upgrade_by_an_older_update_sh_before_the_record_does_not_count_against_it(self):
+        git(self.inst, "commit", "-q", "--allow-empty", "-m",
+            "perma-upgrade: partial machinery update, 1 file(s) left for review (src)")
+        self.template("v97.0.1", A, B)
+        self.upgrade()
+        self.template("v97.0.2", B)
+        self.assertEqual(self.for_review(self.dry_run()), [A])
+
+    def test_a_source_with_no_tags_gets_a_record_too(self):
+        for repo in (self.src, self.inst):
+            git(repo, "tag", "-d", "v97.0.0")
+        self.owner_writes("_meta/VERSION", git(self.inst, "rev-parse", "HEAD~1").strip())   # before the edit of A
+        for label in ("one", "two"):
+            for rel in (A, B):
+                self.edit(self.src, rel, label)
+            git(self.src, "commit", "-qam", label)
+            self.assertEqual(self.for_review(self.upgrade()), [A])
+            self.assert_delivered(B)
+
+    def test_each_held_file_keeps_its_own_base(self):
+        self.template("v97.0.1", A, OWNER_REMOVED)             # a path that sorts after A
+        self.upgrade()
+        self.owner_edits(OWNER_REMOVED)
+        self.template("v97.0.2", OWNER_REMOVED)
+        self.assertEqual(self.for_review(self.upgrade()), [A, OWNER_REMOVED])
+        self.owner_takes("v97.0.1", OWNER_REMOVED)             # the edit is undone
+        self.assertEqual(self.for_review(self.dry_run()), [A])
+
+    def test_the_committed_record_counts_not_the_working_copy(self):
+        self.template("v97.0.1", A, B)
+        self.upgrade()
+        (self.inst / RECORD).unlink()
+        self.template("v97.0.2", B)
+        self.assertEqual(self.for_review(self.dry_run()), [A])
 
     def test_the_record_is_written_when_the_owner_ignores_the_meta_folder(self):
         self.owner_writes(".gitignore", (self.inst / ".gitignore").read_text() + "_meta/\n")
