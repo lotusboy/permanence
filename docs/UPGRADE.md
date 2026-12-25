@@ -19,7 +19,8 @@ Run it from a session with `~/permanence` set up. It:
 2. Shows you what machinery would change — file by file — before touching anything.
 3. Flags any machinery file you've customized that the new release also changed, and asks what you want
    to do about each one (take the new version, keep yours, or merge by hand). Nothing is silently
-   overwritten.
+   overwritten, with one exception: a file of yours whose text is exactly the copy in the release last
+   delivered counts as that release's copy, and later releases update or remove it like any other.
 4. Reads `CHANGELOG.md` for anything in the version range that might affect your own streams — a
    **Migration notes** section — and proposes concrete edits if any apply. These are proposed for you to
    accept, never applied automatically.

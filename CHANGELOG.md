@@ -32,8 +32,9 @@ just delivered looked like your change, and the next release that touched it hel
 upgrade had added was listed as yours, and stayed when a release removed it. An upgrade that holds a file
 back now also writes down what it did, in `_meta/UPGRADE-HELD`: the release it delivered, each file it
 held with the version that file is based on, and the files it removed. The next upgrade goes by that. A
-file you changed or removed since is listed for review, or kept, as before; that now includes a file such
-an upgrade added and you then removed, which used to come back. The other files are updated, or removed
+file you changed or removed since is listed for review, or kept, as before. That now includes a file such
+an upgrade added and you then removed, as long as the releases still ship it: if one release drops the
+file and a later one brings it back, it still returns without a question. The other files are updated, or removed
 when the release removes them. Choosing "Take theirs" ends the hold for that file. The upgrade that ends
 with nothing held deletes `_meta/UPGRADE-HELD` and records the new version.
 
