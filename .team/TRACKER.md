@@ -98,3 +98,4 @@ result gates: unit pass (1 file, 3 tests); test-moves pass (check exit 0: 3 pred
 result commits: 6416c5d (the workflow and its test, seal-code), 13d7135 (the mutation row), 9f597e1 (the changelog entry), this tracker commit.
 found-not-fixed: a test in `runtime/tests` that pins a file an upgrade does not deliver has no proper home (the shortcut above, marked in the test file).
 done: W6 built, 2026-12-25; not yet reviewed. Before the merge, the owner removes `install-matrix (macos-latest)` from the required checks. The two proofs on the CI host are still to be read.
+fix round 1: approved by the owner, 2026-12-25, for the first review's five findings (F1 to F5: 1 P1, 1 P2, 3 P3; findings.md in the record folder). Prediction: moves.prediction.fix1.json in the record folder (no key moves and no key is added; the three new tests get stricter and stay `pass`; baseline moves.measured.json), of the shape the owner approved in advance, 2026-12-25.
