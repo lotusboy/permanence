@@ -79,6 +79,13 @@ fi
 CURRENT=$(tr -d '[:space:]' 2>/dev/null < "$PERMA/_meta/VERSION" || echo "")
 [ -n "$CURRENT" ] || CURRENT="unknown"
 
+listed() {  # listed <path> <a list's paths>...: true when the path is one of them, whatever its name holds
+  local want="$1" p
+  shift
+  for p in "$@"; do [ "$p" = "$want" ] && return 0; done
+  return 1
+}
+
 # A failure must stop the run and say so; it must never be followed by a success line (review
 # 2026-12-04, S-3 and S-5). Before v1.17.5 a failed checkout was hidden by `|| true`: install.sh ran,
 # _meta/VERSION named the new release, and every file that never arrived was then listed as "yours"
@@ -99,12 +106,14 @@ stop_before_install() {  # stop_before_install <what failed> <git's message>
   # File by file. A working copy that matches the index was written by git (or removed by git rm):
   # take it back to HEAD, or delete it when HEAD has no such file (git added it). One that does not
   # match was never written: only the index changed, so unstaging is all it needs, and the file on
-  # disk (yours, or the old copy) is left alone.
+  # disk (yours, or the old copy) is left alone. A file of yours that already held the release's text
+  # (SAME_FILES, below) matches the index too, so it is asked about first: it was there before this run.
   local undone=0 stuck=()
   [ "${#files[@]}" -gt 0 ] && for f in "${files[@]}"; do
     written=0
     git -C "$PERMA" diff --quiet -- "$f" 2>/dev/null && written=1
     if git -C "$PERMA" restore --source=HEAD --staged -- "$f" 2>/dev/null; then
+      listed "$f" "${SAME_FILES[@]:-}" && continue
       if [ "$written" = 0 ]; then :
       elif git -C "$PERMA" cat-file -e "HEAD:$f" 2>/dev/null; then
         git -C "$PERMA" restore --source=HEAD --worktree -- "$f" 2>/dev/null || { stuck+=("$f"); continue; }
@@ -490,19 +499,57 @@ fi
 # A file of yours, never committed, at a path this release adds (review 2026-12-04, S-2). The checks
 # above compare commits only, so it read as "not changed" and the checkout below replaced it: its
 # content was lost for good, and the dry run listed the path as a plain addition. Now it is flagged
-# for review, unless it already holds exactly the release's content.
+# for review, unless it already holds exactly the release's content. That fact is kept (SAME_FILES):
+# after the checkout, nothing tells such a file from one git wrote, and a run that stops must leave it.
+#
+# To write a path, git also removes what is in its way, without a word: a file or a link where the path
+# needs a folder, and everything inside a folder where it needs a file (review 2026-12-24, S-3). So that
+# is asked first, of a path HEAD holds too: HEAD can hold a folder there, with files of yours inside.
+in_the_way() {  # in_the_way <path>: print what writing it would remove; false when there is nothing
+  local p="$1" f
+  while [ "$p" != "${p%/*}" ]; do
+    p="${p%/*}"
+    if [ -L "$PERMA/$p" ] || { [ -e "$PERMA/$p" ] && [ ! -d "$PERMA/$p" ]; }; then
+      printf '%s' "$p"
+      return 0
+    fi
+  done
+  [ -d "$PERMA/$1" ] && [ ! -L "$PERMA/$1" ] || return 1
+  # A folder: a file in it is yours unless this release removes it. If git cannot list the folder, the
+  # folder itself is in the way.
+  while IFS= read -r -d '' f; do
+    listed "$f" "${DELETED_FILES[@]:-}" && continue
+    printf '%s' "$f"
+    return 0
+  done < <(git -C "$PERMA" ls-files -z --cached --others -- "$1" 2>/dev/null || printf '%s\0' "$1")
+  return 1
+}
+BLOCKED=()
+SAME_FILES=()
 CLASHES=()
 for path in "${CHANGED_FILES[@]:-}"; do
   [ -n "$path" ] || continue
+  # A path in YOURS_FILES is not written, so nothing is in its way.
+  if ! listed "$path" "${YOURS_FILES[@]:-}" && blocker=$(in_the_way "$path"); then
+    BLOCKED+=("$path  (in the way: $blocker)")
+    listed "$path" "${CONFLICTS[@]:-}" || CONFLICTS+=("$path")
+    continue
+  fi
   git -C "$PERMA" cat-file -e "HEAD:$path" 2>/dev/null && continue      # tracked: handled above
   [ -e "$PERMA/$path" ] || [ -L "$PERMA/$path" ] || continue             # nothing of yours there
   if [ -f "$PERMA/$path" ] && [ ! -L "$PERMA/$path" ] \
      && [ "$(git -C "$PERMA" hash-object -- "$path" 2>/dev/null)" = "$(git -C "$PERMA" rev-parse -q --verify "$TARGET:$path" 2>/dev/null)" ]; then
-    continue                                                             # already the release's copy
+    SAME_FILES+=("$path")                                                # already the release's copy
+    continue
   fi
   CLASHES+=("$path")
   printf '%s\n' "${CONFLICTS[@]:-}" | grep -qxF -- "$path" || CONFLICTS+=("$path")
 done
+if [ "${#BLOCKED[@]}" -gt 0 ]; then
+  echo ""
+  echo "⚠️  ${#BLOCKED[@]} file(s) of this release cannot be written without removing what is in the way. They are flagged for review below, and what is in the way is left alone; move it before you take the release's copy:"
+  printf '  %s\n' "${BLOCKED[@]}"
+fi
 if [ "${#CLASHES[@]}" -gt 0 ]; then
   echo ""
   echo "⚠️  ${#CLASHES[@]} file(s) of yours, never committed, sit at a path this release adds. They are flagged for review below, not overwritten:"
