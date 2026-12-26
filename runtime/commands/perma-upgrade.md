@@ -48,6 +48,11 @@ git has never held. It has no starting version: compare the owner's file with th
 copy exists in git, **Take theirs** would lose it for good: before checking out the template's copy, move
 the owner's file somewhere they choose (or commit it first), and say where it went.
 
+A file `update.sh` lists with **(in the way: ...)** cannot be written while the file, link or folder named
+there stays where it is, and **Take theirs** by checkout would remove that without a word. So first move
+what is in the way somewhere the owner chooses (with `git mv` and a commit when git holds it), and say
+where it went.
+
 This is a discussion, not a menu dump — describe what actually changed in each version in plain terms so
 the owner can decide without reading a raw diff themselves, the same spirit as `/perma-consolidate-review`
 Phase 2. Record each decision; don't touch any file yet.
