@@ -29,7 +29,7 @@ set -uo pipefail
 # what git prints, and git prints by the owner's settings. So the settings found to change a reading are
 # fixed here (W8), for the three kinds of call whose reading they change: the log, the list of tags, and
 # the list of changed files. One of git's own defaults broke that list too: core.quotePath puts a name
-# that is not ASCII in quotes.
+# that is not ASCII in quotes. (That list is read with -z since W9, so git quotes no name in it now.)
 # Only those three, because git hands what -c sets on to every hook it runs, and an owner's hook must read
 # the repository as it always did (review of W8, F1). None of the three runs a hook. commit, checkout,
 # restore, add, rm, fetch and a diff of the working tree can. A new call that reads names, a log or a list
@@ -222,7 +222,15 @@ git -C "$PERMA" remote set-url --push _machinery DISABLED-private-notes-never-pu
 # old install that tagged something locally before ever pulling upstream's tags.
 git -C "$PERMA" fetch -q --force --tags _machinery "$BRANCH" || { echo "Fetch failed — check the URL/branch and your access to the repo."; exit 1; }
 
-LATEST_TAG=$(git -C "$PERMA" tag --merged FETCH_HEAD --sort=-v:refname 2>/dev/null | head -1)
+# The next two reads decide what is delivered and which version is recorded. When git cannot give the
+# list, an empty answer would read as "no release" or "nothing changed", so the run stops (W9).
+stop_unread() {  # stop_unread <what failed>: git's own message is already printed
+  echo "❌ Upgrade stopped: git could not $1 (git's message is above)." >&2
+  echo "   _meta/VERSION was not changed. Fix the cause, then run this again." >&2
+  exit 1
+}
+TAGS=$(git -C "$PERMA" tag --merged FETCH_HEAD --sort=-v:refname) || stop_unread "list the releases"
+LATEST_TAG="${TAGS%%$'\n'*}"
 # With no tag, the target is the fetched commit's id, never the name FETCH_HEAD: that name is recorded
 # as the version below, and on the next run it would mean whatever had just been fetched, so the
 # recorded version and the target would be one commit (review 2026-12-04, S-23).
@@ -230,17 +238,27 @@ TARGET="${LATEST_TAG:-$(git -C "$PERMA" rev-parse FETCH_HEAD)}"
 echo "installed: $CURRENT  →  latest: ${LATEST_TAG:-"(untagged, using $BRANCH HEAD, ${TARGET:0:12})"}"
 
 # --no-renames: a rename line has TWO tab-separated paths ("R100<TAB>old<TAB>new"), which the
-# `read -r status path` loop below took as one path containing a tab. Checkout of that path failed
+# loop below took as one path containing a tab. Checkout of that path failed
 # silently (`|| true`), so upstream's templates/*.md -> *.template.md rename never landed and nothing
 # said so. Without rename detection it arrives as D old + A new, and each half is handled normally.
-CHANGED=$(git -C "$PERMA" diff --no-renames --name-status HEAD "$TARGET" -- "${PATHS[@]}" 2>/dev/null)
+# -z: without it git puts a name that holds a double quote, a backslash, a tab or a line break in quotes,
+# and the quoted name is no file's name. Each status and each path is then an item of its own, and git's
+# exit status is sent as the last item, where a status would stand. No such item means it failed too.
+CHANGED=()   # one "<status><TAB><path>" each
+read_rc=1
+while IFS= read -r -d '' status; do
+  case "$status" in rc=*) read_rc="${status#rc=}"; break ;; esac
+  IFS= read -r -d '' path
+  CHANGED+=("$status"$'\t'"$path")
+done < <(git -C "$PERMA" diff --no-renames -z --name-status HEAD "$TARGET" -- "${PATHS[@]}"; printf 'rc=%s\0' "$?")
+[ "$read_rc" = 0 ] || stop_unread "list the files this release changes"
 
 # Deliberately no early-exit on CURRENT == LATEST_TAG alone — that string comparison is exactly
 # what let the tracked-path bug this file's own history records go undetected: _meta/VERSION can
 # claim the target while real content for a newly-tracked path still hasn't landed. Confirm
 # against the actual diff instead, every time; it's a cheap local git operation once already
 # fetched, not worth trusting a cached string to skip.
-if [ -z "$CHANGED" ]; then
+if [ "${#CHANGED[@]}" -eq 0 ]; then
   echo ""
   # Every tracked file already matches the release, but the recorded version may still be behind.
   # That is the state after a release whose changes all landed in the pass that updated update.sh
@@ -283,7 +301,7 @@ fi
 
 echo ""
 echo "Changed machinery files (HEAD..$TARGET):"
-echo "$CHANGED" | sed 's/^/  /'
+printf '  %s\n' "${CHANGED[@]}"
 
 # Individual changed files — everything below works file-by-file from here on, not by the
 # top-level PATHS entry a file happens to live under. The old design skipped an entire directory
@@ -411,8 +429,9 @@ CHANGED_FILES=()
 DELETED_FILES=()
 KEPT_FILES=()
 CONFLICTS=()
-while IFS=$'\t' read -r status path; do
-  [ -n "${path:-}" ] || continue
+for entry in "${CHANGED[@]}"; do
+  status="${entry%%$'\t'*}"
+  path="${entry#*$'\t'}"
   if [ "$status" = "D" ]; then
     # HEAD..TARGET shows a path as "D" whenever HEAD has it and TARGET does not — which is true both
     # when the template removed it AND when you added it yourself. Only the first is a deletion. A
@@ -439,7 +458,7 @@ while IFS=$'\t' read -r status path; do
   else
     CHANGED_FILES+=("$path")
   fi
-done <<< "$CHANGED"
+done
 
 if [ "${#KEPT_FILES[@]}" -gt 0 ]; then
   echo ""
