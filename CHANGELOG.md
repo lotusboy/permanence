@@ -14,6 +14,24 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [Unreleased]
+
+**Fixed: an upgrade no longer depends on your git settings, or on plain-letter file names.** `update.sh`
+reads what git prints, and some git settings change that. With signed commits and `log.showSignature` on,
+files you never touched were still called "customized locally". With `column.ui` set to `always`, the
+latest release was read wrongly. With `grep.patternType` changed, `update.sh` could go by an out-of-date
+record of the last upgrade. Two faults needed no setting. A file of your own with a letter such as "é" in
+its name, committed in a machinery folder such as `design/`, was taken for one the template had deleted,
+and `--apply` stopped there. And when an upgrade stopped after a release had renamed a file, the old copy
+was not put back. `update.sh` now fixes these settings for its own git calls; yours stay as they are.
+Also, when an upgrade puts the files in place but cannot commit them, it now prints the exact commands
+that finish the job. Before, following its advice could leave the earlier upgrade's record in force, and
+the next upgrade could then overwrite a file you had put back, without listing it.
+`runtime/tests/test_update_git_settings.py` and `runtime/tests/test_update_partial_upgrade.py` hold these
+cases. The upgrade that brings you this fix still runs your old `update.sh`. If it stops on a file of
+yours with such a name, move that file out of the machinery folders, commit, upgrade, then move it back.
+If you have one of these settings, turn it off for that one upgrade.
+
 ## [1.17.21] — an upgrade that held a file back no longer calls untouched files customised; a pull request's CI skips the macOS install check
 
 **Changed: a pull request's CI no longer runs the install check on macOS.** GitHub's macOS runners are
