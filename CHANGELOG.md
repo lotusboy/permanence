@@ -14,6 +14,26 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [Unreleased]
+
+**Fixed: an upgrade could delete a file of yours, or record a release it had not delivered.** To write a
+new file, git removes what is in its way, and `update.sh` did not look for that. If a release added
+`runtime/newdir/tool.sh` and you had a file or a link named `runtime/newdir`, `--apply` removed yours
+without a word. A file of yours in a folder that a release turns into a file would go the same way. Now
+the new file is held for review, the output names what is in the way, and yours stays. And when an
+upgrade stopped partway, it deleted a file of yours that was the same as the release's new file; now it
+leaves that file alone. Two more faults were in how `update.sh` reads git's lists. A wrong value in
+`diff.orderFile` or `tag.sort`, for example, makes git fail to list the changed files or the releases.
+`update.sh` took that for "nothing changed" or "no release". It could then record a version whose files
+never arrived, or deliver work that was not released yet. Now it stops and shows git's message. And a
+file of yours, committed in a machinery folder, with a double quote, a backslash, a tab or a line break
+in its name no longer stops `--apply`. `runtime/tests/test_update_untracked_files.py` and
+`runtime/tests/test_update_git_settings.py` hold these cases.
+
+The upgrade that brings you this fix still runs your old `update.sh`. If it stops on a file of yours with
+such a name, rename that file, or move it out of the machinery folders, and commit; then upgrade. You need
+to do that only once, and you can give the file its old name back afterwards.
+
 ## [1.17.22] — an upgrade no longer depends on your git settings, and a file name with a letter such as "é" no longer stops it
 
 **Fixed: four git settings, and a letter such as "é" in a file name, no longer break an upgrade.**
