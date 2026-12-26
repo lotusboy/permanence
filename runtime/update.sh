@@ -107,7 +107,8 @@ stop_before_install() {  # stop_before_install <what failed> <git's message>
   # take it back to HEAD, or delete it when HEAD has no such file (git added it). One that does not
   # match was never written: only the index changed, so unstaging is all it needs, and the file on
   # disk (yours, or the old copy) is left alone. A file of yours that already held the release's text
-  # (SAME_FILES, below) matches the index too, so it is asked about first: it was there before this run.
+  # (SAME_FILES, below) matches the index too, so it is asked about first, and only unstaged. When git
+  # failed while writing that very file, it is already gone, and nothing here brings it back.
   local undone=0 stuck=()
   [ "${#files[@]}" -gt 0 ] && for f in "${files[@]}"; do
     written=0
@@ -519,7 +520,9 @@ fi
 # above compare commits only, so it read as "not changed" and the checkout below replaced it: its
 # content was lost for good, and the dry run listed the path as a plain addition. Now it is flagged
 # for review, unless it already holds exactly the release's content. That fact is kept (SAME_FILES):
-# after the checkout, nothing tells such a file from one git wrote, and a run that stops must leave it.
+# after the checkout, nothing tells such a file from one git wrote, and a run that stops must not delete it.
+# It is still in the checkout's list: git removes it and writes the same text. If that very write fails,
+# the file is gone, and its text is left only in the release (review of W9, F3).
 #
 # To write a path, git also removes what is in its way, without a word: a file or a link where the path
 # needs a folder, and everything inside a folder where it needs a file (review 2026-12-24, S-3). So that
