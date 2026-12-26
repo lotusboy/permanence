@@ -50,8 +50,9 @@ the owner's file somewhere they choose (or commit it first), and say where it we
 
 A file `update.sh` lists with **(in the way: ...)** cannot be written while the file, link or folder named
 there stays where it is, and **Take theirs** by checkout would remove that without a word. So first move
-what is in the way somewhere the owner chooses (with `git mv` and a commit when git holds it), and say
-where it went.
+what is named somewhere the owner chooses (with `git mv` and a commit when git holds it), and say where it
+went. A name that ends in `/` is a folder: move all of it. Then run the dry run again, and take the
+release's copy only when the file is no longer listed as in the way.
 
 This is a discussion, not a menu dump — describe what actually changed in each version in plain terms so
 the owner can decide without reading a raw diff themselves, the same spirit as `/perma-consolidate-review`
