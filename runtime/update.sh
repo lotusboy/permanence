@@ -23,6 +23,15 @@
 # are deliberately NOT parsed here — reading and proposing those against your actual streams needs
 # judgment, which is /perma-upgrade's job, not this script's.
 set -uo pipefail
+# Every git call below runs through this function. The script reads what git prints, and git prints by
+# the owner's settings. So each setting a reading depends on is fixed here, for this script's calls only
+# (W8). Two of git's own defaults broke a reading too: core.quotePath puts a name that is not ASCII in
+# quotes, and diff.renames leaves the old name of a renamed file out of a list.
+git() {
+  command git -c log.showSignature=false -c log.showRoot=true -c grep.patternType=basic \
+    -c i18n.logOutputEncoding=UTF-8 -c core.quotePath=false -c column.ui=never -c column.tag=never \
+    -c diff.renames=false "$@"
+}
 PERMA="${PERMA_DIR:-$HOME/permanence}"
 BRANCH="${PERMA_UPDATE_BRANCH:-main}"
 SRC="${PERMA_UPDATE_SOURCE:-$(tr -d '[:space:]' < "$PERMA/runtime/.update-source" 2>/dev/null)}"
