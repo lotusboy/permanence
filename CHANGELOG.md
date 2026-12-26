@@ -14,7 +14,7 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
-## [Unreleased]
+## [1.17.21] — an upgrade that held a file back no longer calls untouched files customised; a pull request's CI skips the macOS install check
 
 **Changed: a pull request's CI no longer runs the install check on macOS.** GitHub's macOS runners are
 often short. Of 40 CI runs in December 2026, 17 had at least one macOS install job cancelled after 15
