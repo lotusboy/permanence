@@ -2,7 +2,8 @@
 reads what git prints, and git prints by the owner's settings. So every git call of the script runs
 through one function, which fixes the settings a reading depends on and keeps them away from the owner's
 hooks. Each case puts the setting in the test's own temporary home; the others need none, because git's
-defaults are enough. Standard library only; the fixture is shared with test_update_failures_reported.
+defaults are enough. W9: when git cannot give one of the two lists that decide what is delivered, the run
+stops; and no character in a committed file's name stops it. Standard library only; the fixture is shared with test_update_failures_reported.
 """
 import os
 import shutil
@@ -149,6 +150,53 @@ class GitSettings(Steps):
         os.utime(self.inst / B, (0, 0))                        # so that git refreshes its index in a diff
         self.upgrade()
         self.assertEqual(sorted(set(log.read_text().splitlines())), sorted(f"{name} " for name in names))
+
+    # W9: a list that git could not give is not an empty list. (f) to (h) of the work order.
+    def assert_stops(self, what, gits_message):
+        """The apply and the dry run both stop with git's message; nothing is recorded, committed or changed."""
+        before = git(self.inst, "rev-parse", "HEAD")
+        for how in (["--apply"], []):
+            p = subprocess.run(["bash", str(self.inst / "runtime" / "update.sh"), *how],
+                               capture_output=True, text=True, env=self.env)
+            self.assertEqual(self.recorded(), "v97.0.0", p.stdout + p.stderr)
+            self.assertEqual(git(self.inst, "rev-parse", "HEAD"), before, p.stdout + p.stderr)
+            self.assertEqual(git(self.inst, "status", "--porcelain"), "")
+            self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+            self.assertIn(f"Upgrade stopped: git could not {what}", p.stderr)
+            self.assertIn(gits_message, p.stderr)
+            self.assertNotIn("re-running install.sh", p.stdout)
+
+    def test_j_a_list_of_changed_files_that_git_cannot_give_stops_the_run(self):
+        self.template("v97.0.1", B)
+        self.owner_sets(diff_orderFile=str(self.home / "no-such-file"))
+        self.assert_stops("list the files this release changes", "no-such-file")
+
+    def test_k_a_list_of_releases_that_git_cannot_give_stops_the_run(self):
+        self.template("v97.0.1", B)
+        self.edit(self.src, B, "not released yet")
+        git(self.src, "commit", "-qam", "work after the release")
+        self.owner_sets(tag_sort="no-such-order")
+        self.assert_stops("list the releases", "no-such-order")
+
+    def test_l_an_owners_file_with_any_character_in_its_name(self):
+        """Characters git puts in quotes. A file system that refuses a name leaves that name out."""
+        mine = []
+        for name in ('my "best" idea.md', "back\\slash.md", "a\ttab.md", "two\nlines.md", "rc=0"):
+            try:
+                self.owner_writes(f"design/{name}", "the owner's own file\n")
+            except OSError:
+                continue
+            mine.append(f"design/{name}")
+        self.assertTrue(mine)
+        self.template("v97.0.1", B)
+        kept = self.dry_run().split("will be KEPT, not deleted:\n", 1)[-1]
+        for rel in mine:
+            self.assertIn(f"  {rel}\n", kept)
+        self.upgrade()
+        self.assert_delivered(B)
+        self.assertEqual(self.recorded(), "v97.0.1")
+        for rel in mine:
+            self.assertEqual((self.inst / rel).read_text(), "the owner's own file\n")
 
 
 if __name__ == "__main__":

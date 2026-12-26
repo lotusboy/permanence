@@ -3,14 +3,21 @@
 S-2: a file of the owner's, never committed, at a path a release adds was replaced by the checkout and
 lost; the dry run listed the path as a plain addition. S-7: the upgrade commit staged every untracked
 file under the machinery paths (a draft in design/, the per-install settings in runtime/) as
-"machinery refreshed". Standard library only; the fixture is shared with test_update_failures_reported.
+"machinery refreshed". W9: a file of the owner's in the way of a new file (at a parent path, or inside a
+folder the release turns into a file) was removed the same way, and a run that stopped partway deleted an
+owner's file that equals the release's copy. Standard library only; the fixture is shared with
+test_update_failures_reported.
 """
+import os
 import subprocess
 import unittest
 
 from runtime.tests.test_update_failures_reported import CHANGED, UpgradeFixture, git
 
 NEW = "runtime/added-by-release.md"
+PLACE = "runtime/newdir"                    # the owner's, where the release needs a folder
+UNDER = "runtime/newdir/tool.sh"            # what the release adds there
+MINE = "MY OWN NOTES\n"
 
 
 class UntrackedFilesLeftAlone(UpgradeFixture):
@@ -66,6 +73,91 @@ class UntrackedFilesLeftAlone(UpgradeFixture):
         code, out = self.apply()
         self.assertEqual(code, 0, out)
         self.assertIn("Already up to date", out)
+
+    # W9: what on disk would writing the release's file remove? (a) to (e) of the work order.
+    def on_disk(self, rel):
+        """What is at the path itself: a link's target, a file's text, or None for anything else."""
+        f = self.inst / rel
+        return os.readlink(f) if f.is_symlink() else f.read_text() if f.is_file() else None
+
+    def assert_held(self, path, in_the_way, version="v97.0.0"):
+        """What is in the way stays. The dry run and the apply name it and list the path for review."""
+        before = self.on_disk(in_the_way)
+        self.assertIsNotNone(before)
+        out = self.dry_run()
+        code, applied = self.apply()
+        self.assertEqual(self.on_disk(in_the_way), before, applied)
+        self.assertEqual(code, 0, applied)
+        for text in (out, applied):
+            self.assertIn(f"  {path}  (in the way: {in_the_way})\n", text)
+            self.assertIn(f"\n  {path}\n", text.split("need review before being applied", 1)[-1])
+            self.assertNotIn("never committed", text)
+        self.assertEqual(self.recorded(), version)
+
+    def release_adding_a_folder(self):
+        (self.src / PLACE).mkdir()
+        (self.src / UNDER).write_text("from the template\n")
+        self.release("v97.0.1")
+
+    def test_a_an_uncommitted_file_where_the_release_needs_a_folder_stays(self):
+        self.release_adding_a_folder()
+        (self.inst / PLACE).write_text(MINE)
+        self.assert_held(UNDER, PLACE)
+        # Once it is moved, the next run delivers the release.
+        (self.inst / PLACE).rename(self.inst / "runtime" / "moved.md")
+        code, out = self.apply()
+        self.assertEqual(code, 0, out)
+        self.assertEqual((self.inst / UNDER).read_text(), "from the template\n")
+        self.assertEqual(self.recorded(), "v97.0.1")
+
+    def test_b_a_committed_file_where_the_release_needs_a_folder_stays(self):
+        self.release_adding_a_folder()
+        (self.inst / PLACE).write_text(MINE)
+        git(self.inst, "add", "--", PLACE)
+        git(self.inst, "commit", "-qm", "owner: my notes")
+        self.assertIn(f"will be KEPT, not deleted:\n  {PLACE}\n", self.dry_run())
+        self.assert_held(UNDER, PLACE)
+        self.assertEqual(git(self.inst, "status", "--porcelain"), "")
+
+    def test_c_a_link_where_the_release_needs_a_folder_stays(self):
+        self.release_adding_a_folder()
+        elsewhere = self.inst.parent / "elsewhere"
+        elsewhere.mkdir()
+        (self.inst / PLACE).symlink_to(elsewhere)
+        self.assert_held(UNDER, PLACE)
+        self.assertEqual(list(elsewhere.iterdir()), [])
+
+    def test_d_a_file_in_a_folder_the_release_turns_into_a_file_stays(self):
+        """An uncommitted file, then the same file committed."""
+        self.release_adding_a_folder()
+        code, out = self.apply()
+        self.assertEqual(code, 0, out)
+        (self.src / UNDER).unlink()
+        (self.src / PLACE).rmdir()
+        (self.src / PLACE).write_text("a file now\n")
+        self.release("v97.0.2")
+        mine = f"{PLACE}/mine.md"
+        (self.inst / mine).write_text(MINE)
+        self.assert_held(PLACE, mine, version="v97.0.1")
+        git(self.inst, "add", "--", mine)
+        git(self.inst, "commit", "-qm", "owner: my notes")
+        self.assert_held(PLACE, mine, version="v97.0.1")
+
+    def test_e_a_run_that_stops_partway_leaves_an_equal_file_of_the_owners(self):
+        gone = "templates/QUESTIONS.template.md"
+        (self.src / gone).unlink()
+        self.release_adding("v97.0.1", "the same text\n")
+        (self.inst / NEW).write_text("the same text\n")
+        folder = (self.inst / gone).parent
+        self.addCleanup(os.chmod, folder, folder.stat().st_mode)
+        os.chmod(folder, 0o555)                                # git cannot remove a file in here
+        code, out = self.apply()
+        self.assertEqual(code, 1, out)
+        self.assertIn("Upgrade stopped: git could not remove the files this release deletes", out)
+        self.assertTrue((self.inst / NEW).exists(), "the owner's file is gone")
+        self.assertEqual((self.inst / NEW).read_text(), "the same text\n")
+        self.assertNotIn("put back as they were", out)         # it is the only file git had touched
+        self.assertEqual(git(self.inst, "status", "--porcelain"), f"?? {NEW}\n")
 
 
 if __name__ == "__main__":
