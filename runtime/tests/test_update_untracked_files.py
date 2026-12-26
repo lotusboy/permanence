@@ -109,6 +109,17 @@ class UntrackedFilesLeftAlone(UpgradeFixture):
         self.assertEqual(code, 0, out)
         self.assertEqual((self.inst / UNDER).read_text(), "from the template\n")
         self.assertEqual(self.recorded(), "v97.0.1")
+        # The owner takes it out again. The next release leaves it as it was, so nothing is written there
+        # and nothing is in the way.
+        git(self.inst, "rm", "-q", "--", UNDER)
+        git(self.inst, "commit", "-qm", "owner: remove")
+        (self.inst / PLACE).write_text(MINE)
+        self.release("v97.0.2", CHANGED)
+        self.assertNotIn("in the way", self.dry_run())
+        code, out = self.apply()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.recorded(), "v97.0.2")
+        self.assertEqual((self.inst / PLACE).read_text(), MINE)
 
     def test_b_a_committed_file_where_the_release_needs_a_folder_stays(self):
         self.release_adding_a_folder()
@@ -128,7 +139,7 @@ class UntrackedFilesLeftAlone(UpgradeFixture):
         self.assertEqual(list(elsewhere.iterdir()), [])
 
     def test_d_a_file_in_a_folder_the_release_turns_into_a_file_stays(self):
-        """An uncommitted file, then the same file committed."""
+        """A committed file, then the same file uncommitted. The release's own file there is not named."""
         self.release_adding_a_folder()
         code, out = self.apply()
         self.assertEqual(code, 0, out)
@@ -136,11 +147,13 @@ class UntrackedFilesLeftAlone(UpgradeFixture):
         (self.src / PLACE).rmdir()
         (self.src / PLACE).write_text("a file now\n")
         self.release("v97.0.2")
-        mine = f"{PLACE}/mine.md"
+        mine = f"{PLACE}/z-mine.md"                             # after tool.sh in git's list
         (self.inst / mine).write_text(MINE)
-        self.assert_held(PLACE, mine, version="v97.0.1")
         git(self.inst, "add", "--", mine)
         git(self.inst, "commit", "-qm", "owner: my notes")
+        self.assert_held(PLACE, mine, version="v97.0.1")
+        git(self.inst, "rm", "-q", "--cached", "--", mine)
+        git(self.inst, "commit", "-qm", "owner: no longer in git")
         self.assert_held(PLACE, mine, version="v97.0.1")
 
     def test_e_a_run_that_stops_partway_leaves_an_equal_file_of_the_owners(self):
