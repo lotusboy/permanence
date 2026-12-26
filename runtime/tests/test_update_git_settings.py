@@ -171,6 +171,33 @@ class GitSettings(Steps):
         self.owner_sets(diff_orderFile=str(self.home / "no-such-file"))
         self.assert_stops("list the files this release changes", "no-such-file")
 
+    def git_does(self, call, instead):
+        """update.sh's git does this instead for a call that holds these words. The test's own git does not."""
+        stub = self.inst.parent / "bin" / "git"
+        stub.write_text(f'#!/bin/sh\ncase "$*" in *"{call}"*) echo planted >&2; {instead} ;; esac\n'
+                        f'exec "{shutil.which("git")}" "$@"\n')
+        stub.chmod(0o755)
+
+    def test_m_a_list_of_changed_files_that_ends_early_or_with_any_failure_stops_the_run(self):
+        self.template("v97.0.1", B)
+        for instead in ("exit 1", "kill -9 $PPID; exit 1"):     # the second: no exit status is sent at all
+            with self.subTest(instead):
+                self.git_does("diff --no-renames -z --name-status", instead)
+                self.assert_stops("list the files this release changes", "planted")
+
+    def test_n_a_folder_git_cannot_list_is_in_the_way(self):
+        place = self.src / "runtime" / "n"
+        place.mkdir()
+        (place / "tool.sh").write_text("from the template\n")
+        self.release("v97.0.1")
+        self.upgrade()
+        (place / "tool.sh").unlink()
+        place.rmdir()
+        place.write_text("a file now\n")
+        self.release("v97.0.2")
+        self.git_does("ls-files -z --cached --others", "exit 128")
+        self.assertIn("\n  runtime/n  (in the way: runtime/n/)\n", self.dry_run())
+
     def test_k_a_list_of_releases_that_git_cannot_give_stops_the_run(self):
         self.template("v97.0.1", B)
         self.edit(self.src, B, "not released yet")

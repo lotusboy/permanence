@@ -165,18 +165,21 @@ class UntrackedFilesLeftAlone(UpgradeFixture):
     def test_e_a_run_that_stops_partway_leaves_an_equal_file_of_the_owners(self):
         gone = "templates/QUESTIONS.template.md"
         (self.src / gone).unlink()
+        also = "runtime/also-added.md"
+        (self.src / also).write_text("the same text\n")
         self.release_adding("v97.0.1", "the same text\n")
-        (self.inst / NEW).write_text("the same text\n")
+        for rel in (NEW, also):
+            (self.inst / rel).write_text("the same text\n")
         folder = (self.inst / gone).parent
         self.addCleanup(os.chmod, folder, folder.stat().st_mode)
         os.chmod(folder, 0o555)                                # git cannot remove a file in here
         code, out = self.apply()
         self.assertEqual(code, 1, out)
         self.assertIn("Upgrade stopped: git could not remove the files this release deletes", out)
-        self.assertTrue((self.inst / NEW).exists(), "the owner's file is gone")
-        self.assertEqual((self.inst / NEW).read_text(), "the same text\n")
-        self.assertNotIn("put back as they were", out)         # it is the only file git had touched
-        self.assertEqual(git(self.inst, "status", "--porcelain"), f"?? {NEW}\n")
+        for rel in (NEW, also):
+            self.assertEqual(self.on_disk(rel), "the same text\n", f"the owner's {rel} is gone")
+        self.assertNotIn("put back as they were", out)         # git had touched no other file
+        self.assertEqual(git(self.inst, "status", "--porcelain"), f"?? {NEW}\n?? {also}\n")
 
     # Review of W9, F1: only the first file in a folder was named, so moving it left the others to be lost.
     def move_what_is_named_and_take_the_release(self, committed):
@@ -209,6 +212,39 @@ class UntrackedFilesLeftAlone(UpgradeFixture):
 
     def test_g_a_committed_and_an_uncommitted_file_in_a_folder_in_the_way(self):
         self.move_what_is_named_and_take_the_release(committed=("one.md",))
+
+    # Review of W9, F6: what the script already did right, and no test held.
+    def test_h_an_ignored_file_in_a_folder_the_release_turns_into_a_file_stays(self):
+        self.release_turning_its_folder_into_a_file()
+        mine = f"{PLACE}/tool"                                  # the start of the release's tool.sh, on purpose
+        (self.inst / ".git" / "info" / "exclude").write_text(f"{mine}\n")
+        (self.inst / mine).write_text(MINE)
+        self.assert_held(PLACE, f"{PLACE}/", version="v97.0.1", mine=mine)
+
+    def test_i_a_file_two_folders_up_stays(self):
+        (self.src / PLACE / "deep").mkdir(parents=True)
+        (self.src / PLACE / "deep" / "tool.sh").write_text("from the template\n")
+        self.release("v97.0.1")
+        (self.inst / PLACE).write_text(MINE)
+        self.assert_held(f"{PLACE}/deep/tool.sh", PLACE)
+
+    def test_j_a_link_to_a_folder_at_the_exact_path_is_a_file_of_the_owners(self):
+        self.release_adding("v97.0.1", "from the template\n")
+        (self.inst / NEW).symlink_to(self.inst.parent)
+        out = self.dry_run()
+        self.assertIn(f"never committed, sit at a path this release adds. They are flagged for review below, "
+                      f"not overwritten:\n  {NEW}\n", out)
+        self.assertNotIn("in the way", out)
+        self.apply()
+        self.assertEqual(self.on_disk(NEW), str(self.inst.parent))
+
+    def test_k_a_path_already_in_review_is_listed_once(self):
+        self.release_adding_a_folder()
+        (self.inst / PLACE).write_text(MINE)
+        (self.inst / "_meta" / "VERSION").write_text("")        # no version: every file is in review
+        out = self.dry_run()
+        self.assertIn("in the way", out)
+        self.assertEqual(out.count(f"\n  {UNDER}\n"), 1, out)
 
 
 if __name__ == "__main__":
