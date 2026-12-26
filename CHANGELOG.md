@@ -14,7 +14,7 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
-## [Unreleased]
+## [1.17.22] — an upgrade no longer depends on your git settings, and a file name with a letter such as "é" no longer stops it
 
 **Fixed: four git settings, and a letter such as "é" in a file name, no longer break an upgrade.**
 `update.sh` reads what git prints, and some settings change that. With signed commits and
