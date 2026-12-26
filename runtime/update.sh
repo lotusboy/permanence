@@ -13,7 +13,9 @@
 # It only ever touches machinery paths (runtime/, .githooks/, templates/, SPEC/README/QUICKSTART/
 # CHANGELOG); it never touches your streams, _meta/REGISTRY, design notes, or gitignored runtime
 # state (logs, search index). A clean apply is committed to your Permanence's own
-# git history (so it's revertable) and updates _meta/VERSION.
+# git history (so it's revertable) and updates _meta/VERSION. An apply that holds files back for review
+# leaves _meta/VERSION as it is and writes _meta/UPGRADE-HELD, its record of what it delivered and what
+# it held, in the same commit; the record goes when nothing is held any more.
 #
 # Conflict detection: a machinery file is flagged, not overwritten, if YOUR history has touched it
 # since the version recorded in _meta/VERSION — i.e. you customized it. /perma-upgrade negotiates
@@ -23,6 +25,23 @@
 # are deliberately NOT parsed here — reading and proposing those against your actual streams needs
 # judgment, which is /perma-upgrade's job, not this script's.
 set -uo pipefail
+# Every git call below runs through this function: git -C "$PERMA" <subcommand> .... The script reads
+# what git prints, and git prints by the owner's settings. So the settings found to change a reading are
+# fixed here (W8), for the three kinds of call whose reading they change: the log, the list of tags, and
+# the list of changed files. One of git's own defaults broke that list too: core.quotePath puts a name
+# that is not ASCII in quotes.
+# Only those three, because git hands what -c sets on to every hook it runs, and an owner's hook must read
+# the repository as it always did (review of W8, F1). None of the three runs a hook. commit, checkout,
+# restore, add, rm, fetch and a diff of the working tree can. A new call that reads names, a log or a list
+# needs its own look here.
+git() {
+  case "${3:-} ${4:-}" in
+    "log "* | "tag "* | "diff --no-renames")
+      command git -c log.showSignature=false -c log.showRoot=true -c grep.patternType=basic \
+        -c i18n.logOutputEncoding=UTF-8 -c core.quotePath=false -c column.tag=never "$@" ;;
+    *) command git "$@" ;;
+  esac
+}
 PERMA="${PERMA_DIR:-$HOME/permanence}"
 BRANCH="${PERMA_UPDATE_BRANCH:-main}"
 SRC="${PERMA_UPDATE_SOURCE:-$(tr -d '[:space:]' < "$PERMA/runtime/.update-source" 2>/dev/null)}"
@@ -71,10 +90,11 @@ stop_before_install() {  # stop_before_install <what failed> <git's message>
   # git may have written some files before it failed. This run started with nothing staged and no
   # uncommitted machinery edit (the guard at the top), so every machinery file that now differs
   # from HEAD, staged or not, was changed by this run: put them back, so the next run starts clean.
+  # --no-renames: git otherwise leaves the old name of a renamed file out of the list.
   local f written files=()
   while IFS= read -r -d '' f; do files+=("$f"); done < <( {
-    git -C "$PERMA" diff -z --name-only HEAD -- "${PATHS[@]}" "$HELD_RECORD"
-    git -C "$PERMA" diff -z --cached --name-only -- "${PATHS[@]}" "$HELD_RECORD"
+    git -C "$PERMA" diff -z --no-renames --name-only HEAD -- "${PATHS[@]}" "$HELD_RECORD"
+    git -C "$PERMA" diff -z --no-renames --cached --name-only -- "${PATHS[@]}" "$HELD_RECORD"
   } 2>/dev/null | sort -zu)
   # File by file. A working copy that matches the index was written by git (or removed by git rm):
   # take it back to HEAD, or delete it when HEAD has no such file (git added it). One that does not
@@ -133,10 +153,29 @@ report_install() {  # returns 1 after explaining, when install.sh reported a fai
 }
 
 stop_uncommitted() {  # stop_uncommitted <what failed> <the message>
+  local paths=("${PATHS[@]}" _meta/VERSION) new_version=""
+  # .gitignore, when install.sh may have added lines to it and no edit of yours was open in it.
+  [ "${IGNORE_WAS_CLEAN:-0}" = 1 ] && paths+=(.gitignore)
+  # _meta/VERSION, when this run wrote it and git does not know the file: add -u passes over it.
+  [ -z "$(git -C "$PERMA" ls-files -- _meta/VERSION)" ] \
+    && [ "$(cat "$PERMA/_meta/VERSION" 2>/dev/null)" = "${LATEST_TAG:-$TARGET}" ] && new_version=1
   printf '%s\n' "$2" >&2
   echo "❌ Upgrade not committed: $1 failed (the message is above)." >&2
-  echo "   The release's files are in place in $PERMA but not committed. Fix the cause; then" >&2
-  echo "   git -C \"$PERMA\" status shows the changes: commit the machinery paths and _meta/VERSION," >&2
+  if [ -z "$new_version" ] && git -C "$PERMA" diff --quiet HEAD -- "${paths[@]}"; then
+    # Only the record was to be written. The earlier one stays in force: it still says what is in place.
+    echo "   There is nothing of this upgrade's to commit. Fix the cause, then run --apply again." >&2
+    exit 1
+  fi
+  echo "   What this upgrade changed is in place in $PERMA but not committed. Fix the cause." >&2
+  # Never a command that takes files git does not know (add -A), or changes nobody staged (commit -a):
+  # those can be yours. One path at a time: see the loop over PATHS near the end.
+  echo "   Then stage the machinery paths and _meta/VERSION (an error about a path you do not have does no harm):" >&2
+  echo "   for p in ${paths[*]}; do git -C \"$PERMA\" add -u -- \"\$p\"; done" >&2
+  [ -n "$new_version" ] && echo "   git -C \"$PERMA\" add -f -- _meta/VERSION" >&2
+  # Everything staged, never a list of paths: the removal of the earlier record is staged too, and an
+  # owner who left it out kept that record in force beside the new files (review of W7, F15).
+  echo "   Then commit everything that is staged (all of it is this upgrade's):" >&2
+  echo "   git -C \"$PERMA\" commit -m \"perma-upgrade: the release's files, committed by hand\"" >&2
   echo "   and run --apply again to check that nothing is left." >&2
   exit 1
 }
@@ -268,9 +307,12 @@ content_differs() {  # content_differs <ref-a> <ref-b> <path>: true when the pat
 #   held      <version> <path>   held back for review: your copy is still based on this version
 #   removed   <version> <path>   an upgrade removed it, with this version
 # A file of its own, not lines in _meta/VERSION: an older update.sh reads that whole file as one
-# version. With no record, or one that is not trusted, the recorded version decides, as it always did:
-# that may ask you about more files, never fewer. It is trusted only as this script left it, and only
-# while it says what is in place:
+# version. With no record, or one that is not trusted, the recorded version decides, as it always did.
+# That mostly asks you about more files, but not always, so distrust is not simply the safe side. It asks
+# about fewer in two cases: a file you put back to the recorded version's copy reads as untouched, and is
+# updated or removed unlisted; and a file that a held upgrade added and you removed reads as new, and
+# comes back unlisted. The record is trusted only as this script left it, and only while it says what is
+# in place:
 #   - the commit that last touched it is this script's own, by its subject. That alone proves little (you
 #     can write one), so it only ever adds a reason to distrust: what you removed is judged by the
 #     commits that touched the file, below, and "Take theirs" may be amended into that commit;
