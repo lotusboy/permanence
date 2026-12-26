@@ -9,6 +9,7 @@ owner's file that equals the release's copy. Standard library only; the fixture 
 test_update_failures_reported.
 """
 import os
+import re
 import subprocess
 import unittest
 
@@ -80,13 +81,14 @@ class UntrackedFilesLeftAlone(UpgradeFixture):
         f = self.inst / rel
         return os.readlink(f) if f.is_symlink() else f.read_text() if f.is_file() else None
 
-    def assert_held(self, path, in_the_way, version="v97.0.0"):
-        """What is in the way stays. The dry run and the apply name it and list the path for review."""
-        before = self.on_disk(in_the_way)
+    def assert_held(self, path, in_the_way, version="v97.0.0", mine=None):
+        """What is in the way stays. The dry run and the apply name it and list the path for review.
+        mine: the owner's file, when a folder (a name that ends in "/") is what is in the way."""
+        before = self.on_disk(mine or in_the_way)
         self.assertIsNotNone(before)
         out = self.dry_run()
         code, applied = self.apply()
-        self.assertEqual(self.on_disk(in_the_way), before, applied)
+        self.assertEqual(self.on_disk(mine or in_the_way), before, applied)
         self.assertEqual(code, 0, applied)
         for text in (out, applied):
             self.assertIn(f"  {path}  (in the way: {in_the_way})\n", text)
@@ -138,8 +140,7 @@ class UntrackedFilesLeftAlone(UpgradeFixture):
         self.assert_held(UNDER, PLACE)
         self.assertEqual(list(elsewhere.iterdir()), [])
 
-    def test_d_a_file_in_a_folder_the_release_turns_into_a_file_stays(self):
-        """A committed file, then the same file uncommitted. The release's own file there is not named."""
+    def release_turning_its_folder_into_a_file(self):
         self.release_adding_a_folder()
         code, out = self.apply()
         self.assertEqual(code, 0, out)
@@ -147,14 +148,19 @@ class UntrackedFilesLeftAlone(UpgradeFixture):
         (self.src / PLACE).rmdir()
         (self.src / PLACE).write_text("a file now\n")
         self.release("v97.0.2")
-        mine = f"{PLACE}/z-mine.md"                             # after tool.sh in git's list
+
+    def test_d_a_file_in_a_folder_the_release_turns_into_a_file_stays(self):
+        """A committed file, then the same file uncommitted. The release's own file there is not in the way."""
+        self.release_turning_its_folder_into_a_file()
+        self.assertNotIn("in the way", self.dry_run())
+        mine = f"{PLACE}/z-mine.md"
         (self.inst / mine).write_text(MINE)
         git(self.inst, "add", "--", mine)
         git(self.inst, "commit", "-qm", "owner: my notes")
-        self.assert_held(PLACE, mine, version="v97.0.1")
+        self.assert_held(PLACE, f"{PLACE}/", version="v97.0.1", mine=mine)
         git(self.inst, "rm", "-q", "--cached", "--", mine)
         git(self.inst, "commit", "-qm", "owner: no longer in git")
-        self.assert_held(PLACE, mine, version="v97.0.1")
+        self.assert_held(PLACE, f"{PLACE}/", version="v97.0.1", mine=mine)
 
     def test_e_a_run_that_stops_partway_leaves_an_equal_file_of_the_owners(self):
         gone = "templates/QUESTIONS.template.md"
@@ -171,6 +177,38 @@ class UntrackedFilesLeftAlone(UpgradeFixture):
         self.assertEqual((self.inst / NEW).read_text(), "the same text\n")
         self.assertNotIn("put back as they were", out)         # it is the only file git had touched
         self.assertEqual(git(self.inst, "status", "--porcelain"), f"?? {NEW}\n")
+
+    # Review of W9, F1: only the first file in a folder was named, so moving it left the others to be lost.
+    def move_what_is_named_and_take_the_release(self, committed):
+        """The steps of /perma-upgrade, to the letter, for two files in a folder where the release adds a file."""
+        (self.src / PLACE).write_text("from the template\n")
+        self.release("v97.0.1")
+        (self.inst / PLACE).mkdir()
+        mine = {name: f"mine: {name}\n" for name in ("one.md", "two.md")}
+        for name, text in mine.items():
+            (self.inst / PLACE / name).write_text(text)
+        for name in committed:
+            git(self.inst, "add", "--", f"{PLACE}/{name}")
+            git(self.inst, "commit", "-qm", "owner: my notes")
+        code, out = self.apply()
+        self.assertEqual(code, 0, out)
+        self.assertEqual({n: self.on_disk(f"{PLACE}/{n}") for n in mine}, mine)
+        named = re.search(rf"^  {PLACE}  \(in the way: (.*)\)$", self.dry_run(), re.M).group(1)
+        moved = self.inst / "moved"
+        (self.inst / named).rename(moved)
+        self.assertEqual({n: self.on_disk(f"moved/{n}") for n in mine}, mine, f"only {named} was named")
+        if committed:
+            git(self.inst, "commit", "-qam", "owner: move")
+        self.assertNotIn("in the way", self.dry_run())
+        git(self.inst, "checkout", "-q", "v97.0.1", "--", PLACE)
+        self.assertEqual(self.on_disk(PLACE), "from the template\n")
+        self.assertEqual({n: self.on_disk(f"moved/{n}") for n in mine}, mine)
+
+    def test_f_two_uncommitted_files_in_a_folder_in_the_way(self):
+        self.move_what_is_named_and_take_the_release(committed=())
+
+    def test_g_a_committed_and_an_uncommitted_file_in_a_folder_in_the_way(self):
+        self.move_what_is_named_and_take_the_release(committed=("one.md",))
 
 
 if __name__ == "__main__":

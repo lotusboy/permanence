@@ -534,11 +534,12 @@ in_the_way() {  # in_the_way <path>: print what writing it would remove; false w
     fi
   done
   [ -d "$PERMA/$1" ] && [ ! -L "$PERMA/$1" ] || return 1
-  # A folder: a file in it is yours unless this release removes it. If git cannot list the folder, the
-  # folder itself is in the way.
+  # A folder: a file in it is yours unless this release removes it. One such file is enough, and so is a
+  # folder git cannot list. The folder is what is printed, never one file in it: whoever moved only that
+  # file would lose the others to the checkout (review of W9, F1). The "/" says it is a folder.
   while IFS= read -r -d '' f; do
     listed "$f" "${DELETED_FILES[@]:-}" && continue
-    printf '%s' "$f"
+    printf '%s/' "$1"
     return 0
   done < <(git -C "$PERMA" ls-files -z --cached --others -- "$1" 2>/dev/null || printf '%s\0' "$1")
   return 1
