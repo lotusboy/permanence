@@ -532,6 +532,61 @@ class HeldRecord(Steps):
         self.lock(self.inst / RECORD, 0o444)
         self.assert_stopped()
 
+    # The advice printed when the files have landed and the commit has not, followed to the letter (W8).
+    def follow_the_advice(self, fault, what_failed, mend):
+        """v97.0.2 meets the fault while its install.sh runs. The owner mends that, then runs each command."""
+        script = self.src / "runtime/install.sh"
+        script.write_text(script.read_text().replace("set -u\n", f'set -u\n[ -e "$HOME/fault" ] && {fault}\n', 1))
+        self.template("v97.0.2", A, B)
+        flag = self.inst.parent / "home" / "fault"
+        flag.write_text("")
+        code, out = self.apply()
+        flag.unlink()
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("✅", out)
+        self.assertIn(f"❌ Upgrade not committed: {what_failed} failed", out)
+        self.assert_delivered(B)
+        mend()
+        for line in out.split("❌ Upgrade not committed")[1].splitlines():
+            if line.strip().startswith(("git -C ", "for ")):
+                subprocess.run(line, shell=True, capture_output=True, env=self.env)
+        self.assertEqual(git(self.inst, "status", "--porcelain"), "")    # everything is committed
+        self.assertIsNone(self.record())
+
+    def the_record_cannot_be_written(self):
+        self.follow_the_advice('mkdir "$PERMA_DIR/_meta/UPGRADE-HELD"', f"writing {RECORD}", (self.inst / RECORD).rmdir)
+
+    def git_add_fails(self):
+        lock = self.inst / ".git" / "index.lock"
+        self.follow_the_advice(': > "$PERMA_DIR/.git/index.lock"', "git add", lock.unlink)
+
+    def test_the_advice_after_a_failed_record_write_leaves_no_earlier_record(self):
+        self.template("v97.0.1", A, B)
+        self.upgrade()
+        self.the_record_cannot_be_written()
+        self.owner_takes("v97.0.1", B)
+        self.assert_left_alone(B)
+
+    def test_the_advice_after_a_failed_record_write_on_a_first_held_upgrade(self):
+        self.template("v97.0.1", A, B)                         # never installed, so there is no record yet
+        self.the_record_cannot_be_written()
+        self.owner_takes("v97.0.1", B)
+        self.assert_left_alone(B)
+
+    def test_the_advice_after_a_failed_git_add_leaves_no_earlier_record(self):
+        self.template("v97.0.1", A, B)
+        self.upgrade()
+        self.git_add_fails()
+        self.owner_takes("v97.0.1", B)
+        self.assert_left_alone(B)
+
+    def test_the_advice_after_a_failed_git_add_commits_the_version_too(self):
+        self.template("v97.0.1", A, B)
+        self.upgrade()
+        self.owner_takes("v97.0.1", A)                         # nothing is held any more
+        self.git_add_fails()
+        self.assertEqual(git(self.inst, "show", "HEAD:_meta/VERSION"), "v97.0.2")
+
     def test_a_write_protected_record_is_replaced_and_true(self):
         self.template("v97.0.1", A, B)
         self.upgrade()
