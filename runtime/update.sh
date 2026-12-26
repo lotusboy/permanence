@@ -25,14 +25,22 @@
 # are deliberately NOT parsed here — reading and proposing those against your actual streams needs
 # judgment, which is /perma-upgrade's job, not this script's.
 set -uo pipefail
-# Every git call below runs through this function. The script reads what git prints, and git prints by
-# the owner's settings. So each setting a reading depends on is fixed here, for this script's calls only
-# (W8). Two of git's own defaults broke a reading too: core.quotePath puts a name that is not ASCII in
-# quotes, and diff.renames leaves the old name of a renamed file out of a list.
+# Every git call below runs through this function: git -C "$PERMA" <subcommand> .... The script reads
+# what git prints, and git prints by the owner's settings. So the settings found to change a reading are
+# fixed here (W8), for the three kinds of call whose reading they change: the log, the list of tags, and
+# the list of changed files. One of git's own defaults broke that list too: core.quotePath puts a name
+# that is not ASCII in quotes.
+# Only those three, because git hands what -c sets on to every hook it runs, and an owner's hook must read
+# the repository as it always did (review of W8, F1). None of the three runs a hook. commit, checkout,
+# restore, add, rm, fetch and a diff of the working tree can. A new call that reads names, a log or a list
+# needs its own look here.
 git() {
-  command git -c log.showSignature=false -c log.showRoot=true -c grep.patternType=basic \
-    -c i18n.logOutputEncoding=UTF-8 -c core.quotePath=false -c column.ui=never -c column.tag=never \
-    -c diff.renames=false "$@"
+  case "${3:-} ${4:-}" in
+    "log "* | "tag "* | "diff --no-renames")
+      command git -c log.showSignature=false -c log.showRoot=true -c grep.patternType=basic \
+        -c i18n.logOutputEncoding=UTF-8 -c core.quotePath=false -c column.tag=never "$@" ;;
+    *) command git "$@" ;;
+  esac
 }
 PERMA="${PERMA_DIR:-$HOME/permanence}"
 BRANCH="${PERMA_UPDATE_BRANCH:-main}"
@@ -82,10 +90,11 @@ stop_before_install() {  # stop_before_install <what failed> <git's message>
   # git may have written some files before it failed. This run started with nothing staged and no
   # uncommitted machinery edit (the guard at the top), so every machinery file that now differs
   # from HEAD, staged or not, was changed by this run: put them back, so the next run starts clean.
+  # --no-renames: git otherwise leaves the old name of a renamed file out of the list.
   local f written files=()
   while IFS= read -r -d '' f; do files+=("$f"); done < <( {
-    git -C "$PERMA" diff -z --name-only HEAD -- "${PATHS[@]}" "$HELD_RECORD"
-    git -C "$PERMA" diff -z --cached --name-only -- "${PATHS[@]}" "$HELD_RECORD"
+    git -C "$PERMA" diff -z --no-renames --name-only HEAD -- "${PATHS[@]}" "$HELD_RECORD"
+    git -C "$PERMA" diff -z --no-renames --cached --name-only -- "${PATHS[@]}" "$HELD_RECORD"
   } 2>/dev/null | sort -zu)
   # File by file. A working copy that matches the index was written by git (or removed by git rm):
   # take it back to HEAD, or delete it when HEAD has no such file (git added it). One that does not
@@ -144,15 +153,25 @@ report_install() {  # returns 1 after explaining, when install.sh reported a fai
 }
 
 stop_uncommitted() {  # stop_uncommitted <what failed> <the message>
+  local paths=("${PATHS[@]}" _meta/VERSION) new_version=""
+  # .gitignore, when install.sh may have added lines to it and no edit of yours was open in it.
+  [ "${IGNORE_WAS_CLEAN:-0}" = 1 ] && paths+=(.gitignore)
+  # _meta/VERSION, when this run wrote it and git does not know the file: add -u passes over it.
+  [ -z "$(git -C "$PERMA" ls-files -- _meta/VERSION)" ] \
+    && [ "$(cat "$PERMA/_meta/VERSION" 2>/dev/null)" = "${LATEST_TAG:-$TARGET}" ] && new_version=1
   printf '%s\n' "$2" >&2
   echo "❌ Upgrade not committed: $1 failed (the message is above)." >&2
-  echo "   The release's files are in place in $PERMA but not committed. Fix the cause." >&2
-  # Everything is staged by the time the record is written, the last step. At an earlier stop some of it
-  # may not be. add -u, one path at a time: see the loop over PATHS near the end.
-  if [ "$1" != "writing $HELD_RECORD" ]; then
-    echo "   Then stage the machinery paths and _meta/VERSION (an error about a path you do not have does no harm):" >&2
-    echo "   for p in ${PATHS[*]} _meta/VERSION; do git -C \"$PERMA\" add -u -- \"\$p\"; done" >&2
+  if [ -z "$new_version" ] && git -C "$PERMA" diff --quiet HEAD -- "${paths[@]}"; then
+    # Only the record was to be written. The earlier one stays in force: it still says what is in place.
+    echo "   There is nothing of this upgrade's to commit. Fix the cause, then run --apply again." >&2
+    exit 1
   fi
+  echo "   What this upgrade changed is in place in $PERMA but not committed. Fix the cause." >&2
+  # Never a command that takes files git does not know (add -A), or changes nobody staged (commit -a):
+  # those can be yours. One path at a time: see the loop over PATHS near the end.
+  echo "   Then stage the machinery paths and _meta/VERSION (an error about a path you do not have does no harm):" >&2
+  echo "   for p in ${paths[*]}; do git -C \"$PERMA\" add -u -- \"\$p\"; done" >&2
+  [ -n "$new_version" ] && echo "   git -C \"$PERMA\" add -f -- _meta/VERSION" >&2
   # Everything staged, never a list of paths: the removal of the earlier record is staged too, and an
   # owner who left it out kept that record in force beside the new files (review of W7, F15).
   echo "   Then commit everything that is staged (all of it is this upgrade's):" >&2
