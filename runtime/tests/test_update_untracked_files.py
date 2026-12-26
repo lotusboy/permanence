@@ -244,7 +244,7 @@ class UntrackedFilesLeftAlone(UpgradeFixture):
         (self.inst / "_meta" / "VERSION").write_text("")        # no version: every file is in review
         out = self.dry_run()
         self.assertIn("in the way", out)
-        self.assertEqual(out.count(f"\n  {UNDER}\n"), 1, out)
+        self.assertEqual(out.splitlines().count(f"  {UNDER}"), 1, out)
 
 
 if __name__ == "__main__":
