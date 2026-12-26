@@ -533,11 +533,20 @@ class HeldRecord(Steps):
         self.assert_stopped()
 
     # The advice printed when the files have landed and the commit has not, followed to the letter (W8).
-    def follow_the_advice(self, fault, what_failed, mend):
-        """v97.0.2 meets the fault while its install.sh runs. The owner mends that, then runs each command."""
+    LOCK = ': > "$PERMA_DIR/.git/index.lock"'
+    OWNERS_WORK = [" M notes/log.md", "?? design/mine.md"]     # an open edit, a file never committed
+
+    def install_meets(self, fault):
+        """From the next release on, install.sh runs the fault, but only while advice() says so."""
         script = self.src / "runtime/install.sh"
-        script.write_text(script.read_text().replace("set -u\n", f'set -u\n[ -e "$HOME/fault" ] && {fault}\n', 1))
-        self.template("v97.0.2", A, B)
+        script.write_text(script.read_text().replace("set -u\n", f'set -u\n[ -e "$HOME/fault" ] && {{ {fault}; }}\n', 1))
+
+    def advice(self, what_failed):
+        """The upgrade stops, with the owner's own work open beside it. The lines after the failure."""
+        (self.inst / "notes").mkdir()
+        self.owner_writes("notes/log.md", "a log\n")
+        self.edit(self.inst, "notes/log.md", "half a thought")
+        (self.inst / "design/mine.md").write_text("never committed\n")
         flag = self.inst.parent / "home" / "fault"
         flag.write_text("")
         code, out = self.apply()
@@ -545,20 +554,35 @@ class HeldRecord(Steps):
         self.assertEqual(code, 1, out)
         self.assertNotIn("✅", out)
         self.assertIn(f"❌ Upgrade not committed: {what_failed} failed", out)
-        self.assert_delivered(B)
+        return out.split("❌ Upgrade not committed")[1].splitlines()
+
+    def commands(self, advice):
+        return [line for line in advice if line.strip().startswith(("git -C ", "for "))]
+
+    def follow_the_advice(self, what_failed, mend, owners=OWNERS_WORK):
+        """The owner mends the fault, then runs each printed command. Only the owner's work stays open."""
+        advice = self.advice(what_failed)
         mend()
-        for line in out.split("❌ Upgrade not committed")[1].splitlines():
-            if line.strip().startswith(("git -C ", "for ")):
-                subprocess.run(line, shell=True, capture_output=True, env=self.env)
-        self.assertEqual(git(self.inst, "status", "--porcelain"), "")    # everything is committed
-        self.assertIsNone(self.record())
+        for line in self.commands(advice):
+            subprocess.run(line, shell=True, capture_output=True, env=self.env)
+        self.assertEqual(git(self.inst, "status", "--porcelain").splitlines(), owners)
 
     def the_record_cannot_be_written(self):
-        self.follow_the_advice('mkdir "$PERMA_DIR/_meta/UPGRADE-HELD"', f"writing {RECORD}", (self.inst / RECORD).rmdir)
+        self.install_meets('mkdir "$PERMA_DIR/_meta/UPGRADE-HELD"')
+        self.template("v97.0.2", A, B)
+        self.follow_the_advice(f"writing {RECORD}", (self.inst / RECORD).rmdir)
+        self.assert_delivered(B)
+        self.assertIsNone(self.record())
+
+    def unlock(self):
+        (self.inst / ".git" / "index.lock").unlink()
 
     def git_add_fails(self):
-        lock = self.inst / ".git" / "index.lock"
-        self.follow_the_advice(': > "$PERMA_DIR/.git/index.lock"', "git add", lock.unlink)
+        self.install_meets(self.LOCK)
+        self.template("v97.0.2", A, B)
+        self.follow_the_advice("git add", self.unlock)
+        self.assert_delivered(B)
+        self.assertIsNone(self.record())
 
     def test_the_advice_after_a_failed_record_write_leaves_no_earlier_record(self):
         self.template("v97.0.1", A, B)
@@ -586,6 +610,78 @@ class HeldRecord(Steps):
         self.owner_takes("v97.0.1", A)                         # nothing is held any more
         self.git_add_fails()
         self.assertEqual(git(self.inst, "show", "HEAD:_meta/VERSION"), "v97.0.2")
+
+    def test_the_advice_after_a_failed_git_add_covers_the_lines_install_sh_added_to_gitignore(self):
+        ignore = (self.inst / ".gitignore").read_text()
+        self.owner_writes(".gitignore", ignore.replace(".pytest_cache/\n", ""))
+        self.install_meets(self.LOCK)
+        self.template("v97.0.1", B)
+        self.follow_the_advice("git add", self.unlock)
+        self.assertIn(".pytest_cache/\n", git(self.inst, "show", "HEAD:.gitignore"))
+
+    def test_the_advice_leaves_the_owners_open_edit_of_gitignore_alone(self):
+        self.edit(self.inst, ".gitignore", "half-a-rule")
+        self.install_meets(self.LOCK)
+        self.template("v97.0.1", B)
+        self.follow_the_advice("git add", self.unlock, [" M .gitignore", *self.OWNERS_WORK])
+
+    def the_owner_stops_tracking_the_version(self):
+        git(self.inst, "rm", "-q", "--cached", "_meta/VERSION")
+        git(self.inst, "commit", "-qm", "owner: stop tracking the version")
+
+    def test_the_advice_after_a_failed_git_add_of_a_version_git_does_not_know(self):
+        self.the_owner_stops_tracking_the_version()
+        self.install_meets(self.LOCK)
+        self.template("v97.0.1", B)
+        self.follow_the_advice("git add", self.unlock)
+        self.assertEqual(git(self.inst, "show", "HEAD:_meta/VERSION"), "v97.0.1")
+
+    def test_the_advice_never_commits_a_version_file_the_upgrade_did_not_write(self):
+        self.the_owner_stops_tracking_the_version()
+        self.install_meets(self.LOCK)
+        self.template("v97.0.1", A, B)                         # A is held, so the version stays
+        self.follow_the_advice("git add", self.unlock, [" M notes/log.md", "?? _meta/VERSION", "?? design/mine.md"])
+
+    def test_the_advice_after_a_failed_removal_of_the_record_stages_first(self):
+        self.install_meets(f'chmod 555 "$PERMA_DIR/_meta"; chmod +x "$PERMA_DIR/{B}"')
+        self.template("v97.0.1", A, B)
+        self.upgrade()
+        self.owner_takes("v97.0.1", A)                         # nothing is held any more: the record goes
+        self.addCleanup(os.chmod, self.inst / "_meta", 0o755)
+        self.follow_the_advice(f"removing {RECORD}", lambda: os.chmod(self.inst / "_meta", 0o755))
+        self.assertEqual(git(self.inst, "show", "HEAD:_meta/VERSION"), "v97.0.1")
+        self.template("v97.0.2", B)
+        self.assertEqual(self.for_review(self.upgrade()), [])
+        self.assertIsNone(self.record())
+
+    def assert_only_a_new_run_is_advised(self, what_failed):
+        advice = self.advice(what_failed)
+        self.assertEqual(self.commands(advice), [])
+        self.assertNotIn("in place", "\n".join(advice))
+        self.assertIn("--apply again", "\n".join(advice))
+
+    def nothing_to_apply(self):
+        self.template("v97.0.1", A, B)
+        self.upgrade()
+        self.template("v97.0.2", A)
+
+    def test_the_advice_when_nothing_was_applied_and_the_record_cannot_be_written(self):
+        self.nothing_to_apply()
+        self.lock(self.inst / RECORD, 0o444)
+        before = self.record()
+        self.assert_only_a_new_run_is_advised(f"writing {RECORD}")
+        self.assertEqual(self.record(), before)                # it still says what is in place
+        os.chmod(self.inst / RECORD, 0o644)
+        self.upgrade()
+        self.assertIn(["delivered", "v97.0.2"], self.record())
+
+    def test_the_advice_when_nothing_was_applied_and_git_add_fails(self):
+        self.install_meets(self.LOCK)
+        self.nothing_to_apply()
+        self.assert_only_a_new_run_is_advised("git add")
+        self.unlock()
+        self.upgrade()
+        self.assertIn(["delivered", "v97.0.2"], self.record())
 
     def test_a_write_protected_record_is_replaced_and_true(self):
         self.template("v97.0.1", A, B)

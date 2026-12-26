@@ -1,8 +1,8 @@
-"""update.sh gives the same upgrade whatever the owner's git settings and file names (W8). It reads what
-git prints, and git prints by the owner's settings. So every git call of the script runs through one
-function that fixes the settings its reading depends on. Each case puts the setting in the test's own
-temporary home. Two cases need no setting: git's defaults were enough to break the reading. Standard
-library only; the fixture is shared with test_update_failures_reported.
+"""These git settings, and a file name that is not ASCII, do not change what an upgrade does (W8). update.sh
+reads what git prints, and git prints by the owner's settings. So every git call of the script runs
+through one function, which fixes the settings a reading depends on and keeps them away from the owner's
+hooks. Each case puts the setting in the test's own temporary home; the others need none, because git's
+defaults are enough. Standard library only; the fixture is shared with test_update_failures_reported.
 """
 import os
 import shutil
@@ -39,9 +39,8 @@ class GitSettings(Steps):
         self.upgrade()
         self.assert_delivered(B)
 
-    def test_b_an_older_update_sh_is_seen_whatever_kind_of_pattern_grep_reads(self):
+    def an_older_update_sh_is_seen(self):
         """The older script delivered v97.0.2 and left the record of v97.0.1 behind, so it is not used."""
-        self.owner_sets(grep_patternType="extended")
         self.owner_edits(A)
         self.template("v97.0.1", A, B)
         self.upgrade()
@@ -53,15 +52,28 @@ class GitSettings(Steps):
         self.template("v97.0.3", B)
         self.assert_left_alone(B)
 
-    def test_c_the_latest_release_when_git_prints_lists_in_columns(self):
+    def test_b_an_older_update_sh_is_seen_whatever_kind_of_pattern_grep_reads(self):
+        self.owner_sets(grep_patternType="extended")
+        self.an_older_update_sh_is_seen()
+
+    def test_b_an_older_update_sh_is_seen_with_extended_patterns_on(self):
+        self.owner_sets(grep_extendedRegexp="true")
+        self.an_older_update_sh_is_seen()
+
+    def the_latest_release_is_named_and_delivered(self):
         self.template("v97.0.1", B)
-        for name in ("column_ui", "column_tag"):
-            with self.subTest(name):
-                self.owner_sets(**{name: "always"})
-                self.assertIn("latest: v97.0.1\n", self.dry_run())
+        self.assertIn("latest: v97.0.1\n", self.dry_run())
         self.upgrade()
         self.assert_delivered(B)
         self.assertEqual(self.recorded(), "v97.0.1")
+
+    def test_c_the_latest_release_when_git_prints_lists_in_columns(self):
+        self.owner_sets(column_ui="always")
+        self.the_latest_release_is_named_and_delivered()
+
+    def test_c_the_latest_release_when_git_prints_tags_in_columns(self):
+        self.owner_sets(column_tag="always")
+        self.the_latest_release_is_named_and_delivered()
 
     def test_d_an_owners_file_whose_name_is_not_ascii(self):
         mine = "design/café.md"
@@ -107,6 +119,36 @@ class GitSettings(Steps):
         git(self.inst, "reset", "-q", "--hard", root)
         self.template("v97.0.2", add=REMOVED)
         self.assertEqual(self.for_review(self.dry_run()), [A])
+
+    # What the script fixes for its own reading must not reach the owner's hooks (review of W8, F1).
+    def test_h_the_people_rule_hook_still_reads_a_renamed_document_as_renamed(self):
+        """The owner already has the flagged line; the release only renames its file."""
+        old, new = "docs/flagged.md", "docs/renamed.md"
+        (self.src / old).write_text("filler\n" * 40 + "he is lazy\n")
+        self.release("v97.0.1")
+        git(self.inst, "fetch", "-q", "--tags", str(self.src))
+        git(self.inst, "reset", "-q", "--hard", "v97.0.1")
+        (self.src / old).rename(self.src / new)
+        self.release("v97.0.2")
+        self.upgrade()
+        self.assert_delivered(new)
+        self.assertEqual(git(self.inst, "status", "--porcelain"), "")
+
+    def test_i_no_hook_gets_a_setting_from_the_script(self):
+        log = self.home / "hooks.log"
+        names = ("prepare-commit-msg", "commit-msg", "post-commit", "post-checkout", "post-index-change",
+                 "reference-transaction")
+        self.owner_edits(A)
+        self.template("v97.0.1", A, B, drop=REMOVED)
+        self.template("v97.0.2", B, C)
+        for name in names:
+            hook = self.inst / ".githooks" / name
+            hook.write_text(f'#!/bin/sh\necho "{name} $GIT_CONFIG_PARAMETERS" >> "{log}"\n')
+            hook.chmod(0o755)
+        git(self.inst, "config", "core.hooksPath", ".githooks")
+        os.utime(self.inst / B, (0, 0))                        # so that git refreshes its index in a diff
+        self.upgrade()
+        self.assertEqual(sorted(set(log.read_text().splitlines())), sorted(f"{name} " for name in names))
 
 
 if __name__ == "__main__":
