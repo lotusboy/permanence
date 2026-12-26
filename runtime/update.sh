@@ -13,7 +13,9 @@
 # It only ever touches machinery paths (runtime/, .githooks/, templates/, SPEC/README/QUICKSTART/
 # CHANGELOG); it never touches your streams, _meta/REGISTRY, design notes, or gitignored runtime
 # state (logs, search index). A clean apply is committed to your Permanence's own
-# git history (so it's revertable) and updates _meta/VERSION.
+# git history (so it's revertable) and updates _meta/VERSION. An apply that holds files back for review
+# leaves _meta/VERSION as it is and writes _meta/UPGRADE-HELD, its record of what it delivered and what
+# it held, in the same commit; the record goes when nothing is held any more.
 #
 # Conflict detection: a machinery file is flagged, not overwritten, if YOUR history has touched it
 # since the version recorded in _meta/VERSION — i.e. you customized it. /perma-upgrade negotiates
@@ -144,8 +146,17 @@ report_install() {  # returns 1 after explaining, when install.sh reported a fai
 stop_uncommitted() {  # stop_uncommitted <what failed> <the message>
   printf '%s\n' "$2" >&2
   echo "❌ Upgrade not committed: $1 failed (the message is above)." >&2
-  echo "   The release's files are in place in $PERMA but not committed. Fix the cause; then" >&2
-  echo "   git -C \"$PERMA\" status shows the changes: commit the machinery paths and _meta/VERSION," >&2
+  echo "   The release's files are in place in $PERMA but not committed. Fix the cause." >&2
+  # Everything is staged by the time the record is written, the last step. At an earlier stop some of it
+  # may not be. add -u, one path at a time: see the loop over PATHS near the end.
+  if [ "$1" != "writing $HELD_RECORD" ]; then
+    echo "   Then stage the machinery paths and _meta/VERSION (an error about a path you do not have does no harm):" >&2
+    echo "   for p in ${PATHS[*]} _meta/VERSION; do git -C \"$PERMA\" add -u -- \"\$p\"; done" >&2
+  fi
+  # Everything staged, never a list of paths: the removal of the earlier record is staged too, and an
+  # owner who left it out kept that record in force beside the new files (review of W7, F15).
+  echo "   Then commit everything that is staged (all of it is this upgrade's):" >&2
+  echo "   git -C \"$PERMA\" commit -m \"perma-upgrade: the release's files, committed by hand\"" >&2
   echo "   and run --apply again to check that nothing is left." >&2
   exit 1
 }
@@ -277,9 +288,12 @@ content_differs() {  # content_differs <ref-a> <ref-b> <path>: true when the pat
 #   held      <version> <path>   held back for review: your copy is still based on this version
 #   removed   <version> <path>   an upgrade removed it, with this version
 # A file of its own, not lines in _meta/VERSION: an older update.sh reads that whole file as one
-# version. With no record, or one that is not trusted, the recorded version decides, as it always did:
-# that may ask you about more files, never fewer. It is trusted only as this script left it, and only
-# while it says what is in place:
+# version. With no record, or one that is not trusted, the recorded version decides, as it always did.
+# That mostly asks you about more files, but not always, so distrust is not simply the safe side. It asks
+# about fewer in two cases: a file you put back to the recorded version's copy reads as untouched, and is
+# updated or removed unlisted; and a file that a held upgrade added and you removed reads as new, and
+# comes back unlisted. The record is trusted only as this script left it, and only while it says what is
+# in place:
 #   - the commit that last touched it is this script's own, by its subject. That alone proves little (you
 #     can write one), so it only ever adds a reason to distrust: what you removed is judged by the
 #     commits that touched the file, below, and "Take theirs" may be amended into that commit;

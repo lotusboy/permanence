@@ -39,8 +39,10 @@ upgrade needs your judgment; everything else is mechanical.
 
 While a file is held back, `_meta/VERSION` stays at the old release, and `_meta/UPGRADE-HELD` says which
 release the other files are at and which files are held. The next upgrade reads it to tell your changes
-from its own. Leave it alone; it goes when nothing is held any more. If it is lost, the next upgrade
-compares with the old release only, and so asks about more files than it needs to.
+from its own. Leave it alone; it goes when nothing is held any more. If it is lost or edited, the next
+upgrade compares with the old release only. It then asks about more files than it needs to, but it does
+not ask about two kinds: a file you put back to the old release's copy is updated or removed, and a file
+that the held upgrade added and you then deleted comes back.
 
 ## Why `/perma-upgrade` double-checks itself after applying
 
