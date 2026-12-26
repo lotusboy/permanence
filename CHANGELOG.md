@@ -22,7 +22,7 @@ new file, git removes what is in its way, and `update.sh` did not look for that.
 without a word. A file of yours in a folder that a release turns into a file would go the same way. Now
 the new file is held for review, the output names what is in the way, and yours stays. And when an
 upgrade stopped partway, it deleted a file of yours that was the same as the release's new file; now it
-leaves that file alone. Two more faults were in how `update.sh` reads git's lists. A wrong value in
+leaves that file alone, unless git failed while writing that very file. Two more faults were in how `update.sh` reads git's lists. A wrong value in
 `diff.orderFile` or `tag.sort`, for example, makes git fail to list the changed files or the releases.
 `update.sh` took that for "nothing changed" or "no release". It could then record a version whose files
 never arrived, or deliver work that was not released yet. Now it stops and shows git's message. And a
