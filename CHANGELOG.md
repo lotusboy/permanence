@@ -14,7 +14,7 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
-## [Unreleased]
+## [1.17.24] — the project you registered last is found when the registry does not end with a line break
 
 **Fixed: the project you registered last could read as not registered.** Each row of
 `_meta/REGISTRY.md` is one line. When the file did not end with a line break, the three scripts that
