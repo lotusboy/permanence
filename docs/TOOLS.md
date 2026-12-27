@@ -51,6 +51,7 @@ comment is its full reference.
 | `update.sh` | The engine behind `/perma-upgrade` ([UPGRADE.md](./UPGRADE.md)). |
 | `make-backup.sh` | Makes one encrypted backup file of the whole Permanence. |
 | `nightly-consolidate.sh`, `schedule-task.sh` | The scheduled read-only consolidation, and the helper that schedules it. |
+| `timeline.sh` | Prints Permanence's recent history, one line per commit (its date and its subject): the last 30 commits, or the last N with `timeline.sh N` (1 to 1000). `/perma-consolidate` runs it in place of `git log`, because the nightly run is granted this script and not `git log`. |
 | `shutdown-nudge.sh` | Optional weekday reminder to run `/perma-shutdown`. |
 
 ### Core: git hooks (`.githooks/`)
