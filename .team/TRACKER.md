@@ -245,3 +245,7 @@ decided: owner, 2026-12-27
 serves: a project is found as soon as it is registered, whatever wrote the row: 1 finding closes (S-5), in 3 of 3 loops that read the registry file. Reach today: 0 known installs (the maintainer's registry ends with a newline); any install whose newest row was written without one. Not in this work order: S-6 (the second session hook lacks two fallbacks the first has); a row with other faults (S-24's family); who writes the row.
 ground: "runtime/resolve-stream.sh" "runtime/resolve-path.sh" "runtime/list-streams.sh" "runtime/tests/test_registry_rows.py" "runtime/tests/test_list_streams.py" "CHANGELOG.md" ".team/TRACKER.md"
 branch: fix/W11-registry-last-row
+route: normal (the door, 2026-12-27: 7 files in the ground). Running mode fast: no sealed prediction; the engineer runs the tests it touches and the whole suite runs before the merge.
+BASE: 59e86a7
+record folder: runs/2026-12-27-W11-step1-review, in the records worktree
+go: the owner approved the work order as written, 2026-12-27, and that the new tests run the three scripts against temporary folders through `.team/run-tests.sh`.
