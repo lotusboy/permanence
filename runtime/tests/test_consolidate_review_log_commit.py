@@ -48,6 +48,18 @@ class ConsolidateReviewLogCommit(unittest.TestCase):
             self.assertEqual(git(repo, "rev-parse", "--abbrev-ref", "HEAD").strip(), "main")
             self.assertEqual(git(repo, "diff", "--cached", "--name-only").split(), ["home/garden/PROJECT.md"])
 
+    def test_run_is_set_before_it_is_used(self):
+        # Phase 4 step 1 wrote "$RUN" into the lock file, and RUN=<run-id> was first set in step 2:
+        # followed as written, the lock's second line held no run id (review of 2026-12-24, S-26).
+        text = CMD.read_text()
+        used = re.search(r"\$\{?RUN\b", text)
+        assigned = re.search(r"(?<![\w$])RUN=", text)
+        self.assertIsNotNone(used, "the command no longer uses $RUN, so this test checks nothing")
+        self.assertIsNotNone(assigned, "the command uses $RUN and never sets it")
+        used_line, assigned_line = (text.count("\n", 0, m.start()) + 1 for m in (used, assigned))
+        self.assertLess(assigned.start(), used.start(),
+                        f"$RUN is used at line {used_line}, before RUN= at line {assigned_line}")
+
 
 if __name__ == "__main__":
     unittest.main()
