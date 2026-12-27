@@ -14,7 +14,7 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
-## [Unreleased]
+## [1.17.26] — the unattended nightly run is not given the role you chose
 
 **Fixed: the unattended nightly run could be given the role you chose.** `nightly-consolidate.sh` starts
 its headless run from inside your Permanence folder, and session hooks are wired for every session. With
