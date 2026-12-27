@@ -93,7 +93,7 @@ End with a single go-ahead: **Apply all as summarised** / **Let me adjust** (loo
 
 If nothing was accepted, skip to Phase 5.
 
-1. **Take the lock** the moment the owner says go: `printf '%s\nconsolidate-review %s\n' "$(date +%s)" "$RUN" > ~/permanence/.perma-lock`. It is released in step 6 — *whatever happens in between*. From here until release, live sessions are warned off by their start-hook.
+1. **Take the lock** the moment the owner says go: `RUN=<run-id>; printf '%s\nconsolidate-review %s\n' "$(date +%s)" "$RUN" > ~/permanence/.perma-lock`. It is released in step 6 — *whatever happens in between*. From here until release, live sessions are warned off by their start-hook.
 2. **Create the audit branch in an isolated worktree** — never `checkout -b` in the shared tree: `RUN=<run-id>; git -C ~/permanence worktree add "/tmp/perma-consolidate-$RUN" -b "consolidate-applied/$RUN" main`. All edits happen under `/tmp/perma-consolidate-$RUN/`; the shared tree at `~/permanence` stays on `main` and untouched throughout.
 3. **Make each accepted edit in the worktree**, **one commit per logical change**, descriptive message (e.g. `consolidate: close Q24 + drop stale August dates (9-week framing won)`). Apply by kind:
    - **Mechanical / Apply** → the exact edit from the report (re-derived if drift was found).
