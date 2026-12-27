@@ -25,9 +25,10 @@ people-rule guard and the pre-push guard. `SPEC.md` lists six per-install settin
 `runtime/.stale-loops`. `/perma-consolidate` no longer says the brief reads `runtime/timeline.sh`, and
 `docs/TOOLS.md` has a row for that script. The summary of `/perma-shutdown` no longer says "emitted to
 another stream". `/perma-consolidate-review` sets the run id before it writes it into the lock file:
-before, the lock's second line held no run id (the lock itself worked, because only its first line is
-read). Comments in `install.sh`, `nightly-consolidate.sh` and the three `wire` scripts are corrected.
-`runtime/tests/test_consolidate_review_log_commit.py` holds the lock case.
+before, the lock's second line held no run id (the lock itself worked: the two scripts that check it
+read only its first line, the time). Comments are corrected in `install.sh`, `nightly-consolidate.sh`
+and the Claude Code `wire` script, and added in the Devin and Antigravity `wire` scripts; one test's
+docstring is corrected. `runtime/tests/test_consolidate_review_log_commit.py` holds the lock case.
 
 ## [1.17.24] — the project you registered last is found when the registry does not end with a line break
 
