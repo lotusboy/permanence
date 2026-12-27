@@ -163,9 +163,10 @@ export CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=1800000
 #
 # Checked explicitly, with its own distinct log line, rather than letting a missing
 # `caffeinate` fall through as a plain nonzero exit from this whole pipeline: the generic handler
-# below (`RC -ne 0`) says "most likely the subscription token expired" — actively wrong and
-# misleading for this specific cause, sending the owner to re-authenticate when the real fix is
-# unrelated. Found by adversarial review, 2026-09-28
+# below (`RC -ne 0`) says only "ERROR: run failed (exit $RC)", which does not name this specific
+# cause. (When this check was added, that handler said the subscription token had most likely
+# expired, which sent the owner to re-authenticate when the real fix is unrelated.) Found by
+# adversarial review, 2026-09-28
 # (.claude/axis/runs/2026-09-28-v1.5.0-update-sh-review), live-reproduced (RC 127, generic message fired).
 # On macOS only (review S-9); elsewhere the run starts without it.
 HOLD=()

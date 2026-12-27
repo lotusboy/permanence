@@ -239,7 +239,7 @@ try:
         ss.append({"hooks": [{"type": "command", "command": shlex.quote(cmd), "timeout": 10}]}); changed = True
     # UserPromptSubmit: session-load — RELIABLE per-session context auto-load (SessionStart context
     # is passive; this fires on the user's first prompt so the model actually reads the stream).
-    # Core, so auto-wired (unlike events, which is opt-in).
+    # Core, so auto-wired.
     cmd_load = f"{perma}/runtime/session-load.sh"
     ups = data.setdefault("hooks", {}).setdefault("UserPromptSubmit", [])
     present, rewrote = wired(ups, cmd_load); changed = changed or rewrote
