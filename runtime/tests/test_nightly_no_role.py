@@ -2,8 +2,9 @@
 
 nightly-consolidate.sh starts a headless Claude run from inside Permanence. Session hooks are wired for
 every session, so session-start.sh would run for that one too. With a role chosen (runtime/.role, or
-PERMA_ROLE in the caller's environment) and a perma-meta registry row for the Permanence folder, the
-hook told the run to read the role file and follow it, and offered a WIP.md. Nobody is there. Now the
+PERMA_ROLE in the caller's environment) and a registry row that covers the Permanence folder (a
+perma-meta row for it or for a folder above it, or the row of a stream that has a folder), the hook
+told the run to read the role file and follow it, and offered a WIP.md. Nobody is there. Now the
 script gives the run PERMA_ROLE=none, which role-file.sh reads before runtime/.role as "no role".
 
 Standard library only. Each test runs nightly-consolidate.sh itself against a scratch HOME and a scratch
