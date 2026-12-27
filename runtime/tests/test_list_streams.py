@@ -80,6 +80,28 @@ class OneList(unittest.TestCase):
             "| /Users/you/path/to/a-project | home/a-project | example row — replace with your own |\n")
         self.assertEqual(self.run_list("--check"), "")
 
+    def test_check_reads_the_last_row_with_no_final_newline(self):
+        # The row added last often has no newline after it; the loop used to stop before it (review
+        # 2026-12-24, S-5). The earlier row is named as before; "\n" is there as the control.
+        work = self.perma.parent / "work"
+        rows = ("| workspace | stream | note |\n|---|---|---|\n"
+                f"| {self.perma} | perma-meta | notes |\n"
+                f"| {work}/linked | acme/linked | an earlier row, named as before |\n"
+                f"| {work}/shop | acme/shop | an earlier row with a PROJECT.md, not named |\n"
+                f"| {work}/old | registered/only | the last row; no PROJECT.md |")
+        for end in ("\n", ""):
+            with self.subTest(end=end):
+                (self.perma / "_meta" / "REGISTRY.md").write_bytes((rows + end).encode())
+                self.assertEqual(self.run_list("--check"), "acme/linked\nregistered/only\n")
+
+    def test_check_passes_over_a_last_line_that_is_not_a_row_with_no_final_newline(self):
+        # The registry of setUp ends with a line that has no leading bar; here nothing follows it.
+        reg = self.perma / "_meta" / "REGISTRY.md"
+        text = reg.read_bytes()
+        self.assertTrue(text.endswith(b"not a row |\n"))
+        reg.write_bytes(text[:-1])
+        self.assertEqual(self.run_list("--check"), "acme/linked\nregistered/only\n")
+
     def test_no_permanence_folder_prints_nothing(self):
         self.env["PERMA_DIR"] = str(self.home / "missing")
         for args in ((), ("--count",), ("--check",)):

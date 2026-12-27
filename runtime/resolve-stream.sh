@@ -12,7 +12,9 @@ TARGET="${1:-$(pwd -P)}"
 
 BEST_PATH=""
 BEST_STREAM=""
-while IFS= read -r line; do
+# "|| [ -n "$line" ]": read fails on a last line with no newline after it, but has filled $line.
+# Without it the last row was never seen, and the project registered last read as not registered.
+while IFS= read -r line || [ -n "$line" ]; do
   # A row missing its leading "|" used to silently shift every field by one — the workspace path
   # column would be read as the stream name, fail the "starts with /" check below, and the row
   # would vanish with no signal that it was ever in the file. Requiring the (whitespace-trimmed)
