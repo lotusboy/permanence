@@ -14,6 +14,21 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [Unreleased]
+
+**Fixed: texts that said what the code no longer does.** No script behaves differently. One printed line
+changes: the heading "Finding and talking" in `/perma-help` is now "Finding", because `/perma-list` is the
+only command under it. `README.md` and `docs/TOOLS.md` now say that in a separate working clone of the
+template the two git hooks run only after `git config core.hooksPath .githooks`, run once in that clone;
+`install.sh` already sets it in `~/permanence`. `QUICKSTART.md` names the two hooks that exist, the
+people-rule guard and the pre-push guard. `SPEC.md` lists six per-install settings files, now with
+`runtime/.stale-loops`. `/perma-consolidate` no longer says the brief reads `runtime/timeline.sh`, and
+`docs/TOOLS.md` has a row for that script. The summary of `/perma-shutdown` no longer says "emitted to
+another stream". `/perma-consolidate-review` sets the run id before it writes it into the lock file:
+before, the lock's second line held no run id (the lock itself worked, because only its first line is
+read). Comments in `install.sh`, `nightly-consolidate.sh` and the three `wire` scripts are corrected.
+`runtime/tests/test_consolidate_review_log_commit.py` holds the lock case.
+
 ## [1.17.24] — the project you registered last is found when the registry does not end with a line break
 
 **Fixed: the project you registered last could read as not registered.** Each row of
