@@ -38,7 +38,8 @@ case "${1:-}" in
     [ -f "$reg" ] || exit 0
     listed="$(streams)"
     # Same row rule as resolve-stream.sh: a row starts with "|" and its first cell is a path.
-    while IFS= read -r line; do
+    # "|| [ -n "$line" ]", as there: the last row is read with no newline after it.
+    while IFS= read -r line || [ -n "$line" ]; do
       trimmed="${line#"${line%%[![:space:]]*}"}"
       case "$trimmed" in ('|'*) ;; (*) continue ;; esac
       IFS='|' read -r _ ws stream _ <<< "$line"

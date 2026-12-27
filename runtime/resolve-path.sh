@@ -11,7 +11,8 @@ REG="$PERMA/_meta/REGISTRY.md"
 TARGET="${1:-}"
 [ -n "$TARGET" ] || exit 0
 
-while IFS= read -r line; do
+# "|| [ -n "$line" ]", as in resolve-stream.sh: the last row is read with no newline after it.
+while IFS= read -r line || [ -n "$line" ]; do
   # Same leading-"|" guard as resolve-stream.sh: a malformed row (missing its leading "|")
   # would otherwise shift every field by one and match nothing, silently.
   trimmed="${line#"${line%%[![:space:]]*}"}"
