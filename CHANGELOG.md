@@ -14,6 +14,17 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [Unreleased]
+
+**Fixed: the project you registered last could read as not registered.** Each row of
+`_meta/REGISTRY.md` is one line. When the file did not end with a line break, the three scripts that
+read it (`resolve-stream.sh`, `resolve-path.sh` and `list-streams.sh --check`) stopped before its last
+line, and the last row is usually the one just added. A session opened in that project then said the
+workspace was not registered and offered to register it again; `/perma-startup` by name found no project
+folder for the stream; and `/perma-help` gave no warning when that stream had no `PROJECT.md`. Now every
+row is read, whatever ends the file. Nothing changes for a registry that ends with a line break.
+`runtime/tests/test_registry_rows.py` and `runtime/tests/test_list_streams.py` hold these cases.
+
 ## [1.17.23] — an upgrade no longer deletes a file of yours that is in the way, and stops when git cannot give it a list
 
 **Fixed: an upgrade could delete a file of yours, or record a release it had not delivered.** To write a
