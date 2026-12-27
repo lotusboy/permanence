@@ -48,7 +48,7 @@ Any harness operating this Permanence must honour six triggers:
 
 ### Per-install settings, roles, and `_personal/`
 
-Five small files under `runtime/` configure an install. **The template ships none of the last four**, so
+Six small files under `runtime/` configure an install. **The template ships none of the last five**, so
 an owner's value is theirs and no upgrade ever touches it (a missing file means the default):
 
 | File | Holds | Default when missing |
@@ -58,6 +58,7 @@ an owner's value is theirs and no upgrade ever touches it (a missing file means 
 | `runtime/.consolidate-time` | the nightly run time, `HH:MM` 24-hour, read by `install.sh` | `05:30` |
 | `runtime/.context-warn` | the context meter's threshold, a whole number of percent (1-100), or `off` (the drift line too) | 60% of the window or 400k tokens, whichever comes first |
 | `runtime/.compact-instructions` | plain text the pre-compact hook gives the compaction summary, under 10,000 characters | the shipped default text |
+| `runtime/.stale-loops` | the number of days after which `stale-loops.sh` lists an open item that has no `by:` date, a whole number (1-3650), or `off` (it then lists nothing) | 14 |
 
 **Roles.** A role is a standing instruction file a session follows for its whole length. Session-start
 points the session at it with one line — never its contents — in stream and perma-meta sessions alike.
