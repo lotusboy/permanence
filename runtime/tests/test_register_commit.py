@@ -2,8 +2,8 @@
 with no paths, and a commit with no paths takes everything already staged: another session's work in
 ~/permanence, went into the register commit. Found by the review of PR #63 (the same gap /perma-shutdown
 and /perma-unregister had). Now step 6 names the same paths it stages. This runs step 6's commands
-exactly as the command file writes them, in a scratch repo. (/perma-register-group, tested here too,
-was removed in 1.17.18.) Standard library only."""
+exactly as the command file writes them, in a scratch repo. (/perma-register-group was tested here too,
+until it was removed in 1.17.18.) Standard library only."""
 import re
 import subprocess
 import tempfile

@@ -141,6 +141,9 @@ def extract_description(content):
 
 HARNESS = "devin"
 
+# No command shipped today carries a harness: line (grep -i 'harness:' runtime/commands/*.md finds
+# nothing), so wanted() is true for every command and the "skipped" line below is never printed.
+# The filter stays for a command that is limited to some harnesses.
 def only_for(content):
     """The harnesses a command is limited to (frontmatter `harness:`, one name or several separated
     by commas), or None when it runs anywhere."""

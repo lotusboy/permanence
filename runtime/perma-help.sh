@@ -91,7 +91,7 @@ show perma-register       "turn a project into a Permanence stream"
 show perma-unregister     "completely remove a stream — folder + registry row, one step"
 show perma-upgrade         "pull the latest machinery from your team template"
 
-printf '\n\033[1mFinding and talking\033[0m\n'
+printf '\n\033[1mFinding\033[0m\n'
 show perma-list   "every registered stream — name, what it is, when it moved, its path"
 
 printf '\n\033[1mData protection\033[0m\n'

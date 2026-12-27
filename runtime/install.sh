@@ -94,11 +94,10 @@ merge_agents_block "$HOME/.config/agents/AGENTS.md"                 # emerging u
 [ -d "$HOME/.codex" ]   && merge_agents_block "$HOME/.codex/AGENTS.md"    # OpenAI Codex, if installed
 [ -d "$HOME/.factory" ] && merge_agents_block "$HOME/.factory/AGENTS.md" # droid, if installed
 [ -f "$HOME/.config/AGENTS.md" ] && merge_agents_block "$HOME/.config/AGENTS.md"  # Amp, if it already exists
-# Devin's and Google Antigravity's own global-config paths weren't confirmed at time of writing —
-# verify and add here before relying on automatic Tier 2 coverage for those specifically; until
-# then they fall back to the manual pointer (see docs/TOOL-SUPPORT.md). (Antigravity has its own
-# real binding now — see runtime/bindings/antigravity/ — this note is about the generic
-# AGENTS.md-only fallback other, not-yet-bound tools get.)
+# Devin and Google Antigravity are not in the list above on purpose: each has its own binding
+# (runtime/bindings/devin/, runtime/bindings/antigravity/), which step 4 below runs when its detect
+# script finds the tool. A tool that has no binding and reads none of the files above is left to
+# the manual fallback (see docs/TOOL-SUPPORT.md).
 
 # 4. AI-harness bindings — every runtime/bindings/<harness>/ directory, Claude Code included:
 #    its own detect script decides whether it applies to this machine, its own wire script does

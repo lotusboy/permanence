@@ -29,7 +29,7 @@ The evening bookend to `/perma-brief`. When I'm wrapping up for the day, get eve
    - ✅ **Done today** — what actually got finished.
    - 🔄 **In-flight** — each with an exact resume point (`file:line`) + the next action, so tomorrow-me doesn't have to reconstruct where I was.
    - 🎯 **One first move for tomorrow** — the single best thing to pick up first.
-   - 🤝 **Waiting on / handoffs** — anything blocked on someone else, or emitted to another stream.
+   - 🤝 **Waiting on / handoffs** — anything blocked on someone else.
    - 💾 **Last backup** — one line: `ls -1t ~/Backups/perma-*.bundle.age | head -1`, its date from the filename, and "N days ago". No file → "no backup found". This is the last local backup `runtime/make-backup.sh` wrote; the off-machine copy is manual, so it may be older. At 7 days or more, add: run `runtime/make-backup.sh` after this commit, then copy the newest files in `~/Backups/` to the Drive.
 6. **Close gently.** Tell me it's fine to stop and close my tabs — the loops are in Permanence now **and committed**, and `/perma-brief` will hand them back when I want them, not tonight. Only say this once step 4 has actually committed (or confirmed there was nothing to commit); if the commit failed, say that plainly instead — a false "it's safe to stop" is worse than no reassurance.
 
