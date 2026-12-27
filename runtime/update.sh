@@ -29,7 +29,7 @@ set -uo pipefail
 # what git prints, and git prints by the owner's settings. So the settings found to change a reading are
 # fixed here (W8), for the three kinds of call whose reading they change: the log, the list of tags, and
 # the list of changed files. One of git's own defaults broke that list too: core.quotePath puts a name
-# that is not ASCII in quotes.
+# that is not ASCII in quotes. (That list is read with -z since W9, so git quotes no name in it now.)
 # Only those three, because git hands what -c sets on to every hook it runs, and an owner's hook must read
 # the repository as it always did (review of W8, F1). None of the three runs a hook. commit, checkout,
 # restore, add, rm, fetch and a diff of the working tree can. A new call that reads names, a log or a list
@@ -79,6 +79,13 @@ fi
 CURRENT=$(tr -d '[:space:]' 2>/dev/null < "$PERMA/_meta/VERSION" || echo "")
 [ -n "$CURRENT" ] || CURRENT="unknown"
 
+listed() {  # listed <path> <a list's paths>...: true when the path is one of them, whatever its name holds
+  local want="$1" p
+  shift
+  for p in "$@"; do [ "$p" = "$want" ] && return 0; done
+  return 1
+}
+
 # A failure must stop the run and say so; it must never be followed by a success line (review
 # 2026-12-04, S-3 and S-5). Before v1.17.5 a failed checkout was hidden by `|| true`: install.sh ran,
 # _meta/VERSION named the new release, and every file that never arrived was then listed as "yours"
@@ -99,12 +106,15 @@ stop_before_install() {  # stop_before_install <what failed> <git's message>
   # File by file. A working copy that matches the index was written by git (or removed by git rm):
   # take it back to HEAD, or delete it when HEAD has no such file (git added it). One that does not
   # match was never written: only the index changed, so unstaging is all it needs, and the file on
-  # disk (yours, or the old copy) is left alone.
+  # disk (yours, or the old copy) is left alone. A file of yours that already held the release's text
+  # (SAME_FILES, below) matches the index too, so it is asked about first, and only unstaged. When git
+  # failed while writing that very file, it is already gone, and nothing here brings it back.
   local undone=0 stuck=()
   [ "${#files[@]}" -gt 0 ] && for f in "${files[@]}"; do
     written=0
     git -C "$PERMA" diff --quiet -- "$f" 2>/dev/null && written=1
     if git -C "$PERMA" restore --source=HEAD --staged -- "$f" 2>/dev/null; then
+      listed "$f" "${SAME_FILES[@]:-}" && continue
       if [ "$written" = 0 ]; then :
       elif git -C "$PERMA" cat-file -e "HEAD:$f" 2>/dev/null; then
         git -C "$PERMA" restore --source=HEAD --worktree -- "$f" 2>/dev/null || { stuck+=("$f"); continue; }
@@ -213,7 +223,15 @@ git -C "$PERMA" remote set-url --push _machinery DISABLED-private-notes-never-pu
 # old install that tagged something locally before ever pulling upstream's tags.
 git -C "$PERMA" fetch -q --force --tags _machinery "$BRANCH" || { echo "Fetch failed — check the URL/branch and your access to the repo."; exit 1; }
 
-LATEST_TAG=$(git -C "$PERMA" tag --merged FETCH_HEAD --sort=-v:refname 2>/dev/null | head -1)
+# The next two reads decide what is delivered and which version is recorded. When git cannot give the
+# list, an empty answer would read as "no release" or "nothing changed", so the run stops (W9).
+stop_unread() {  # stop_unread <what failed>: git's own message is already printed
+  echo "❌ Upgrade stopped: git could not $1 (git's message is above)." >&2
+  echo "   _meta/VERSION was not changed. Fix the cause, then run this again." >&2
+  exit 1
+}
+TAGS=$(git -C "$PERMA" tag --merged FETCH_HEAD --sort=-v:refname) || stop_unread "list the releases"
+LATEST_TAG="${TAGS%%$'\n'*}"
 # With no tag, the target is the fetched commit's id, never the name FETCH_HEAD: that name is recorded
 # as the version below, and on the next run it would mean whatever had just been fetched, so the
 # recorded version and the target would be one commit (review 2026-12-04, S-23).
@@ -221,17 +239,27 @@ TARGET="${LATEST_TAG:-$(git -C "$PERMA" rev-parse FETCH_HEAD)}"
 echo "installed: $CURRENT  →  latest: ${LATEST_TAG:-"(untagged, using $BRANCH HEAD, ${TARGET:0:12})"}"
 
 # --no-renames: a rename line has TWO tab-separated paths ("R100<TAB>old<TAB>new"), which the
-# `read -r status path` loop below took as one path containing a tab. Checkout of that path failed
+# loop below took as one path containing a tab. Checkout of that path failed
 # silently (`|| true`), so upstream's templates/*.md -> *.template.md rename never landed and nothing
 # said so. Without rename detection it arrives as D old + A new, and each half is handled normally.
-CHANGED=$(git -C "$PERMA" diff --no-renames --name-status HEAD "$TARGET" -- "${PATHS[@]}" 2>/dev/null)
+# -z: without it git puts a name that holds a double quote, a backslash, a tab or a line break in quotes,
+# and the quoted name is no file's name. Each status and each path is then an item of its own, and git's
+# exit status is sent as the last item, where a status would stand. No such item means it failed too.
+CHANGED=()   # one "<status><TAB><path>" each
+read_rc=1
+while IFS= read -r -d '' status; do
+  case "$status" in rc=*) read_rc="${status#rc=}"; break ;; esac
+  IFS= read -r -d '' path
+  CHANGED+=("$status"$'\t'"$path")
+done < <(git -C "$PERMA" diff --no-renames -z --name-status HEAD "$TARGET" -- "${PATHS[@]}"; printf 'rc=%s\0' "$?")
+[ "$read_rc" = 0 ] || stop_unread "list the files this release changes"
 
 # Deliberately no early-exit on CURRENT == LATEST_TAG alone — that string comparison is exactly
 # what let the tracked-path bug this file's own history records go undetected: _meta/VERSION can
 # claim the target while real content for a newly-tracked path still hasn't landed. Confirm
 # against the actual diff instead, every time; it's a cheap local git operation once already
 # fetched, not worth trusting a cached string to skip.
-if [ -z "$CHANGED" ]; then
+if [ "${#CHANGED[@]}" -eq 0 ]; then
   echo ""
   # Every tracked file already matches the release, but the recorded version may still be behind.
   # That is the state after a release whose changes all landed in the pass that updated update.sh
@@ -274,7 +302,7 @@ fi
 
 echo ""
 echo "Changed machinery files (HEAD..$TARGET):"
-echo "$CHANGED" | sed 's/^/  /'
+printf '  %s\n' "${CHANGED[@]}"
 
 # Individual changed files — everything below works file-by-file from here on, not by the
 # top-level PATHS entry a file happens to live under. The old design skipped an entire directory
@@ -402,8 +430,9 @@ CHANGED_FILES=()
 DELETED_FILES=()
 KEPT_FILES=()
 CONFLICTS=()
-while IFS=$'\t' read -r status path; do
-  [ -n "${path:-}" ] || continue
+for entry in "${CHANGED[@]}"; do
+  status="${entry%%$'\t'*}"
+  path="${entry#*$'\t'}"
   if [ "$status" = "D" ]; then
     # HEAD..TARGET shows a path as "D" whenever HEAD has it and TARGET does not — which is true both
     # when the template removed it AND when you added it yourself. Only the first is a deletion. A
@@ -430,7 +459,7 @@ while IFS=$'\t' read -r status path; do
   else
     CHANGED_FILES+=("$path")
   fi
-done <<< "$CHANGED"
+done
 
 if [ "${#KEPT_FILES[@]}" -gt 0 ]; then
   echo ""
@@ -490,19 +519,60 @@ fi
 # A file of yours, never committed, at a path this release adds (review 2026-12-04, S-2). The checks
 # above compare commits only, so it read as "not changed" and the checkout below replaced it: its
 # content was lost for good, and the dry run listed the path as a plain addition. Now it is flagged
-# for review, unless it already holds exactly the release's content.
+# for review, unless it already holds exactly the release's content. That fact is kept (SAME_FILES):
+# after the checkout, nothing tells such a file from one git wrote, and a run that stops must not delete it.
+# It is still in the checkout's list: git removes it and writes the same text. If that very write fails,
+# the file is gone, and its text is left only in the release (review of W9, F3).
+#
+# To write a path, git also removes what is in its way, without a word: a file or a link where the path
+# needs a folder, and everything inside a folder where it needs a file (review 2026-12-24, S-3). So that
+# is asked first, of a path HEAD holds too: HEAD can hold a folder there, with files of yours inside.
+in_the_way() {  # in_the_way <path>: print what writing it would remove; false when there is nothing
+  local p="$1" f
+  while [ "$p" != "${p%/*}" ]; do
+    p="${p%/*}"
+    if [ -L "$PERMA/$p" ] || { [ -e "$PERMA/$p" ] && [ ! -d "$PERMA/$p" ]; }; then
+      printf '%s' "$p"
+      return 0
+    fi
+  done
+  [ -d "$PERMA/$1" ] && [ ! -L "$PERMA/$1" ] || return 1
+  # A folder: a file in it is yours unless this release removes it. One such file is enough, and so is a
+  # folder git cannot list. The folder is what is printed, never one file in it: whoever moved only that
+  # file would lose the others to the checkout (review of W9, F1). The "/" says it is a folder.
+  while IFS= read -r -d '' f; do
+    listed "$f" "${DELETED_FILES[@]:-}" && continue
+    printf '%s/' "$1"
+    return 0
+  done < <(git -C "$PERMA" ls-files -z --cached --others -- "$1" 2>/dev/null || printf '%s\0' "$1")
+  return 1
+}
+BLOCKED=()
+SAME_FILES=()
 CLASHES=()
 for path in "${CHANGED_FILES[@]:-}"; do
   [ -n "$path" ] || continue
+  # A path in YOURS_FILES is not written, so nothing is in its way.
+  if ! listed "$path" "${YOURS_FILES[@]:-}" && blocker=$(in_the_way "$path"); then
+    BLOCKED+=("$path  (in the way: $blocker)")
+    listed "$path" "${CONFLICTS[@]:-}" || CONFLICTS+=("$path")
+    continue
+  fi
   git -C "$PERMA" cat-file -e "HEAD:$path" 2>/dev/null && continue      # tracked: handled above
   [ -e "$PERMA/$path" ] || [ -L "$PERMA/$path" ] || continue             # nothing of yours there
   if [ -f "$PERMA/$path" ] && [ ! -L "$PERMA/$path" ] \
      && [ "$(git -C "$PERMA" hash-object -- "$path" 2>/dev/null)" = "$(git -C "$PERMA" rev-parse -q --verify "$TARGET:$path" 2>/dev/null)" ]; then
-    continue                                                             # already the release's copy
+    SAME_FILES+=("$path")                                                # already the release's copy
+    continue
   fi
   CLASHES+=("$path")
   printf '%s\n' "${CONFLICTS[@]:-}" | grep -qxF -- "$path" || CONFLICTS+=("$path")
 done
+if [ "${#BLOCKED[@]}" -gt 0 ]; then
+  echo ""
+  echo "⚠️  ${#BLOCKED[@]} file(s) of this release cannot be written without removing what is in the way. They are flagged for review below, and what is in the way is left alone; move it before you take the release's copy:"
+  printf '  %s\n' "${BLOCKED[@]}"
+fi
 if [ "${#CLASHES[@]}" -gt 0 ]; then
   echo ""
   echo "⚠️  ${#CLASHES[@]} file(s) of yours, never committed, sit at a path this release adds. They are flagged for review below, not overwritten:"
