@@ -14,7 +14,8 @@ is made up, and every test checks that the stub ran: no real Claude session is r
 
 The stub writes down its environment. Then it runs the real session-start.sh twice from its own working
 folder and environment, as the hook of that run would start: once as it is, and once with PERMA_ROLE
-unset. The second is the control: it shows that these tests can see a role line."""
+unset. The second is the control: it shows that these tests can see a role line. A third run, with
+PERMA_ROLE=pm put back, is the control for the case where the caller's value is the only role chosen."""
 import os
 import shlex
 import subprocess
@@ -32,6 +33,7 @@ CLAUDE = r'''#!/bin/sh
 env > {out}/env
 bash {hook} < /dev/null > {out}/hook 2>&1
 (unset PERMA_ROLE; bash {hook} < /dev/null > {out}/hook-control 2>&1)
+(PERMA_ROLE=pm; export PERMA_ROLE; bash {hook} < /dev/null > {out}/hook-caller-pm 2>&1)
 echo report > "$PERMA_DIR/.consolidation/REPORT-test.md"
 '''
 
@@ -83,7 +85,7 @@ class NightlyNoRole(unittest.TestCase):
         self.assertTrue((self.out / "env").exists(), "the claude stub did not run\n" + log + p.stderr)
         self.assertEqual(p.returncode, 0, log + p.stderr)
         self.assertIn("run complete (exit 0) — wrote REPORT-test.md\n", log)
-        return {name: (self.out / name).read_text() for name in ("env", "hook", "hook-control")}
+        return {name: (self.out / name).read_text() for name in ("env", "hook", "hook-control", "hook-caller-pm")}
 
     def role_given(self, got):
         return [line for line in got["env"].splitlines() if line.startswith("PERMA_ROLE=")]
@@ -119,6 +121,27 @@ class NightlyNoRole(unittest.TestCase):
         self.assertIn("[perma] Perma-meta context", control)
         self.assertIn(f"[perma] ROLE: read {self.perma}/runtime/roles/pm.md now", control)
         self.assertIn("WIP.md", control)
+
+    # --- the caller's value on its own: no runtime/.role file, PERMA_ROLE=pm where the job starts -----
+    def run_nightly_with_the_callers_role_only(self):
+        (self.perma / "runtime" / ".role").unlink()
+        return self.run_nightly(PERMA_ROLE="pm")
+
+    def test_the_run_gets_no_role_when_the_caller_sets_the_role_pm_and_there_is_no_role_file(self):
+        self.assertEqual(self.role_given(self.run_nightly_with_the_callers_role_only()), ["PERMA_ROLE=none"])
+
+    def test_the_hook_prints_no_role_line_when_the_caller_sets_the_role_pm_and_there_is_no_role_file(self):
+        hook = self.run_nightly_with_the_callers_role_only()["hook"]
+        self.assertIn("[perma] Perma-meta context", hook)
+        self.assertNotIn("ROLE:", hook)
+        self.assertNotIn("WIP.md", hook)
+
+    def test_the_same_hook_prints_the_role_line_when_the_callers_role_pm_is_put_back(self):
+        got = self.run_nightly_with_the_callers_role_only()
+        # With no role file, the run with PERMA_ROLE unset has no role to print: only the caller's value did it.
+        self.assertNotIn("ROLE:", got["hook-control"])
+        self.assertIn(f"[perma] ROLE: read {self.perma}/runtime/roles/pm.md now", got["hook-caller-pm"])
+        self.assertIn("WIP.md", got["hook-caller-pm"])
 
 
 if __name__ == "__main__":
