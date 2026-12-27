@@ -48,6 +48,12 @@ class RegistryRows(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stderr)
         return p.stdout
 
+    def run_raw(self, script, *args):
+        """The bytes the script wrote. run_script reads text, and text mode turns "\\r\\n" into "\\n"."""
+        p = subprocess.run(["bash", str(RUNTIME / script), *args], capture_output=True, env=self.env)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        return p.stdout
+
     def test_backticked_cells_resolve(self):
         self.assertEqual(self.run_script("resolve-stream.sh", f"{self.work}/ticks"), "acme/ticks\n")
         self.assertEqual(self.run_script("resolve-stream.sh", f"{self.work}/ticks/sub"), "acme/ticks\n")
@@ -165,7 +171,8 @@ class RegistryRows(unittest.TestCase):
 
     def test_the_last_row_is_read_in_every_shape_a_row_may_have(self):
         # Indented, with no closing bar, or with a carriage return after it: each is a row when a newline
-        # follows it, so it is one with no newline too. The carriage return never reaches the output.
+        # follows it, so it is one with no newline too. The carriage return never reaches the output:
+        # the outputs are compared as bytes, since text mode would hide a carriage return before a newline.
         cells = f"| {self.work}/ghost | acme/ghost"
         shapes = {"indented": "  " + cells + " | note |",
                   "indented with a tab": "\t" + cells + " | note |",
@@ -176,6 +183,21 @@ class RegistryRows(unittest.TestCase):
             for how, row in shapes.items():
                 with self.subTest(end=end, last_row=how):
                     self.write_registry(row, end=end)
+                    self.assertEqual((self.run_raw("resolve-stream.sh", f"{self.work}/ghost"),
+                                      self.run_raw("resolve-path.sh", "acme/ghost"),
+                                      self.run_raw("list-streams.sh", "--check")),
+                                     (b"acme/ghost\n", f"{self.work}/ghost\n".encode(), b"acme/ghost\n"))
+
+    def test_a_line_of_only_spaces_does_not_end_the_read(self):
+        # Like an empty line, a line that holds only spaces or a tab is not a row and not the end.
+        ticks = f"| {self.work}/ticks | acme/ticks | above the blank line |"
+        ghost = f"| {self.work}/ghost | acme/ghost | below the blank line |"
+        for end in ("\n", ""):
+            for how, blank in (("spaces", "   "), ("one space", " "), ("a tab", "\t")):
+                with self.subTest(end=end, blank_line=how):
+                    self.write_registry(ticks, blank, ghost, end=end)
+                    self.assertEqual(self.run_script("resolve-stream.sh", f"{self.work}/ticks"), "acme/ticks\n")
+                    self.assertEqual(self.run_script("resolve-path.sh", "acme/ticks"), f"{self.work}/ticks\n")
                     self.assertEqual(self.answers(), ("acme/ghost\n", f"{self.work}/ghost\n", "acme/ghost\n"))
 
     def test_a_line_with_no_leading_bar_is_not_a_row_though_a_path_follows_a_bar(self):
