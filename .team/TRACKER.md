@@ -335,5 +335,9 @@ decided: owner, 2026-12-27
 serves: an owner who chose a role does not have it read, paid for or followed in the one run where nobody is there: 1 finding closes (S-10) of the 14 still open from the review; 1 script, 1 value in the environment of 1 call. Reach today: 1 known install where the condition holds (the maintainer's: role `pm`, a nightly job, a registry row for `perma-meta`); whether a headless run fires the hook is not confirmed, so the nightly cost is not proven. Not in this work order: S-11 (the nightly run's two Bash grants and a shell redirect; it needs one headless test run first); S-6; what the hook prints for a `perma-meta` folder; `runtime/session-load.sh`; the line `runtime/lib/role-file.sh is missing`, which a set `PERMA_ROLE` also brings out when that file was deleted by hand.
 ground: "runtime/nightly-consolidate.sh" "runtime/tests/test_nightly_no_role.py" "CHANGELOG.md" ".team/TRACKER.md"
 branch: fix/W14-nightly-no-role
+route: normal (the door, 2026-12-27: 4 files in the ground; 2 of them are outside the code roots and not counted). Running mode fast: no sealed prediction; the engineer runs the tests it touches and the whole suite runs before the merge.
+BASE: 5a61bb5
+record folder: runs/2026-12-27-W14-step1-review, in the records worktree
+go: the owner approved the work order as written, 2026-12-27, and that the new tests run `nightly-consolidate.sh` and `session-start.sh` against temporary folders through `.team/run-tests.sh`, with a `claude` stub and a made-up token.
 
 Logged with this work order, for a later one (from the blind review of the pull request for W13; older than W13): `SPEC.md` line 46, "On-commit (guard)", names only the pre-commit guard; the pre-push guard is not named there.
