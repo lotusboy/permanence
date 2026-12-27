@@ -60,7 +60,7 @@
       {"files": "runtime/lib/role-file.sh", "tests": ["runtime/tests/test_role_file.py", "runtime/tests/test_update_file_modes.py"]},
       {"files": "runtime/list-streams.sh", "tests": ["runtime/tests/test_list_streams.py", "runtime/tests/test_registry_rows.py"]},
       {"files": "runtime/make-backup.sh", "tests": ["runtime/tests/test_make_backup.py"]},
-      {"files": "runtime/nightly-consolidate.sh", "tests": ["runtime/tests/test_linux_paths.py", "runtime/tests/test_list_streams.py", "runtime/tests/test_timeline.py"]},
+      {"files": "runtime/nightly-consolidate.sh", "tests": ["runtime/tests/test_linux_paths.py", "runtime/tests/test_list_streams.py", "runtime/tests/test_nightly_no_role.py", "runtime/tests/test_timeline.py"]},
       {"files": "runtime/perma-dp-check.sh", "tests": ["runtime/tests/test_data_protection.py"]},
       {"files": "runtime/perma-find.sh", "tests": ["runtime/tests/test_data_protection.py"]},
       {"files": "runtime/perma-help.sh", "tests": ["runtime/tests/test_data_protection.py", "runtime/tests/test_list_streams.py", "runtime/tests/test_perma_help_groups.py", "runtime/tests/test_perma_help_old_event_hooks.py", "runtime/tests/test_stale_loops.py"]},

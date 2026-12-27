@@ -14,6 +14,21 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [Unreleased]
+
+**Fixed: the unattended nightly run could be given the role you chose.** `nightly-consolidate.sh` starts
+its headless run from inside your Permanence folder, and session hooks are wired for every session. With
+a role set (in `runtime/.role`, or in `PERMA_ROLE` where the job starts), the session-start hook told a
+session in that folder to read the role file and follow it for the whole session, and named a `WIP.md`
+board or said to offer you one. It did so when a registry row covers the Permanence folder: a
+`perma-meta` row, or the row of a stream that has a folder. A row for a folder above it covers it too
+(the longest row wins), such as the `perma-meta` row for the home folder in the template's example. In
+the nightly run nobody is there, and the run is meant to work alone. Now the script gives its run
+`PERMA_ROLE=none`, whatever `runtime/.role` or `PERMA_ROLE` says, so the hook prints no role line and no
+`WIP.md` line for it, nor its line about a role file that does not exist. Your own sessions get the role,
+and that line, as before. Not confirmed: that a headless run starts the session-start hook at all; where
+it does not, nothing changes. `runtime/tests/test_nightly_no_role.py` holds these cases.
+
 ## [1.17.25] — the docs, comments and commands say what the code does now
 
 **Fixed: texts that said what the code no longer does.** No script behaves differently. One printed line
