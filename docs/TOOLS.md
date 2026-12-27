@@ -60,6 +60,10 @@ comment is its full reference.
 | `pre-commit` | The people-rule guard: checks what you are about to commit in your notes. |
 | `pre-push` | Stops a push to the public template when a commit it would add contains a word from your private list, `~/permanence/_personal/private-words.txt`. Does nothing without that file, and ignores a push to anywhere else. |
 
+`install.sh` switches both hooks on in `~/permanence`, by setting `core.hooksPath` there. It does not set it in a
+separate working clone of the template (the one you push to the public template from): there the hooks run
+only after `git config core.hooksPath .githooks`, run once in that clone.
+
 ### Core: optional extras
 
 | Script | What it is for |
