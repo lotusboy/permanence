@@ -30,5 +30,11 @@ class OldGroupsFile(unittest.TestCase):
         self.assertNotIn("register-group", out)
 
 
+class Headings(unittest.TestCase):
+    def test_the_heading_over_perma_list_is_finding(self):
+        # It was "Finding and talking"; /perma-list is the only command under it now.
+        self.assertIn("\n\033[1mFinding\033[0m\n", help_output(False))
+
+
 if __name__ == "__main__":
     unittest.main()
