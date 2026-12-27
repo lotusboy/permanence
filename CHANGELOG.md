@@ -14,7 +14,7 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
-## [Unreleased]
+## [1.17.23] — an upgrade no longer deletes a file of yours that is in the way, and stops when git cannot give it a list
 
 **Fixed: an upgrade could delete a file of yours, or record a release it had not delivered.** To write a
 new file, git removes what is in its way, and `update.sh` did not look for that. If a release added
