@@ -143,6 +143,54 @@ class RegistryRows(unittest.TestCase):
                     self.assertEqual(self.run_script("resolve-path.sh", "acme/none"), "")
                     self.assertEqual(self.run_script("list-streams.sh", "--check"), "acme/ghost\n")
 
+    # The first review of W11 (F1, F2, F3): what the loop's condition and the leading-bar rule must keep.
+    def answers(self):
+        """What the three readers say of the ghost row: its stream, its path, and --check's list."""
+        return (self.run_script("resolve-stream.sh", f"{self.work}/ghost"),
+                self.run_script("resolve-path.sh", "acme/ghost"),
+                self.run_script("list-streams.sh", "--check"))
+
+    def test_an_empty_line_does_not_end_the_read(self):
+        # The template's registry has empty lines above its table; an owner may leave one between rows.
+        ticks = f"| {self.work}/ticks | acme/ticks | below the empty lines above the table |"
+        ghost = f"| {self.work}/ghost | acme/ghost | below an empty line between rows |"
+        for end in ("\n", ""):
+            with self.subTest(end=end):
+                (self.perma / "_meta" / "REGISTRY.md").write_bytes(
+                    ("# REGISTRY\n\nWhich workspace belongs to which stream.\n\n" + self.HEAD
+                     + ticks + "\n\n" + ghost + end).encode())
+                self.assertEqual(self.run_script("resolve-stream.sh", f"{self.work}/ticks"), "acme/ticks\n")
+                self.assertEqual(self.run_script("resolve-path.sh", "acme/ticks"), f"{self.work}/ticks\n")
+                self.assertEqual(self.answers(), ("acme/ghost\n", f"{self.work}/ghost\n", "acme/ghost\n"))
+
+    def test_the_last_row_is_read_in_every_shape_a_row_may_have(self):
+        # Indented, with no closing bar, or with a carriage return after it: each is a row when a newline
+        # follows it, so it is one with no newline too. The carriage return never reaches the output.
+        cells = f"| {self.work}/ghost | acme/ghost"
+        shapes = {"indented": "  " + cells + " | note |",
+                  "indented with a tab": "\t" + cells + " | note |",
+                  "no closing bar": cells,
+                  "a carriage return after it": cells + " | note |\r",
+                  "no closing bar, then a carriage return": cells + "\r"}
+        for end in ("\n", ""):
+            for how, row in shapes.items():
+                with self.subTest(end=end, last_row=how):
+                    self.write_registry(row, end=end)
+                    self.assertEqual(self.answers(), ("acme/ghost\n", f"{self.work}/ghost\n", "acme/ghost\n"))
+
+    def test_a_line_with_no_leading_bar_is_not_a_row_though_a_path_follows_a_bar(self):
+        # Only the leading-bar rule passes this line over: its second cell is a path that exists, and
+        # its third would be the stream. In the middle of the file, and as its last line.
+        prose = f"see | {self.work}/ticks | acme/none | prose, not a row"
+        ghost = f"| {self.work}/ghost | acme/ghost | the only row |"
+        for where, lines, end in (("in the middle", (prose, ghost), "\n"), ("last", (ghost, prose), "\n"),
+                                  ("last, no final newline", (ghost, prose), "")):
+            with self.subTest(line=where):
+                self.write_registry(*lines, end=end)
+                self.assertEqual(self.run_script("resolve-stream.sh", f"{self.work}/ticks"), "")
+                self.assertEqual(self.run_script("resolve-path.sh", "acme/none"), "")
+                self.assertEqual(self.answers(), ("acme/ghost\n", f"{self.work}/ghost\n", "acme/ghost\n"))
+
 
 if __name__ == "__main__":
     unittest.main()
