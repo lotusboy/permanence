@@ -14,7 +14,7 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
-## [Unreleased]
+## [1.17.25] — the docs, comments and commands say what the code does now
 
 **Fixed: texts that said what the code no longer does.** No script behaves differently. One printed line
 changes: the heading "Finding and talking" in `/perma-help` is now "Finding", because `/perma-list` is the
