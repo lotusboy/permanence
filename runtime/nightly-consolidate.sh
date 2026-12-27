@@ -157,6 +157,13 @@ RUN_ID="$(date +%Y-%m-%d-%H%M)"   # the report's name; passed to the command (no
 # 30 minutes is generous for a fan-out over ~14 streams and still guarantees the run ends.
 export CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=1800000
 
+# No role for this run (review 2026-12-24, S-10). Session hooks are wired for every session, so
+# session-start.sh may run for this one too, and with a role chosen it tells the session to read the
+# role file and follow it, and offers a WIP.md. Nobody is there. runtime/lib/role-file.sh reads
+# PERMA_ROLE before runtime/.role, and `none` means no role, so this covers a role chosen in either.
+# Exported, as the line above is, so it reaches the run with or without caffeinate in front.
+export PERMA_ROLE=none
+
 # caffeinate -i holds off IDLE sleep for the duration of the run. The gate above already proved a
 # human was present when this started; this covers them walking away mid-run. It deliberately does
 # NOT try to fight a closed lid — nothing in userspace can, which is why the gate exists at all.
