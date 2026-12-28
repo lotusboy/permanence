@@ -396,6 +396,29 @@ exec {{real}} "$@"
         self.assert_new_version_installed()
         self.assert_one_backup(edited)
 
+    def test_a_first_install_never_writes_the_record_over_the_copy(self):
+        def the_folders_are_one():
+            self.records.mkdir(parents=True)
+            self.cmds.symlink_to(self.records)
+
+        def the_copy_is_a_link_to_a_record_that_is_not_there_yet():
+            self.records.mkdir(parents=True)
+            self.cmds.mkdir()
+            self.installed.symlink_to(self.record)
+
+        for link in (the_folders_are_one, the_copy_is_a_link_to_a_record_that_is_not_there_yet):
+            with self.subTest(link.__name__):
+                self.tearDown()
+                self.setUp()
+                self.template()
+                link()
+                # A read that fails once the copy is there, so a record written over it would empty it.
+                self.stub("cat", f"""case "$*" in *{NAME}) [ -f "$HOME/.claude/commands/{NAME}" ] && exit 1;; esac
+exec {{real}} "$@"
+""")
+                self.wire()
+                self.assert_every_command_is_whole()
+
     def check_backup_failed(self, out, edited, backups=()):
         self.assertEqual(self.installed.read_text(), edited, "the edited copy was replaced")
         self.assertEqual(self.backups(), list(backups))
