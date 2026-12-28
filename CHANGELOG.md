@@ -14,6 +14,21 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [Unreleased]
+
+**Fixed: an upgrade left a backup of commands you never edited.** The install compared your copy of each
+command in `~/.claude/commands` with the new version. So after a release that changed a command, a copy
+nobody had touched was saved as `<name>.md.perma-bak` too, with the line "the installed copy differed from
+this version". Now the install keeps a record of each command as it installed it, in
+`~/.claude/commands-perma-installed`, and a copy that matches its record is replaced without a backup. A
+copy you edited, or a file of your own with a command's name, is still kept before it is replaced. So is
+a copy where your own text took the place of the last line, the "installed-from" one: before, that text
+was lost when nothing else differed. When the backup of an edited command cannot be made, for example
+on a full disk, the install now leaves that command as it is, says so and reports a failure; before, it
+replaced your copy and said that it was kept. The first install with this change has no records yet, so
+it can still leave one backup of each command that the same release changes. Backups already there are
+left alone. `runtime/tests/test_command_backup.py` holds these cases.
+
 ## [1.17.26] — the unattended nightly run is not given the role you chose
 
 **Fixed: the unattended nightly run could be given the role you chose.** `nightly-consolidate.sh` starts
