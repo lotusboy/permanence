@@ -22,21 +22,36 @@ WIRE_FAILED=0
 # Commands: copy with version marker appended (Copy-on-install, NOT symlinks — installed copies
 # carry a version marker; symlinked commands would track whatever ref the working tree has
 # checked out).
+# A record of each command as installed, marker line included, is kept in CMD_RECORDS, OUTSIDE the
+# commands folder so that nothing there is taken for a command. An installed copy that matches its
+# record was not edited, and is replaced without a backup. Comparing with the new source alone called
+# every untouched copy edited each time a release changed the command (review S-17). The record is a
+# plain copy, not a checksum: an empty or cut-short one can never match by accident.
+# Any other copy (edited, or with no usable record) is backed up when it also differs from what is
+# about to be installed, the marker line left out. A last line that is not the marker is the owner's
+# and counts as a difference. A backup never goes over an existing one: a second one gets a timestamp
+# (review S-28: a second run once replaced the backup of an owner's edit).
+CMD_RECORDS="$HOME/.claude/commands-perma-installed"
 mkdir -p "$CMD_DST"
 for f in "$CMD_SRC"/*.md; do
   name=$(basename "$f")
-  # Back up the installed copy only when it differs from what is about to be installed (its last
-  # line, the marker, left out), and never over an existing backup: a second one gets a timestamp.
-  # Before, every run copied it to .perma-bak, so a second run replaced the backup of an owner's edit
-  # with the first run's fresh copy, and the edit was gone (review S-28). Same rule as agents below.
-  if [ -f "$CMD_DST/$name" ] && ! { cat "$f"; printf '\n'; } | cmp -s - <(sed '$d' "$CMD_DST/$name"); then
+  record="$CMD_RECORDS/$name"
+  untouched=0
+  [ -s "$record" ] && cmp -s "$record" "$CMD_DST/$name" 2>/dev/null && untouched=1
+  # The old record goes before the new command arrives, so it can never vouch for a later copy. One
+  # that can be neither removed nor emptied cannot be kept up to date either, so it is not trusted.
+  { rm -f "$record" || : > "$record"; } 2>/dev/null || untouched=0
+  mark="^<!-- installed-from: ~/permanence/runtime/commands/$name @ [^ ]* — edit the source in Permanence, then re-run ~/permanence/runtime/install.sh -->\$"
+  if [ "$untouched" -eq 0 ] && [ -f "$CMD_DST/$name" ] \
+     && ! { cat "$f"; printf '\n'; } | cmp -s - <(sed "\${\\|$mark|d;}" "$CMD_DST/$name"); then
     keep="$CMD_DST/$name.perma-bak"
     [ -e "$keep" ] && keep="$keep.$(date +%Y%m%d%H%M%S)"
     cp "$CMD_DST/$name" "$keep"
     echo "  command: $name — the installed copy differed from this version; it is kept in $(basename "$keep")"
   fi
   if cp "$f" "$CMD_DST/$name"; then
-    printf '\n<!-- installed-from: ~/permanence/runtime/commands/%s @ %s — edit the source in Permanence, then re-run ~/permanence/runtime/install.sh -->\n' "$name" "$SHA" >> "$CMD_DST/$name"
+    printf '\n<!-- installed-from: ~/permanence/runtime/commands/%s @ %s — edit the source in Permanence, then re-run ~/permanence/runtime/install.sh -->\n' "$name" "$SHA" >> "$CMD_DST/$name" \
+      && { mkdir -p "$CMD_RECORDS" && cat "$CMD_DST/$name" > "$record"; } 2>/dev/null
     echo "  command: $name"
   else
     echo "  command: $name — FAILED to copy"
