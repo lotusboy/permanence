@@ -14,7 +14,7 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
-## [Unreleased]
+## [1.17.27] — an upgrade leaves no backup of a command you never edited
 
 **Fixed: an upgrade left a backup of commands you never edited.** The install compared your copy of each
 command in `~/.claude/commands` with the new version. So after a release that changed a command, a copy
