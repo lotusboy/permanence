@@ -21,20 +21,33 @@ session hooks the folder the session works in now and the folder it was started 
 registered, or lies inside `~/permanence`, `session-start.sh` looked up the second, and `session-load.sh`
 did not. So the hook that makes a session read its project's notes on your first prompt printed nothing.
 Now both read one rule, in the new file `runtime/lib/project-folder.sh`, and name the same project. They
-also agree when the hook is sent no working folder and the session runs in a linked one. If that file is
-missing, both look up the working folder alone, and `session-start.sh` says so in one line. On a machine
+also agree when the hook is sent no working folder and the session runs in a linked one, and for a folder
+whose name ends in a space or holds a line break: before, `session-load.sh` could take it for the folder
+of the same name without them, and load that one's project. If the shared file is missing, both look up the working folder alone, and `session-start.sh` says so in one line. On a machine
 without `python3` the two can still differ.
 
 **Fixed: a row in `_meta/REGISTRY.md` with an empty stream cell hid the row of the folder above it.** Such
 a row is now passed over, so a subfolder with an empty stream cell now belongs to its parent's project. To
-keep a subfolder out of that project, write `perma-meta` in its stream cell.
+keep it out, write `perma-meta` in its stream cell. That holds for a session launched in the subfolder. A
+session launched in the parent's folder keeps the parent's project when it moves into the subfolder. See
+the migration note below.
 
 **Fixed: `update.sh` said less about itself than it does.** Its header now lists every path it can change,
 `docs/` and `design/` among them, and what a dry run writes to your repository: the `_machinery` remote,
 its push address, and the commits, the branch's ref and the tags that it fetches. A dry run's last line no
-longer says that nothing changed. The header of `resolve-stream.sh` names what uses it today.
+longer says that nothing changed, and `docs/UPGRADE.md` and `/perma-upgrade` say what stays when you cancel.
+The header of `resolve-stream.sh` names what uses it today.
 `runtime/tests/test_project_folder_identity.py`, `runtime/tests/test_registry_rows.py` and
 `runtime/tests/test_update_dry_run_text.py` hold these cases.
+
+**Migration notes.**
+
+1. **Rows in `_meta/REGISTRY.md` with an empty stream cell:** a session in such a folder now loads the
+   project of the nearest registered folder above it, if there is one. List those rows:
+   ``grep -nE '^[[:space:]]*[|][`[:space:]]*/[^|]*([|][`[:space:]]*([|]|$)|$)' ~/permanence/_meta/REGISTRY.md``
+   If it lists none, there is nothing to do. If a listed folder is not part of the project above it, write
+   `perma-meta` in its empty cell: a session launched there then loads no project. If it is part of that
+   project, leave the row or delete it.
 
 ## [1.17.27] — an upgrade leaves no backup of a command you never edited
 
