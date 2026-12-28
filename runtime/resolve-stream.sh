@@ -30,7 +30,9 @@ while IFS= read -r line || [ -n "$line" ]; do
   # match nothing while a backticked stream came back with its backticks (review 2026-12-04, S-24).
   case "$ws" in (/*) ;; (*) continue;; esac          # only path rows
   # A row that names no stream is passed over. It used to win by length and hide the valid row of a parent
-  # folder (review 2026-12-24, S-15). To keep a subfolder out of its parent's project, its row says perma-meta.
+  # folder (review 2026-12-24, S-15). A row that says perma-meta keeps a subfolder out of its parent's project,
+  # for a session launched there; one launched in the parent keeps the parent's project when it moves in
+  # (runtime/lib/project-folder.sh).
   [ -n "$stream" ] || continue
   # Normalize a trailing slash before comparing — "/Users/me/proj/" and "/Users/me/proj" must
   # match the same workspaces. Left as-is, a trailing slash made a row match NEITHER the
