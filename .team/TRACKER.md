@@ -375,6 +375,10 @@ decided: owner, 2026-12-28
 serves: an owner who finds a backup of a command can trust that it holds an edit of theirs, and upgrades stop adding files that do not: 1 finding closes (S-17) of the 13 still open from the review; 1 block of 1 script. Reach today: 30 of the 30 backups on the 1 install that was counted hold no edit. Not in this work order: those 30 files; S-4 (the Devin and Antigravity wires overwrite the backup of an edited skill); S-12; a backup copy that fails (logged below).
 ground: "runtime/bindings/claude-code/wire" "runtime/tests/test_command_backup.py" "CHANGELOG.md" ".team/TRACKER.md"
 branch: fix/W15-command-backup-record
+route: normal (the door, 2026-12-28: 4 files in the ground; 2 of them are outside the code roots and not counted). Running mode fast: no sealed prediction; the engineer runs the tests it touches and the whole suite runs before the merge.
+BASE: 2dbd4f7
+record folder: runs/2026-12-28-W15-step1-review, in the records worktree
+go: the owner approved the work order as written, 2026-12-28, and that the new tests run the wire against temporary folders through `.team/run-tests.sh`.
 
 Logged with this work order, for a later one: the agents block of the same file (its comparison is at line 80) has the same fault as S-17. Reach 0 today: the template ships no agents since v1.12.0.
 
