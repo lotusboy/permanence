@@ -406,8 +406,17 @@ exec {{real}} "$@"
             self.cmds.mkdir()
             self.installed.symlink_to(self.record)
 
-        for link in (the_folders_are_one, the_copy_is_a_link_to_a_record_that_is_not_there_yet):
-            with self.subTest(link.__name__):
+        # GNU cp refuses to write through a link to a missing file; macOS's cp writes through it. The
+        # stand-in refuses as GNU cp does, so the refusal is run on every system.
+        refuse = """for last; do :; done
+if [ -L "$last" ] && [ ! -e "$last" ]; then
+  echo "cp: not writing through dangling symlink '$last'" >&2; exit 1; fi
+exec {real} "$@"
+"""
+        for link, stand_in in ((the_folders_are_one, False),
+                               (the_copy_is_a_link_to_a_record_that_is_not_there_yet, False),
+                               (the_copy_is_a_link_to_a_record_that_is_not_there_yet, True)):
+            with self.subTest(link.__name__, cp_refuses=stand_in):
                 self.tearDown()
                 self.setUp()
                 self.template()
@@ -416,7 +425,21 @@ exec {{real}} "$@"
                 self.stub("cat", f"""case "$*" in *{NAME}) [ -f "$HOME/.claude/commands/{NAME}" ] && exit 1;; esac
 exec {{real}} "$@"
 """)
-                self.wire()
+                if stand_in:
+                    self.stub("cp", refuse)
+                p = subprocess.run(["bash", str(WIRE)], capture_output=True, text=True, env=self.env)
+                refused = f"  command: {NAME} — FAILED to copy\n" in p.stdout
+                if stand_in:
+                    self.assertTrue(refused, p.stdout + p.stderr)
+                if not refused:
+                    self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+                    self.assert_every_command_is_whole()
+                    continue
+                self.assertIs(link, the_copy_is_a_link_to_a_record_that_is_not_there_yet, p.stdout + p.stderr)
+                self.assertNotEqual(p.returncode, 0, p.stdout + p.stderr)
+                self.assertEqual(os.readlink(self.installed), str(self.record), "the owner's link was changed")
+                self.assertFalse(self.record.exists(), "a file was made through the link")
+                self.source.unlink()  # every other command is whole
                 self.assert_every_command_is_whole()
 
     def check_backup_failed(self, out, edited, backups=()):
