@@ -148,11 +148,13 @@ class BothHooksNameTheSameProject(unittest.TestCase):
             f"| {self.gone} | acme/gone | its folder does not exist |\n")
 
     def run_hook(self, script, cwd, project=None, payload=None, session=None, path=None):
-        """(what the hook printed, whether it left its marker). payload replaces {"cwd": cwd}."""
-        session = session or f"w16{uuid.uuid4().hex}"
-        marker = Path(f"/tmp/.perma-loaded-{session}")
+        """(what the hook printed, whether it left its marker). payload replaces {"cwd": cwd}, and the
+        session id when it holds one."""
+        payload = {"session_id": session or f"w16{uuid.uuid4().hex}",
+                   **({"cwd": str(cwd)} if payload is None else payload)}
+        key = payload["session_id"] or payload["transcript_path"]
+        marker = Path("/tmp/.perma-loaded-" + re.sub("[^A-Za-z0-9]", "_", key))
         self.addCleanup(marker.unlink, missing_ok=True)
-        payload = dict({"cwd": str(cwd)} if payload is None else payload, session_id=session)
         env = {"HOME": str(self.home), "PATH": os.environ["PATH"], "PERMA_DIR": str(self.perma),
                "PWD": str(cwd), "PERMA_ROLE": "none"}
         if project:
@@ -205,6 +207,45 @@ class BothHooksNameTheSameProject(unittest.TestCase):
         self.assert_both_name("acme/shop", self.shop, self.other)
         self.assert_both_name("acme/other", self.other, self.shop)
 
+    def test_a_folder_name_is_looked_up_as_it_is_with_blanks_and_line_breaks(self):
+        # Each stands beside the registered folder "shop", and is another folder: it has no row.
+        for name in ("shop ", "shop  ", "shop\t", "shop\n", "shop\n\n", "shop \n", "shop\nx", "shop \t/x "):
+            folder = self.shop.parent / name
+            folder.mkdir(parents=True)
+            with self.subTest(name=name):
+                self.assert_both_name(None, folder)
+                self.assert_both_name(None, folder, folder)
+                self.assert_both_name("acme/other", folder, self.other)
+                self.assert_both_name("acme/shop", folder, self.shop)
+        for name in ("sub ", "sub\t", "sub\n", "su\nb"):       # inside "shop", so they belong to it
+            folder = self.shop / name
+            folder.mkdir()
+            with self.subTest(inside=name):
+                self.assert_both_name("acme/shop", folder, self.other)
+
+    def test_a_session_id_or_transcript_path_with_a_space_leaves_the_folder_whole(self):
+        key = uuid.uuid4().hex
+        for session in ({"session_id": f"w16 {key}"}, {"session_id": f"w16{key}\t"},
+                        {"session_id": "", "transcript_path": f"/x/my notes/w16{key}.jsonl"}):
+            with self.subTest(session=session):
+                payload = dict(session, cwd=str(self.shop))
+                out, marked = self.run_hook("session-load.sh", self.shop, payload=payload)
+                self.assertEqual((self.named(out), marked), ("acme/shop", True))
+                self.assertEqual(self.run_hook("session-load.sh", self.shop, payload=payload), ("", True))
+
+    def test_what_a_perma_meta_or_an_empty_cell_does_to_a_subfolder_in_both_hooks(self):
+        private = self.shop / "private"
+        private.mkdir()
+        registry = self.perma / "_meta" / "REGISTRY.md"
+        rows = registry.read_text()
+        # (the cell, the folder the session was launched in, the stream it gets once it works in private)
+        for cell, launched, stream in (("perma-meta", private, None), ("perma-meta", None, None),
+                                       ("perma-meta", self.shop, "acme/shop"),
+                                       ("", private, "acme/shop"), ("", self.shop, "acme/shop")):
+            with self.subTest(cell=cell, launched=launched):
+                registry.write_text(rows + f"| {private} | {cell} | a subfolder of the project |\n")
+                self.assert_both_name(stream, private, launched)
+
     def test_a_registered_project_folder_that_no_longer_exists_is_still_looked_up(self):
         for cwd in (self.unregistered, self.perma):
             with self.subTest(cwd=cwd):
@@ -240,6 +281,8 @@ class BothHooksNameTheSameProject(unittest.TestCase):
     def test_with_the_shared_file_missing_both_look_up_the_working_folder_alone(self):
         self.shared.unlink(missing_ok=True)
         self.assert_plain_lookup()
+        for cwd, marked in ((self.perma, True), (self.unregistered, False)):      # the once-per-session marker
+            self.assertEqual(self.run_hook("session-load.sh", cwd, self.shop), ("", marked))
 
     def test_a_shared_file_that_cannot_be_used_counts_as_missing(self):
         whole = self.shared.read_text() if self.shared.exists() else ""
@@ -286,7 +329,10 @@ class BothHooksNameTheSameProject(unittest.TestCase):
                  (shop, nowhere, "acme/shop", True), (shop, nowhere, None, True)),
                 ("perma-meta by the working folder", (notes, None, None, True), (shop, None, None, True)),
                 ("the same, project not registered", (notes, nowhere, None, True), (shop, nowhere, None, True)),
-                ("perma-meta by the project folder", (nowhere, self.perma, None, True),
+                ("perma-meta by the project folder alone", (nowhere, self.perma, None, False),
+                 (nowhere, self.perma, None, False), (shop, self.perma, "acme/shop", True),
+                 (shop, self.perma, None, True)),
+                ("the same, then in the notes", (nowhere, self.perma, None, False), (notes, self.perma, None, True),
                  (shop, self.perma, None, True))):
             session = f"w16{uuid.uuid4().hex}"
             for n, (cwd, project, stream, marked) in enumerate(prompts, 1):
