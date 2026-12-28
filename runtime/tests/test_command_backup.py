@@ -262,6 +262,219 @@ class CommandBackup(unittest.TestCase):
         self.assert_new_version_installed()
         self.assert_one_backup(edited)
 
+    # Review of W15, fix round 1: links, bytes that are not text, an edit during the install, and a
+    # backup that cannot be made.
+
+    def fresh(self):
+        """A new HOME and template with one install in it, for the next case of a test."""
+        self.tearDown()
+        self.setUp()
+        self.template()
+        self.wire()
+        self.assertTrue(self.record.is_file(), "no record was made")
+
+    def wire_fails(self):
+        p = subprocess.run(["bash", str(WIRE)], capture_output=True, text=True, env=self.env)
+        self.assertNotEqual(p.returncode, 0, p.stdout + p.stderr)
+        return p.stdout
+
+    def stub(self, tool, script):
+        """A stand-in for one tool, first on the wire's PATH; {real} in the script is the real tool."""
+        bin_ = Path(self.tmp.name) / "bin"
+        bin_.mkdir(exist_ok=True)
+        (bin_ / tool).write_text("#!/bin/bash\n" + script.replace("{real}", shutil.which(tool)))
+        (bin_ / tool).chmod(0o755)
+        self.env["PATH"] = f"{bin_}:{os.environ['PATH']}"
+
+    def assert_every_command_is_whole(self):
+        for source in self.source.parent.glob("*.md"):
+            installed = (self.cmds / source.name).read_text()
+            self.assertTrue(installed.startswith(source.read_text()), f"{source.name} is not the new version")
+            self.assertEqual(installed.count("installed-from: "), source.read_text().count("installed-from: ") + 1)
+
+    def check_link(self, link):
+        self.fresh()
+        link()
+        edited = self.edit()
+        self.release("version 2")
+        for _ in range(2):
+            self.wire()
+            self.assert_every_command_is_whole()
+            self.assert_one_backup(edited)
+
+    def test_a_link_between_the_record_and_the_copy_hides_no_edit(self):
+        def the_record_is_a_symbolic_link():
+            self.record.unlink()
+            self.record.symlink_to(self.installed)
+
+        def the_record_is_a_hard_link():
+            self.record.unlink()
+            os.link(self.installed, self.record)
+
+        def the_copy_is_a_symbolic_link():
+            self.installed.unlink()
+            self.installed.symlink_to(self.record)
+
+        for link in (the_record_is_a_symbolic_link, the_record_is_a_hard_link, the_copy_is_a_symbolic_link):
+            with self.subTest(link.__name__):
+                self.check_link(link)
+
+    def test_a_link_between_the_two_folders_hides_no_edit_and_empties_no_command(self):
+        def the_records_folder_is_a_link():
+            shutil.rmtree(self.records)
+            self.records.symlink_to(self.cmds)
+
+        def the_commands_folder_is_a_link():
+            shutil.rmtree(self.cmds)
+            self.cmds.symlink_to(self.records)
+
+        for link in (the_records_folder_is_a_link, the_commands_folder_is_a_link):
+            with self.subTest(link.__name__):
+                self.check_link(link)
+
+    def test_a_link_to_a_file_of_the_owners_never_changes_or_removes_it(self):
+        def the_record_is_a_symbolic_link(mine):
+            self.record.unlink()
+            self.record.symlink_to(mine)
+
+        def the_record_is_a_hard_link(mine):
+            self.record.unlink()
+            os.link(mine, self.record)
+
+        def the_records_folder_is_a_link(mine):
+            shutil.rmtree(self.records)
+            self.records.symlink_to(mine.parent)
+
+        for link in (the_record_is_a_symbolic_link, the_record_is_a_hard_link, the_records_folder_is_a_link):
+            for mode in (0o755, 0o555):  # in a folder that refuses changes, the record cannot be removed
+                with self.subTest(link.__name__, mode=oct(mode)):
+                    self.fresh()
+                    mine = Path(self.tmp.name) / "mine" / NAME
+                    mine.parent.mkdir()
+                    mine.write_text("a file of the owner's\n")
+                    link(mine)
+                    edited = self.edit()
+                    self.release("version 2")
+                    folder = self.records.resolve()
+                    folder.chmod(mode)
+                    try:
+                        self.wire()
+                        self.wire()
+                    finally:
+                        folder.chmod(0o755)
+                    self.assertTrue(mine.is_file(), "the owner's file was removed")
+                    self.assertEqual(mine.read_text(), "a file of the owner's\n")
+                    self.assertEqual([f.name for f in mine.parent.iterdir()], [NAME])
+                    self.assert_new_version_installed()
+                    self.assert_one_backup(edited)
+
+    def test_a_last_line_that_is_not_valid_text_is_kept(self):
+        for locale in ("en_US.UTF-8", "C.UTF-8", "C"):
+            for last in (b"my note: caf\xe9", b"\xff\xfe", b"my note\x00more"):
+                with self.subTest(locale=locale, last=last):
+                    self.fresh()
+                    self.env["LC_ALL"] = locale
+                    edited = b"\n".join(self.installed.read_bytes().split(b"\n")[:-2] + [last, b""])
+                    self.installed.write_bytes(edited)
+                    self.wire()
+                    self.assertEqual(self.backups(), [f"{NAME}.perma-bak"])
+                    self.assertEqual((self.cmds / f"{NAME}.perma-bak").read_bytes(), edited)
+
+    def test_an_edit_saved_while_the_install_runs_is_kept_by_the_next_one(self):
+        self.template()
+        # The first read of this command after its copy arrived: the owner saves an edit just before it.
+        self.stub("cat", f"""copy="$HOME/.claude/commands/{NAME}"
+case "$*" in *{NAME}) if [ -f "$copy" ] && [ ! -e "$HOME/saved" ]; then
+  : > "$HOME/saved"; echo 'MY EDIT' >> "$copy"; fi;; esac
+exec {{real}} "$@"
+""")
+        self.wire()
+        edited = self.installed.read_text()
+        self.assertTrue(edited.endswith("MY EDIT\n"), "the stub did not save an edit")
+        self.release("version 2")
+        self.wire()
+        self.assert_new_version_installed()
+        self.assert_one_backup(edited)
+
+    def check_backup_failed(self, out, edited, backups=()):
+        self.assertEqual(self.installed.read_text(), edited, "the edited copy was replaced")
+        self.assertEqual(self.backups(), list(backups))
+        self.assertNotIn("kept in", out)
+        self.assertIn(f"{NAME} — FAILED to back up the installed copy", out)
+        self.assertNotIn(f"  command: {NAME}\n", out)
+        self.assertTrue((self.cmds / self.other.name).read_text().startswith(self.other.read_text()),
+                        "another command was not installed")
+
+    def release_two(self):
+        self.release("version 2")
+        self.other = self.source.with_name("perma-startup.md")
+        self.other.write_text(self.other.read_text() + "\nversion 2\n")
+
+    @unittest.skipIf(os.geteuid() == 0, "root can write everywhere")
+    def test_an_edited_copy_that_cannot_be_backed_up_is_not_replaced(self):
+        self.template()
+        self.wire()
+        edited = self.edit()
+        self.release_two()
+        self.cmds.chmod(0o555)
+        try:
+            out = self.wire_fails()
+        finally:
+            self.cmds.chmod(0o755)
+        self.check_backup_failed(out, edited)
+        self.wire()  # once a backup can be made, the edit is kept and the new version arrives
+        self.assert_new_version_installed()
+        self.assert_one_backup(edited)
+
+    def test_a_cut_short_backup_is_not_left_as_a_good_one(self):
+        half = """for last; do :; done
+case "$last" in *.perma-bak*) head -c 20 "$1" > "$last"; exit 1;; esac
+exec {real} "$@"
+"""
+        for earlier in ([], [f"{NAME}.perma-bak"]):
+            with self.subTest(earlier=earlier):
+                self.fresh()
+                for name in earlier:
+                    (self.cmds / name).write_text("an earlier backup\n")
+                edited = self.edit()
+                self.release_two()
+                self.stub("cp", half)
+                self.check_backup_failed(self.wire_fails(), edited, earlier)
+                for name in earlier:
+                    self.assertEqual((self.cmds / name).read_text(), "an earlier backup\n")
+
+    def test_the_owners_text_on_or_above_the_marker_line_is_kept(self):
+        for change in ("my text {}", "{} my text", "{}\n{}"):
+            with self.subTest(change):
+                self.fresh()
+                lines = self.installed.read_text().splitlines()
+                edited = "\n".join(lines[:-1] + [change.format(lines[-1], lines[-1]), ""])
+                self.installed.write_text(edited)
+                self.wire()
+                self.assert_one_backup(edited)
+
+    def test_a_deleted_marker_line_alone_makes_no_backup(self):
+        self.template()
+        self.wire()
+        self.installed.write_text("\n".join(self.installed.read_text().splitlines()[:-1] + [""]))
+        self.wire()
+        self.assert_every_command_is_whole()
+        self.assertEqual(self.backups(), [])
+
+    @unittest.skipIf(os.geteuid() == 0, "root can write everywhere")
+    def test_a_record_that_can_only_be_emptied_is_still_kept_up_to_date(self):
+        self.template()
+        self.wire()
+        self.records.chmod(0o555)
+        try:
+            for n in (2, 3):
+                self.release(f"version {n}")
+                self.wire()
+                self.assert_new_version_installed()
+        finally:
+            self.records.chmod(0o755)
+        self.assertEqual(self.backups(), [])
+
 
 if __name__ == "__main__":
     unittest.main()
