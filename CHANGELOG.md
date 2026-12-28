@@ -14,6 +14,28 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [Unreleased]
+
+**Fixed: a session could be told its project by one hook and not by the other.** Claude Code gives both
+session hooks the folder the session works in now and the folder it was started in. When the first is not
+registered, or lies inside `~/permanence`, `session-start.sh` looked up the second, and `session-load.sh`
+did not. So the hook that makes a session read its project's notes on your first prompt printed nothing.
+Now both read one rule, in the new file `runtime/lib/project-folder.sh`, and name the same project. They
+also agree when the hook is sent no working folder and the session runs in a linked one. If that file is
+missing, both look up the working folder alone, and `session-start.sh` says so in one line. On a machine
+without `python3` the two can still differ.
+
+**Fixed: a row in `_meta/REGISTRY.md` with an empty stream cell hid the row of the folder above it.** Such
+a row is now passed over, so a subfolder with an empty stream cell now belongs to its parent's project. To
+keep a subfolder out of that project, write `perma-meta` in its stream cell.
+
+**Fixed: `update.sh` said less about itself than it does.** Its header now lists every path it can change,
+`docs/` and `design/` among them, and what a dry run writes to your repository: the `_machinery` remote,
+its push address, and the commits, the branch's ref and the tags that it fetches. A dry run's last line no
+longer says that nothing changed. The header of `resolve-stream.sh` names what uses it today.
+`runtime/tests/test_project_folder_identity.py`, `runtime/tests/test_registry_rows.py` and
+`runtime/tests/test_update_dry_run_text.py` hold these cases.
+
 ## [1.17.27] — an upgrade leaves no backup of a command you never edited
 
 **Fixed: an upgrade left a backup of commands you never edited.** The install compared your copy of each
