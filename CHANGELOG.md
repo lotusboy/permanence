@@ -14,7 +14,7 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
-## [Unreleased]
+## [1.17.28] — a session finds its project the same way everywhere
 
 **Fixed: a session could be told its project by one hook and not by the other.** Claude Code gives both
 session hooks the folder the session works in now and the folder it was started in. When the first is not
