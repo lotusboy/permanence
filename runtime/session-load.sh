@@ -50,11 +50,17 @@ done
 if declare -F _perma_session_stream >/dev/null; then
   _perma_session_stream "$CWD"
 else
-  SESSION_STREAM="$("$PERMA/runtime/resolve-stream.sh" "$CWD" 2>/dev/null)"
+  OWN_STREAM="$("$PERMA/runtime/resolve-stream.sh" "$CWD" 2>/dev/null)"
+  SESSION_STREAM="$OWN_STREAM"
 fi
 stream="$SESSION_STREAM"
 [ -z "$stream" ] && exit 0            # unregistered / non-Permanence workspace → nothing to load
-[ "$stream" = "perma-meta" ] && { [ -n "${marker:-}" ] && touch "$marker"; exit 0; }  # brief-level only
+if [ "$stream" = "perma-meta" ]; then  # brief-level only
+  # Settled for the session only when the working folder itself is perma-meta. When only the project folder
+  # is, the session can still move to a project, and is told to load it then (review of W16, F3).
+  [ "$OWN_STREAM" = "perma-meta" ] && [ -n "${marker:-}" ] && touch "$marker"
+  exit 0
+fi
 
 [ -n "${marker:-}" ] && touch "$marker"
 if [ ! -d "$PERMA/$stream" ]; then     # a registry row naming a stream with no folder (review S-24)
