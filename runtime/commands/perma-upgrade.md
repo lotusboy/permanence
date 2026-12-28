@@ -81,7 +81,8 @@ If there's nothing applicable to this owner's actual streams, say so and move on
 
 Summarize everything that will happen: the machinery paths being updated, each conflict's resolution, and
 each accepted migration-note edit. One go-ahead: **apply as summarised** / **adjust something first** /
-**cancel** (nothing changes). Loop until the owner is satisfied — the same catch-mistakes gate as
+**cancel** (no file changes; what the dry run fetched stays: the `_machinery` remote, and the template's
+commits and tags). Loop until the owner is satisfied — the same catch-mistakes gate as
 `/perma-consolidate-review` Phase 3, just inline instead of a separate command.
 
 On go-ahead:

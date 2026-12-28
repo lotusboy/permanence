@@ -213,6 +213,48 @@ class RegistryRows(unittest.TestCase):
                 self.assertEqual(self.run_script("resolve-path.sh", "acme/none"), "")
                 self.assertEqual(self.answers(), ("acme/ghost\n", f"{self.work}/ghost\n", "acme/ghost\n"))
 
+    # A row whose stream cell names nothing (review 2026-12-24, S-15): it won by length and hid the valid
+    # row of a parent folder, so the subfolder read as not registered.
+    EMPTY_CELLS = {"nothing": "|", "spaces": "|   |", "a tab": "|\t|", "two backticks": "|``|",
+                   "backticks and spaces": "| ` ` |", "no stream cell at all": "",
+                   "a carriage return only": "|\r"}
+
+    def assert_streams(self, expected):
+        got = {folder: self.run_script("resolve-stream.sh", f"{self.work}/{folder}") for folder in expected}
+        self.assertEqual(got, {folder: stream and stream + "\n" for folder, stream in expected.items()})
+
+    def test_a_row_with_an_empty_stream_cell_never_hides_a_row_that_names_one(self):
+        parent = f"| {self.work}/ticks | acme/ticks | the project |"
+        deeper = f"| {self.work}/ticks/sub/deep | acme/ghost | a project inside the subfolder |"
+        for how, cell in self.EMPTY_CELLS.items():
+            empty = f"| {self.work}/ticks/sub {cell}"
+            for order in ((empty, parent, deeper), (parent, empty, deeper), (deeper, parent, empty)):
+                for end in ("\n", ""):
+                    with self.subTest(cell=how, empty_row=order.index(empty) + 1, end=end):
+                        self.write_registry(*order, end=end)
+                        self.assert_streams({"ticks": "acme/ticks", "ticks/sub": "acme/ticks",
+                                             "ticks/sub/x": "acme/ticks", "ticks/sub/deep/x": "acme/ghost",
+                                             "ghost": ""})
+
+    def test_an_empty_row_for_the_same_folder_does_not_hide_the_one_that_names_a_stream(self):
+        named = f"| {self.work}/ticks | acme/ticks | the project |"
+        empty = f"| {self.work}/ticks | | the same folder |"
+        for rows in ((empty, named), (named, empty)):
+            with self.subTest(first=rows[0]):
+                self.write_registry(*rows, end="\n")
+                self.assert_streams({"ticks": "acme/ticks", "ticks/sub": "acme/ticks"})
+
+    def test_with_no_row_that_names_a_stream_the_answer_is_empty(self):
+        for how, cell in self.EMPTY_CELLS.items():
+            with self.subTest(cell=how):
+                self.write_registry(f"| {self.work}/ticks {cell}", end="\n")
+                self.assert_streams({"ticks": "", "ticks/sub": ""})
+
+    def test_perma_meta_in_the_cell_keeps_a_subfolder_out_of_its_parents_project(self):
+        self.write_registry(f"| {self.work}/ticks | acme/ticks | the project |",
+                            f"| {self.work}/ticks/sub | perma-meta | not part of it |", end="\n")
+        self.assert_streams({"ticks/other": "acme/ticks", "ticks/sub/x": "perma-meta"})
+
 
 if __name__ == "__main__":
     unittest.main()

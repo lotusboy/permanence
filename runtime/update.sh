@@ -1,18 +1,36 @@
 #!/usr/bin/env bash
 # update.sh — the mechanical engine behind /perma-upgrade: tag-aware dry-run diff + conflict
 # detection, then (only with --apply) refresh Permanence's MACHINERY from the template repo.
-# Leaves your personal streams + registry + notes untouched, always.
+# Leaves your personal streams + registry + notes untouched, unless a stream's folder has the name of a
+# machinery path (see below).
 #
 # ONE-TIME SETUP: put your template git URL in ~/permanence/runtime/.update-source (already
 # pre-filled if you cloned the public template) — or export PERMA_UPDATE_SOURCE.
 #
 # Usage:
-#   update.sh              # dry-run (default): show what would change, exit 0, no writes
+#   update.sh              # dry-run (default): show what would change; no file of yours changes
 #   update.sh --apply      # fetch + apply the non-conflicted machinery changes, commit, bump VERSION
 #
-# It only ever touches machinery paths (runtime/, .githooks/, templates/, SPEC/README/QUICKSTART/
-# CHANGELOG); it never touches your streams, _meta/REGISTRY, design notes, or gitignored runtime
-# state (logs, search index). A clean apply is committed to your Permanence's own
+# What a dry run writes: nothing in your files and no commit of yours, but these things in your
+# Permanence's own git repository, as --apply does too:
+#   - the remote named _machinery: added, or pointed at your update source;
+#   - that remote's push address, set to a dead value so your notes can never be pushed there;
+#   - what the fetch brings: the template's commits, the ref of the branch it fetched
+#     (_machinery/main, by default), and the template's tags. A tag of yours with the same name as one
+#     of them is replaced.
+#
+# What --apply can change, besides that:
+#   - the machinery paths: runtime/, .githooks/, templates/, docs/, design/, SPEC.md, README.md,
+#     QUICKSTART.md and CHANGELOG.md. A stream folder with one of these names (docs or design, say)
+#     is treated as machinery too, so give a stream another name;
+#   - _meta/VERSION and _meta/UPGRADE-HELD (see below);
+#   - .gitignore, where install.sh adds the lines the machinery needs;
+#   - what runtime/install.sh sets up: --apply runs it, and it wires the hooks, the commands and the
+#     nightly job on this machine, outside this folder too (~/.claude, for one).
+# This script itself never touches your other folders, _meta/REGISTRY.md, or gitignored runtime state
+# (logs, search index).
+#
+# A clean apply is committed to your Permanence's own
 # git history (so it's revertable) and updates _meta/VERSION. An apply that holds files back for review
 # leaves _meta/VERSION as it is and writes _meta/UPGRADE-HELD, its record of what it delivered and what
 # it held, in the same commit; the record goes when nothing is held any more.
@@ -609,7 +627,7 @@ if [ "$MODE" = "dry-run" ]; then
     echo "   (re-checking with the updated script) before everything above is fully delivered."
   fi
   echo ""
-  echo "Dry run only — nothing changed. Re-run with --apply to fetch and commit the non-conflicted machinery changes."
+  echo "Dry run only — no file of yours changed; the release was fetched into this repository (the _machinery remote, its commits and its tags). Re-run with --apply to fetch and commit the non-conflicted machinery changes."
   exit 0
 fi
 

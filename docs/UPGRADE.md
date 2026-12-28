@@ -27,8 +27,10 @@ Run it from a session with `~/permanence` set up. It:
 5. Applies whatever you accept, in one or a few clearly-labeled, revertable commits, and updates
    `_meta/VERSION`.
 
-That's the whole thing — one command, one guided conversation, ending with either a clean upgrade or
-nothing changed at all if you cancel partway through.
+That's the whole thing — one command, one guided conversation, ending with either a clean upgrade or,
+if you cancel partway through, no file of yours changed. What the look at the release fetched stays in the
+repository's git data: the `_machinery` remote, and the template's commits and tags (a tag of yours with
+the same name as one of them is replaced).
 
 ## What a conflict looks like
 

@@ -57,6 +57,7 @@
       {"files": "runtime/context-meter.sh", "tests": ["runtime/tests/test_claude_code_hooks.py", "runtime/tests/test_context_meter.py"]},
       {"files": "runtime/install.sh", "tests": ["runtime/tests/test_block_merge.py", "runtime/tests/test_install_gitignore.py", "runtime/tests/test_install_schedule_status.py", "runtime/tests/test_role_file.py", "runtime/tests/test_shutdown_nudge_time.py", "runtime/tests/test_update_failures_reported.py"]},
       {"files": "runtime/lib/block-merge.sh", "tests": ["runtime/tests/test_block_merge.py", "runtime/tests/test_update_file_modes.py"]},
+      {"files": "runtime/lib/project-folder.sh", "tests": ["runtime/tests/test_project_folder_identity.py"]},
       {"files": "runtime/lib/role-file.sh", "tests": ["runtime/tests/test_role_file.py", "runtime/tests/test_update_file_modes.py"]},
       {"files": "runtime/list-streams.sh", "tests": ["runtime/tests/test_list_streams.py", "runtime/tests/test_registry_rows.py"]},
       {"files": "runtime/make-backup.sh", "tests": ["runtime/tests/test_make_backup.py"]},
@@ -68,11 +69,11 @@
       {"files": "runtime/resolve-path.sh", "tests": ["runtime/tests/test_registry_rows.py"]},
       {"files": "runtime/resolve-stream.sh", "tests": ["runtime/tests/test_project_folder_identity.py", "runtime/tests/test_registry_rows.py", "runtime/tests/test_role_file.py"]},
       {"files": "runtime/schedule-task.sh", "tests": ["runtime/tests/test_install_schedule_status.py", "runtime/tests/test_linux_paths.py", "runtime/tests/test_schedule_home_guard.py", "runtime/tests/test_shutdown_nudge_time.py"]},
-      {"files": "runtime/session-load.sh", "tests": ["runtime/tests/test_claude_code_hooks.py", "runtime/tests/test_claude_code_upgrade.py", "runtime/tests/test_registry_rows.py"]},
+      {"files": "runtime/session-load.sh", "tests": ["runtime/tests/test_claude_code_hooks.py", "runtime/tests/test_claude_code_upgrade.py", "runtime/tests/test_project_folder_identity.py", "runtime/tests/test_registry_rows.py"]},
       {"files": "runtime/session-start.sh", "tests": ["runtime/tests/test_claude_code_hooks.py", "runtime/tests/test_claude_code_upgrade.py", "runtime/tests/test_perma_help_old_event_hooks.py", "runtime/tests/test_project_folder_identity.py", "runtime/tests/test_registry_rows.py", "runtime/tests/test_role_file.py"]},
       {"files": "runtime/shutdown-nudge.sh", "tests": ["runtime/tests/test_shutdown_nudge_time.py"]},
       {"files": "runtime/stale-loops.sh", "tests": ["runtime/tests/test_stale_loops.py"]},
       {"files": "runtime/timeline.sh", "tests": ["runtime/tests/test_timeline.py"]},
-      {"files": "runtime/update.sh", "tests": ["runtime/tests/test_install_from_latest_release.py", "runtime/tests/test_install_schedule_status.py", "runtime/tests/test_release_docs_pass_people_rule.py", "runtime/tests/test_update_failures_reported.py", "runtime/tests/test_update_file_modes.py", "runtime/tests/test_update_git_settings.py", "runtime/tests/test_update_partial_upgrade.py", "runtime/tests/test_update_untagged_source.py", "runtime/tests/test_update_untracked_files.py"]}
+      {"files": "runtime/update.sh", "tests": ["runtime/tests/test_install_from_latest_release.py", "runtime/tests/test_install_schedule_status.py", "runtime/tests/test_release_docs_pass_people_rule.py", "runtime/tests/test_update_dry_run_text.py", "runtime/tests/test_update_failures_reported.py", "runtime/tests/test_update_file_modes.py", "runtime/tests/test_update_git_settings.py", "runtime/tests/test_update_partial_upgrade.py", "runtime/tests/test_update_untagged_source.py", "runtime/tests/test_update_untracked_files.py"]}
     ]}
 }
