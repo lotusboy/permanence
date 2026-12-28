@@ -21,7 +21,7 @@
 #
 # What --apply can change, besides that:
 #   - the machinery paths: runtime/, .githooks/, templates/, docs/, design/, SPEC.md, README.md,
-#     QUICKSTART.md and CHANGELOG.md. A stream folder with one of these names (docs/ or design/, say)
+#     QUICKSTART.md and CHANGELOG.md. A stream folder with one of these names (docs or design, say)
 #     is treated as machinery too, so give a stream another name;
 #   - _meta/VERSION and _meta/UPGRADE-HELD (see below);
 #   - .gitignore, where install.sh adds the lines the machinery needs;
