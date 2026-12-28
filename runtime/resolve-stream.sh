@@ -1,7 +1,8 @@
 #!/bin/bash
 # resolve-stream.sh <path> — print Permanence stream registered for <path> (longest-prefix
-# match against _meta/REGISTRY.md), or print nothing if unregistered. Factored out of
-# session-start.sh so the events listener can resolve a session's stream the same way.
+# match against _meta/REGISTRY.md), or print nothing if unregistered. Used by the two session hooks,
+# session-start.sh and session-load.sh (through runtime/lib/project-folder.sh), by /perma-startup,
+# /perma-shutdown and /perma-unregister, and by the pm role (runtime/roles/pm.md).
 # Output: the stream name on stdout (e.g. "home/kitchen" or "perma-meta"), or empty.
 
 PERMA="${PERMA_DIR:-$HOME/permanence}"
