@@ -429,3 +429,6 @@ serves: a session loads its own project's notes on the first prompt wherever it 
 ground: "runtime/session-start.sh" "runtime/session-load.sh" "runtime/resolve-stream.sh" "runtime/lib" "runtime/update.sh" "runtime/tests/test_project_folder_identity.py" "runtime/tests/test_update_dry_run_text.py" "runtime/tests/test_registry_rows.py" "CHANGELOG.md" ".team/TRACKER.md"
 branch: fix/W16-project-lookup
 route: look-around (the door, 2026-12-28: earlier trouble on `resolve-stream.sh` and `update.sh`). Architect's check, restructure mode, 2026-12-28: architect-report.md in the record folder. It recommends option C, which this item now describes; the wordings it found in conflict (its F3 to F7) are corrected here, before any build. Running mode fast: no sealed prediction.
+BASE: 3a8869f
+record folder: runs/2026-12-28-W16-step1-review, in the records worktree
+go: the owner approved option C as this item describes it, 2026-12-28, and that the new tests and the reviewer's probes run the scripts against temporary folders through `.team/run-tests.sh`.
