@@ -268,6 +268,12 @@ class BothHooksNameTheSameProject(unittest.TestCase):
                     self.assertEqual(self.named(out), "acme/shop")
                     self.assertNotIn("project-folder.sh", out)
 
+    def test_the_rule_is_read_from_the_hooks_own_folder_not_from_the_one_perma_dir_names(self):
+        shutil.rmtree(self.runtime / "lib")
+        for script, run in (("session-start.sh", self.start), ("session-load.sh", self.load)):
+            with self.subTest(script=script):
+                self.assertEqual(self.named(run(self.unregistered, self.shop, path=RUNTIME / script)), "acme/shop")
+
     def test_session_load_speaks_once_and_a_prompt_that_found_no_project_does_not_use_that_up(self):
         nowhere, notes, shop = self.unregistered, self.perma / "acme", self.shop
         # Each prompt: (working folder, project folder, the stream it must name, the marker is there after it).
