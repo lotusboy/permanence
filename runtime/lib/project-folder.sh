@@ -29,7 +29,9 @@ _perma_session_stream() {  # <working folder>: sets OWN_STREAM (that folder's ow
   case "$OWN_STREAM" in (""|perma-meta) ;; (*) return 0 ;; esac
   [ -n "${CLAUDE_PROJECT_DIR:-}" ] || return 0
   # The registry holds physical paths, so a symlinked project folder is resolved with pwd -P first.
-  project="$(cd "$CLAUDE_PROJECT_DIR" 2>/dev/null && pwd -P)"
+  # The "." keeps a line break at the end of the folder's name, which $(...) takes off.
+  project="$(cd "$CLAUDE_PROJECT_DIR" 2>/dev/null && pwd -P && printf .)"
+  project="${project%$'\n'.}"
   [ -n "$project" ] || project="$CLAUDE_PROJECT_DIR"
   [ "$project" != "$1" ] || return 0
   theirs="$("$PERMA/runtime/resolve-stream.sh" "$project" 2>/dev/null)"

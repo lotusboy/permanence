@@ -19,8 +19,9 @@ CWD="$(printf '%s' "$INPUT" | python3 -c '
 import json,sys
 try: d=json.load(sys.stdin)
 except Exception: d={}
-print(d.get("cwd") or "")
+print(d.get("cwd") or "", end=".")
 ' 2>/dev/null)"
+CWD="${CWD%.}"   # the "." kept a line break at the end of the name, which $(...) takes off
 [ -n "$CWD" ] || CWD="$(pwd -P)"   # no JSON / no python3 — fall back to the old physical-path behavior
 
 # --- consolidation lock check (writer-side guard, hardening item 4) ---

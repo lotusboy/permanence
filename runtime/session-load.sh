@@ -11,11 +11,13 @@ PERMA="${PERMA_DIR:-$HOME/permanence}"
 
 input=$(cat 2>/dev/null)   # UserPromptSubmit delivers a JSON object on stdin (session_id, cwd, …)
 if command -v python3 >/dev/null 2>&1; then
-  read -r SID CWD < <(printf '%s' "$input" | python3 -c '
+  # Each value ends in a NUL byte, so a blank or a line break in a folder's name stays part of it, as in
+  # session-start.sh (review of W16, F1).
+  { IFS= read -r -d '' SID; IFS= read -r -d '' CWD; } < <(printf '%s' "$input" | python3 -c '
 import json,sys
 try: d=json.load(sys.stdin)
 except Exception: d={}
-print(d.get("session_id") or d.get("transcript_path") or "nosid", d.get("cwd") or "")
+print(d.get("session_id") or d.get("transcript_path") or "nosid", d.get("cwd") or "", sep="\0", end="\0")
 ' 2>/dev/null)
 else
   # No python3: without it, SID silently came back empty, the "${SID:-nosid}" check below then
