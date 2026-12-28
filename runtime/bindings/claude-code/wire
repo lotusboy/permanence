@@ -42,7 +42,7 @@ for f in "$CMD_SRC"/*.md; do
   # hard, the record could be the installed copy itself or another file of the owner's: then there is
   # no record, and nothing is read, removed or written there.
   record="$CMD_RECORDS/$name"
-  if [ -L "$CMD_RECORDS" ] || [ "$CMD_RECORDS" -ef "$CMD_DST" ] || [ "$record" -ef "$CMD_DST/$name" ]; then
+  if [ -L "$CMD_RECORDS" ] || [ "$record" -ef "$CMD_DST/$name" ]; then
     record=""
   elif [ -e "$record" ] || [ -L "$record" ]; then
     [ -n "$(find "$record" -type f -links 1 2>/dev/null)" ] || record=""
@@ -71,7 +71,7 @@ for f in "$CMD_SRC"/*.md; do
     echo "  command: $name — the installed copy differed from this version; it is kept in $(basename "$keep")"
   fi
   if cp "$f" "$CMD_DST/$name"; then
-    printf '\n%s\n' "$marker" >> "$CMD_DST/$name" && [ -n "$record" ] \
+    printf '\n%s\n' "$marker" >> "$CMD_DST/$name" && [ -n "$record" ] && ! [ "$record" -ef "$CMD_DST/$name" ] \
       && { mkdir -p "$CMD_RECORDS" && { cat "$f"; printf '\n%s\n' "$marker"; } > "$record"; } 2>/dev/null
     echo "  command: $name"
   else
