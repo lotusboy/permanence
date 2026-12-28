@@ -12,10 +12,10 @@ PERMA="${PERMA_DIR:-$HOME/permanence}"
 input=$(cat 2>/dev/null)   # UserPromptSubmit delivers a JSON object on stdin (session_id, cwd, …)
 if command -v python3 >/dev/null 2>&1; then
   read -r SID CWD < <(printf '%s' "$input" | python3 -c '
-import json,sys,os
+import json,sys
 try: d=json.load(sys.stdin)
 except Exception: d={}
-print(d.get("session_id") or d.get("transcript_path") or "nosid", d.get("cwd") or os.environ.get("PWD",""))
+print(d.get("session_id") or d.get("transcript_path") or "nosid", d.get("cwd") or "")
 ' 2>/dev/null)
 else
   # No python3: without it, SID silently came back empty, the "${SID:-nosid}" check below then
@@ -27,7 +27,7 @@ else
   CWD="$(printf '%s' "$input" | sed -n 's/.*"cwd"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
   [ -n "$SID" ] || SID="nosid"
 fi
-[ -n "${CWD:-}" ] || CWD="$PWD"
+[ -n "${CWD:-}" ] || CWD="$(pwd -P)"   # the physical path, as session-start.sh does
 
 # Once per session: a marker keyed by session id. (Falls through to inject-every-prompt only in the
 # rare case no session id is provided — functional, just chattier.)
@@ -36,7 +36,21 @@ if [ "${SID:-nosid}" != "nosid" ]; then
   [ -f "$marker" ] && exit 0
 fi
 
-stream="$("$PERMA/runtime/resolve-stream.sh" "$CWD" 2>/dev/null)"
+# Which folder is looked up: one rule, shared with session-start.sh (see there), read from this hook's own
+# folder. Without it, the working folder alone; session-start.sh is the hook that says the file is missing.
+HOOK="${BASH_SOURCE[0]}"
+while [ -L "$HOOK" ]; do
+  LINK="$(readlink "$HOOK")"
+  case "$LINK" in (/*) HOOK="$LINK" ;; (*) HOOK="$(dirname "$HOOK")/$LINK" ;; esac
+done
+# shellcheck source=lib/project-folder.sh
+. "$(dirname "$HOOK")/lib/project-folder.sh" >/dev/null 2>&1
+if declare -F _perma_session_stream >/dev/null; then
+  _perma_session_stream "$CWD"
+else
+  SESSION_STREAM="$("$PERMA/runtime/resolve-stream.sh" "$CWD" 2>/dev/null)"
+fi
+stream="$SESSION_STREAM"
 [ -z "$stream" ] && exit 0            # unregistered / non-Permanence workspace → nothing to load
 [ "$stream" = "perma-meta" ] && { [ -n "${marker:-}" ] && touch "$marker"; exit 0; }  # brief-level only
 
