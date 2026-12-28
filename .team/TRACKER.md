@@ -457,3 +457,4 @@ review, 2026-12-28, the re-check of fix round 1 (findings-fix1.md in the record 
 correction to mustNotMove: amendment 1 also moves `session-start.sh` for a folder whose name ends in a line break (13 of the 328 cases); the line has no exception for it. BASE could name another folder's project there.
 fix round 1 found-not-fixed (1), run since by the reviewer: both hooks drop the line break and agree, as on BASE. Both items are logged for later.
 rounds stopped: after fix round 1. disposition.md in the record folder lists every finding.
+pull request: #102 (https://github.com/lotusboy/permanence/pull/102), 2026-12-28.
