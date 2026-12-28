@@ -8,7 +8,7 @@
 # Exit code: settings.json merge failure and a command-copy failure are both real wire failures.
 # (Command-copy used to be non-fatal here while the newer bindings' analogous Skills-translation
 # step was fatal — a real inconsistency the design doc's own "non-zero on a real failure" contract
-# didn't allow; found by the 2026-09-14 Two-Pass review, harmonized to match.) A mismatched-marker
+# didn't allow; found by the 2026-09-14 Two-Pass review, harmonized to match.) So is an edited command that cannot be backed up. A mismatched-marker
 # CLAUDE.md WARN (see block-merge.sh) stays a deliberate soft warning, never a wire failure — but
 # install.sh's own summary now surfaces it separately (see PERMA_ATTENTION_FILE).
 set -u
@@ -26,32 +26,53 @@ WIRE_FAILED=0
 # commands folder so that nothing there is taken for a command. An installed copy that matches its
 # record was not edited, and is replaced without a backup. Comparing with the new source alone called
 # every untouched copy edited each time a release changed the command (review S-17). The record is a
-# plain copy, not a checksum: an empty or cut-short one can never match by accident.
+# plain copy, not a checksum: an empty or cut-short one can never match by accident. It is made from
+# the source and the marker, never read back from the installed copy, which may be edited meanwhile.
 # Any other copy (edited, or with no usable record) is backed up when it also differs from what is
 # about to be installed, the marker line left out. A last line that is not the marker is the owner's
-# and counts as a difference. A backup never goes over an existing one: a second one gets a timestamp
-# (review S-28: a second run once replaced the backup of an owner's edit).
+# and counts as a difference; a marker line that was only deleted does not, as nothing is lost. When
+# the backup cannot be made, the copy is left in place and the wire fails. A backup never goes over an
+# existing one: a second one gets a timestamp, to the second (review S-28).
 CMD_RECORDS="$HOME/.claude/commands-perma-installed"
 mkdir -p "$CMD_DST"
 for f in "$CMD_SRC"/*.md; do
   name=$(basename "$f")
+  marker="<!-- installed-from: ~/permanence/runtime/commands/$name @ $SHA — edit the source in Permanence, then re-run ~/permanence/runtime/install.sh -->"
+  # Only a plain file of our own, in a folder of our own, is a record. Through a link, symbolic or
+  # hard, the record could be the installed copy itself or another file of the owner's: then there is
+  # no record, and nothing is read, removed or written there.
   record="$CMD_RECORDS/$name"
+  if [ -L "$CMD_RECORDS" ] || [ "$CMD_RECORDS" -ef "$CMD_DST" ] || [ "$record" -ef "$CMD_DST/$name" ]; then
+    record=""
+  elif [ -e "$record" ] || [ -L "$record" ]; then
+    [ -n "$(find "$record" -type f -links 1 2>/dev/null)" ] || record=""
+  fi
   untouched=0
   [ -s "$record" ] && cmp -s "$record" "$CMD_DST/$name" 2>/dev/null && untouched=1
   # The old record goes before the new command arrives, so it can never vouch for a later copy. One
   # that can be neither removed nor emptied cannot be kept up to date either, so it is not trusted.
-  { rm -f "$record" || : > "$record"; } 2>/dev/null || untouched=0
+  if [ -n "$record" ]; then
+    { rm -f "$record" || : > "$record"; } 2>/dev/null || untouched=0
+  fi
   mark="^<!-- installed-from: ~/permanence/runtime/commands/$name @ [^ ]* — edit the source in Permanence, then re-run ~/permanence/runtime/install.sh -->\$"
+  # LC_ALL=C: sed works on bytes. In a UTF-8 locale it stops at a line that is not valid UTF-8, and
+  # that line of the owner's would not be compared.
   if [ "$untouched" -eq 0 ] && [ -f "$CMD_DST/$name" ] \
-     && ! { cat "$f"; printf '\n'; } | cmp -s - <(sed "\${\\|$mark|d;}" "$CMD_DST/$name"); then
+     && ! { cat "$f"; printf '\n'; } | cmp -s - <(LC_ALL=C sed "\${\\|$mark|d;}" "$CMD_DST/$name"); then
     keep="$CMD_DST/$name.perma-bak"
     [ -e "$keep" ] && keep="$keep.$(date +%Y%m%d%H%M%S)"
-    cp "$CMD_DST/$name" "$keep"
+    new=1; { [ -e "$keep" ] || [ -L "$keep" ]; } && new=0
+    if ! cp "$CMD_DST/$name" "$keep"; then
+      [ "$new" -eq 1 ] && rm -f "$keep"   # what a failed copy left is no backup
+      echo "  command: $name — FAILED to back up the installed copy, which differs from this version; left as it is, not replaced"
+      WIRE_FAILED=1
+      continue
+    fi
     echo "  command: $name — the installed copy differed from this version; it is kept in $(basename "$keep")"
   fi
   if cp "$f" "$CMD_DST/$name"; then
-    printf '\n<!-- installed-from: ~/permanence/runtime/commands/%s @ %s — edit the source in Permanence, then re-run ~/permanence/runtime/install.sh -->\n' "$name" "$SHA" >> "$CMD_DST/$name" \
-      && { mkdir -p "$CMD_RECORDS" && cat "$CMD_DST/$name" > "$record"; } 2>/dev/null
+    printf '\n%s\n' "$marker" >> "$CMD_DST/$name" && [ -n "$record" ] \
+      && { mkdir -p "$CMD_RECORDS" && { cat "$f"; printf '\n%s\n' "$marker"; } > "$record"; } 2>/dev/null
     echo "  command: $name"
   else
     echo "  command: $name — FAILED to copy"
