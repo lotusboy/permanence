@@ -106,6 +106,23 @@ exec {{real}} "$@"
                     self.assertEqual((self.cmds / f"{NAME}.perma-bak").read_text(), text)
                 self.assert_new_version_installed()
 
+    def test_an_edit_is_kept_when_a_second_install_takes_the_name_first(self):
+        # As above, but install A runs at the last moment before B makes the file of its backup: B has found
+        # the name free, and calls umask. A function of that name, read by B's bash at its start, runs A.
+        self.fresh()
+        edited = self.edit()
+        start = Path(self.tmp.name) / "bash-start"
+        start.write_text(f"""umask() {{
+  if [ "$*" = 077 ] && mkdir "$HOME/a-ran" 2>/dev/null; then bash "{WIRE}" > "$HOME/a.out" 2>&1; echo "$?" > "$HOME/a.exit"; fi
+  builtin umask "$@"
+}}
+""")
+        self.env["BASH_ENV"] = str(start)
+        self.wire()
+        self.assertEqual((self.home / "a.exit").read_text(), "0\n")
+        self.assertEqual((self.cmds / f"{NAME}.perma-bak").read_text(), edited, "the owner's edit was lost")
+        self.assert_new_version_installed()
+
     def test_a_failed_backup_never_takes_away_the_one_another_install_just_made(self):
         self.fresh()
         edited = self.edit()
