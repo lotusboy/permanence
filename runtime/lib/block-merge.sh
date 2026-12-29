@@ -37,7 +37,9 @@ _perma_block_merge() {  # _perma_block_merge <target-file> <block-source-file>
     return 1
   fi
   mkdir -p "$(dirname "$dst")"
-  if [ -f "$dst" ] && grep -q '<!-- perma:begin' "$dst" 2>/dev/null; then
+  # An end marker with no begin is a mismatched pair too: with the block put above it, the file would hold
+  # one begin and two ends, and every later merge would refuse it (review S-16).
+  if [ -f "$dst" ] && grep -q -e '<!-- perma:begin' -e '<!-- perma:end -->' "$dst" 2>/dev/null; then
     begins=$(grep -c '<!-- perma:begin' "$dst")
     ends=$(grep -c '<!-- perma:end -->' "$dst")
     begin_line=$(grep -n '<!-- perma:begin' "$dst" | head -1 | cut -d: -f1)
@@ -68,7 +70,7 @@ _perma_block_merge() {  # _perma_block_merge <target-file> <block-source-file>
       /<!-- perma:end -->/ {skip=0; next}
       !skip {print}' "$dst" > "$dst.tmp" && _perma_block_put "$dst"
   else
-    # No existing marker: this only ever prepends content. If $dst doesn't exist yet (a fresh
+    # No marker of either kind: this only ever prepends content. If $dst doesn't exist yet (a fresh
     # install), there's nothing to lose. If it DOES exist, back it up first and fail closed on a
     # read failure instead of silently treating it as empty — `cat "$dst" 2>/dev/null || true`
     # used to swallow ANY read failure (a permission oddity, a transient I/O glitch, a same-second
