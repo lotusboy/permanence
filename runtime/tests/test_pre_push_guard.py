@@ -1,6 +1,8 @@
 """Tests for .githooks/pre-push, the private-words guard. Standard library only.
 Each test builds a scratch clone, a scratch 'public' remote and a scratch word list."""
 import os
+import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -642,6 +644,108 @@ class TestWhatTheTemplateHas(Fixture):
                 self.assertEqual(p.returncode, 1, p.stderr)
                 self.assertRegex(p.stderr, "could not be asked[^\n]*may already have")
         self.assert_gone(Path(self.tmp.name) / "pid")
+
+
+class TestEveryStepThatFails(Fixture):
+    """A step that fails stops a push to the template, and nothing is left behind (re-check 2 of W17)."""
+
+    def setUp(self):
+        super().setUp()
+        self.bin, self.left = Path(self.tmp.name) / "bin", Path(self.tmp.name) / "left"
+        self.bin.mkdir()
+        self.left.mkdir()
+        self.stub("mktemp", f'exec {shutil.which("mktemp")} -d {self.left}/t.XXXXXX')   # macOS's ignores TMPDIR
+        self.env["PATH"] = f"{self.bin}{os.pathsep}{os.environ['PATH']}"
+
+    def stub(self, name, body):
+        (self.bin / name).write_text("#!/bin/sh\n" + body + "\n")
+        (self.bin / name).chmod(0o755)
+
+    def fails_when(self, name, word):
+        self.stub(name, f'case "$*" in *{word}*) echo broken >&2; exit 2;; esac\nexec {shutil.which(name)} "$@"')
+
+    def assert_push(self, stopped, said="", **kw):
+        code, out = self.push(**kw)
+        self.assertEqual(code != 0, stopped, out)
+        self.assertIn(said, out)
+        self.assertEqual(list(self.left.iterdir()), [])
+        return out
+
+    def test_a_commit_a_tag_or_a_name_that_cannot_be_read(self):
+        self.commit("x", {"a.txt": "Acme Widgets\n"})
+        self.git("tag", "-a", "v1", "-m", "Acme Widgets", "HEAD~1")
+        for key, value in (("diff.orderFile", "/nonexistent"), ("diff.algorithm", "nonsense"), ("diff.context", "x")):
+            with self.subTest(setting=key):
+                self.git("config", key, value)
+                self.assert_push(True, "could not be read")
+                code, out = self.push("--dry-run", env={"PERMA_PUSH_PRIVATE_OK": "1"})
+                self.assertEqual((code, "pushing anyway" in out), (0, True), out)
+                self.git("config", "--unset", key)
+        self.git("config", "core.bigFileThreshold", "1")
+        self.assert_push(True, ":+Acme Widgets")
+        for name, word, ref in (("git", "cat-file\\ -p", "v1"), ("git", "cat-file\\ -t", "v1"), ("git", "--name-only", "main"),
+                                ("grep", "-n", "main"), ("sed", "file:", "main")):
+            with self.subTest(step=f"{name} {word}"):
+                self.fails_when(name, word)
+                # Called directly: git push puts its own folder first on PATH, before a stand-in for git.
+                sha = subprocess.run(["git", "rev-parse", ref], cwd=str(self.repo), capture_output=True, text=True).stdout.strip()
+                p = subprocess.run([str(self.repo / ".githooks" / "pre-push"), "origin", str(self.public)], text=True,
+                                   cwd=str(self.repo), capture_output=True, env=self.env,
+                                   input=f"refs/x {sha} refs/x {'0' * 40}\n")
+                (self.bin / name).unlink()
+                self.assertEqual((p.returncode, "could not be read" in p.stderr), (1, True), p.stderr)
+
+    def test_the_matches_cannot_be_written(self):
+        self.commit("x", {"a.txt": "Acme Widgets\n"})
+        self.stub("mktemp", f'd=$({shutil.which("mktemp")} -d {self.left}/t.XXXXXX); mkdir "$d/hits"; echo "$d"')
+        self.assert_push(True, "could not be read")
+
+    def test_a_step_that_fails_while_the_list_is_read(self):
+        self.commit("x", {"a.txt": "Acme Widgets\n"})
+        for name, word in (("cat", "private-words"), ("tr", "377"), ("sed", "1s/^"), ("grep", "-v"), ("iconv", "UTF-8")):
+            with self.subTest(step=name):
+                self.fails_when(name, word)
+                out = self.assert_push(True, "STOPPED. Your private-words list")
+                self.assertNotIn("save it as", out.lower())
+                self.assertEqual("iconv" in out, name == "iconv", out)
+                (self.bin / name).unlink()
+
+    def test_nothing_is_left_behind(self):
+        self.commit("x", {"a.txt": "clean\n"})
+        for words, stopped in (("# none\n", False), ("broken[\n", True), ("Acme\n", False)):
+            with self.subTest(words=words):
+                self.words.write_text(words)
+                self.assert_push(stopped, ref="main:refs/heads/b" + str(len(words)))
+        for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+            with self.subTest(signal=sig):
+                p = subprocess.Popen([str(self.repo / ".githooks" / "pre-push"), "origin", str(self.public)], env=self.env,
+                                     cwd=str(self.repo), stdin=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                     preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
+                for _ in range(200):
+                    if list(self.left.glob("*/hits")):
+                        break
+                    time.sleep(0.05)
+                p.send_signal(sig)                                    # it waits for the list of refs
+                time.sleep(0.2)
+                p.stdin.close()
+                self.assertNotEqual(p.wait(timeout=10), 0)
+                self.assertEqual(list(self.left.iterdir()), [])
+
+    def test_a_push_that_is_right_is_not_stopped(self):
+        (self.repo / "caf\u00e9.txt").write_bytes(b"M\xfcller\n")          # not UTF-8, and a name git quotes
+        self.commit("add", {"gone.txt": "x\n"})
+        self.git("-c", "i18n.commitEncoding=latin1", "commit", "-q", "--allow-empty", "-m", "empty")
+        self.git("checkout", "-q", "-b", "side", "HEAD~1")
+        self.commit("side", {"side.txt": "x\n"})
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--no-ff", "-m", "merge", "side")
+        self.git("rm", "-q", "gone.txt")
+        self.git("commit", "-qm", "only deletes")
+        self.git("tag", "-a", "v1", "-m", "a release")
+        self.git("tag", "light")
+        for ref in ("main", "side", "v1", "light", ":side", ":v1"):
+            with self.subTest(ref=ref):
+                self.assertEqual(self.assert_push(False, ref=ref), "")
 
 
 if __name__ == "__main__":
