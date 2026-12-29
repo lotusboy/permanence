@@ -68,6 +68,21 @@ class CommandBackup(unittest.TestCase):
         self.assertEqual(len(stamped), 1, self.backups())
         self.assertEqual((self.cmds / stamped[0]).read_text(), second)
 
+    def test_six_edits_made_in_one_second_are_all_kept(self):
+        # W15's review, F8: a second backup's name held the time to the second and nothing more.
+        bin_dir = Path(self.tmp.name) / "one-second"
+        bin_dir.mkdir()
+        (bin_dir / "date").write_text("#!/bin/sh\necho 20261229120000\n")
+        (bin_dir / "date").chmod(0o755)
+        self.env["PATH"] = f"{bin_dir}{os.pathsep}{self.env['PATH']}"
+        self.wire()
+        edits = []
+        for n in range(6):
+            edits.append((self.cmds / NAME).read_text() + f"edit {n}\n")
+            (self.cmds / NAME).write_text(edits[-1])
+            self.wire()
+        self.assertEqual(sorted((self.cmds / b).read_text() for b in self.backups()), sorted(edits))
+
     # Review S-17: the source changes between two runs.
 
     def template(self):

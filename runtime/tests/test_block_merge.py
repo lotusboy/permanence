@@ -116,5 +116,51 @@ class SymlinkedTarget(unittest.TestCase):
         self.assertEqual(self.dst.read_text(), BLOCK + "\nmy own text\n")
 
 
+class StrayEndMarker(unittest.TestCase):
+    """Review S-16: a file with a perma:end marker and no perma:begin got the block on the first merge,
+    and so held one begin and two end markers, which every later merge refused."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(os.path.realpath(self.tmp.name))
+        self.src, self.dst, self.attention = root / "block.md", root / "home" / "CLAUDE.md", root / "attention"
+        self.src.write_text(BLOCK)
+        self.dst.parent.mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def merge(self, before):
+        self.dst.write_bytes(before)
+        self.attention.write_text("")
+        return subprocess.run(["bash", "-c", f'. "{LIB}" && _perma_block_merge "$1" "$2"', "_", str(self.dst),
+                               str(self.src)], capture_output=True, text=True,
+                              env=dict(os.environ, PERMA_ATTENTION_FILE=str(self.attention)))
+
+    def assert_refused(self, before, begins, ends):
+        p = self.merge(before)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertEqual(p.stderr, "")
+        self.assertIn(f"WARN — {self.dst} has {begins} perma:begin marker(s) and {ends} perma:end marker(s); "
+                      "expected exactly one matched pair. Left COMPLETELY UNTOUCHED", p.stdout)
+        self.assertEqual(self.dst.read_bytes(), before)
+        self.assertEqual([f.name for f in self.dst.parent.iterdir()], ["CLAUDE.md"])
+        self.assertEqual(self.attention.read_text(), f"{self.dst}\n")
+
+    def test_a_stray_end_marker_is_refused_at_the_first_merge(self):
+        self.assert_refused(b"my own text\n<!-- perma:end -->\nmore\xff\r\nno last newline", 0, 1)
+        self.assert_refused(b"<!-- perma:end -->\n<!-- perma:end -->\n", 0, 2)
+
+    def test_a_begin_marker_with_no_end_is_refused_as_before(self):
+        self.assert_refused(b"<!-- perma:begin -->\nmy own text\n", 1, 0)
+
+    def test_a_matched_pair_and_no_marker_are_merged_as_before(self):
+        for before in (b"my own text\n", b"<!-- perma:begin -->\nold\n<!-- perma:end -->\n\nmy own text\n"):
+            p = self.merge(before)
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+            self.assertEqual(self.dst.read_text(), BLOCK + "\nmy own text\n")
+            self.assertEqual(self.attention.read_text(), "")
+
+
 if __name__ == "__main__":
     unittest.main()
