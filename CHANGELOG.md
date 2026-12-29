@@ -30,12 +30,15 @@ migration note below.
 **Fixed: a new branch could take private commits to the public template unread.** For a branch that the
 template does not have, the guard left out every commit in `refs/remotes/<remote>`, as already public. That
 is not so when the remote also has a private address, or had one before. Now the guard asks the template
-itself which commits it has, and checks all the others. That takes a second or two for a new branch or tag.
-With no answer it checks every commit, and says so when it stops the push.
+itself which commits it has, and checks all the others. That takes about a second for a new branch or tag.
+It waits at most 20 seconds for the answer, and at most 60 more to fetch what your clone lacks. After that
+it checks every commit, and says so when it stops the push. `git replace`, grafts and git's settings for
+showing a commit no longer hide anything from it.
 
-**Fixed: a private-words list that could not be read let a push to the template through.** Now a list that
-is there and cannot be read (its permissions, a folder, a link to nothing) stops that push, with one line
-that names the list. With no list at all, nothing changes.
+**Fixed: a private-words list that could not be read let a push to the template through.** Now the push
+goes on only when no list is there or the whole list was read as UTF-8 text. Anything else stops it, with one
+line that names the list: its permissions, a locked folder above it, a link to nothing, or another encoding,
+which used to cut the list short. With no list at all, nothing changes.
 
 **Fixed: the people-rule guard did not read `NOTES.MD` or `notes.markdown`.** It read only names that end
 in `.md`, in small letters. Now it reads `.md` and `.markdown` in any letter case. It also read nothing, or
