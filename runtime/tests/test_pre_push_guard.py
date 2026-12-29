@@ -3,6 +3,7 @@ Each test builds a scratch clone, a scratch 'public' remote and a scratch word l
 import os
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -434,6 +435,45 @@ class TestWhichPushIsChecked(Fixture):
                 self.assertIn(str(words.with_name(kind)), err)
                 self.assert_not_checked("/srv/backup.git")
 
+    def test_a_list_that_is_not_whole_utf8_text_stops_a_push_to_the_template_only(self):
+        """One rule: proof that no list is there, or the whole list read as text (re-check of W17, F12, F13)."""
+        good, bad = "Acme Widgets\n", {"latin-1": b"# M\xfcller\nAcme Widgets\n", "utf-16": "Acme Widgets\n".encode("utf-16"),
+                                       "nul": b"a\0b\nAcme Widgets\n", "cut off": b"Acme Widgets\n\xc3"}
+        fine = {"utf-8": "# M\u00fcller\nM\u00fcller\n" + good, "byte-order mark": "\ufeff" + good, "old mac": "# a\r" + good.strip() + "\r"}
+        for locale in ("en_US.UTF-8", "C"):
+            self.env["LC_ALL"] = locale
+            for name, data in {**bad, **fine}.items():
+                with self.subTest(locale=locale, list=name):
+                    self.words.write_bytes(data if name in bad else data.encode())
+                    code, err = self.hook(self.SOURCE)
+                    self.assertEqual(code, 1, err)
+                    self.assertIn("Acme Widgets" if name in fine else "UTF-8", err)
+                    self.assertEqual(len(err.splitlines()) == 1, name in bad, err)
+                    self.assert_not_checked("/srv/backup.git")
+            self.words.write_text("M\u00fcller\n")
+            self.commit("y", {"b.txt": f"Herr M\u00fcller {locale}\n"})
+            self.assert_checked(self.SOURCE)
+
+    def test_a_list_below_a_locked_folder_or_a_dead_link_is_not_no_list(self):
+        base = self.words.parent
+        (base / "top" / "sub").mkdir(parents=True)
+        (base / "top" / "sub" / "list.txt").write_text("Acme Widgets\n")
+        (base / "dead").symlink_to(base / "gone")
+        self.env["PERMA_PRIVATE_WORDS"] = str(base / "nowhere" / "sub" / "list.txt")
+        self.assertEqual(self.hook(self.SOURCE), (0, ""))           # every folder that exists can be searched
+        for path, locked in (("dead/sub/list.txt", None), ("top/sub/list.txt", "top/sub"), ("top/sub/list.txt", "top")):
+            if locked:
+                (base / locked).chmod(0)
+                if os.access(base / locked, os.X_OK):
+                    continue                                         # root can search it all the same
+            with self.subTest(path=path, locked=locked):
+                self.env["PERMA_PRIVATE_WORDS"] = str(base / path)
+                code, err = self.hook(self.SOURCE)
+                self.assertEqual((code, len(err.splitlines())), (1, 1), err)
+                self.assertIn("STOPPED", err)
+            if locked:
+                (base / locked).chmod(0o755)
+
     def test_the_owner_can_push_past_a_list_that_cannot_be_read(self):
         self.words.unlink()
         self.words.mkdir()
@@ -484,6 +524,67 @@ class TestWhatTheTemplateHas(Fixture):
         self.assert_stopped("backup")
         self.assert_stopped(str(self.public))
 
+    def test_an_address_that_git_rewrites_when_it_reads_is_not_asked(self):
+        self.private_branch("backup")
+        self.git("config", f"url.{self.backup}.insteadOf", str(self.public))
+        p = subprocess.run([str(self.repo / ".githooks" / "pre-push"), "origin", str(self.public)], cwd=str(self.repo),
+                           capture_output=True, text=True, env=self.env,
+                           input=f"refs/heads/feature {self.head()} refs/heads/feature {'0' * 40}\n")
+        self.assertEqual(p.returncode, 1, p.stderr)
+        self.assertIn("could not be asked", p.stderr)
+
+    def test_no_git_setting_hides_a_commit_or_its_content(self):
+        """Re-check of W17, F14: git push sends the real objects, whatever a setting shows of them."""
+        public = self.head()
+        self.git("checkout", "-q", "--orphan", "feature")
+        self.commit("zq9 in the message", {"n.md": "Acme Widgets\n"})
+        private = self.head()
+        clean = self.git("commit-tree", "-m", "clean", f"{public}^{{tree}}").stdout.strip()
+        grafts = self.repo / ".git" / "info" / "grafts"
+        for name, on, off in (
+                ("replace --graft", ("replace", "--graft", public, private), ("replace", "-d", public)),
+                ("replace", ("replace", private, clean), ("replace", "-d", private)),
+                ("info/grafts", None, None),
+                ("log.showRoot", ("config", "log.showRoot", "false"), ("config", "--unset", "log.showRoot")),
+                ("i18n.logOutputEncoding", ("config", "i18n.logOutputEncoding", "UTF-16"),
+                 ("config", "--unset", "i18n.logOutputEncoding"))):
+            with self.subTest(setting=name):
+                self.git(*on) if on else grafts.write_text(f"{public} {private}\n")
+                code, out = self.push(ref="feature")
+                self.git(*off) if off else grafts.unlink()
+                self.assertNotEqual(code, 0, out)
+                self.assertIn(":+Acme Widgets", out)
+                self.assertIn("message: zq9", out)
+
+    def assert_gone(self, pid_file):
+        pid = int(pid_file.read_text())
+        for _ in range(40):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return
+            time.sleep(0.05)
+        os.kill(pid, 9)
+        self.fail("what the hook started is still running")
+
+    def test_a_stopped_hook_leaves_nothing_running(self):
+        ssh, pid_file, url = Path(self.tmp.name) / "ssh", Path(self.tmp.name) / "pid", f"git{AT}git.example:owner/repo.git"
+        ssh.write_text(f"#!/bin/sh\necho $$ > {pid_file}.new; mv {pid_file}.new {pid_file}\nexec /bin/sleep 40\n")
+        ssh.chmod(0o755)
+        (self.repo / "runtime" / ".update-source").write_text(url + "\n")
+        p = subprocess.Popen([str(self.repo / ".githooks" / "pre-push"), "origin", url], cwd=str(self.repo), text=True,
+                             env=dict(self.env, GIT_SSH_COMMAND=str(ssh)), stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+        p.stdin.write(f"refs/heads/f {self.head()} refs/heads/f {'0' * 40}\n")
+        p.stdin.flush()
+        for _ in range(200):
+            if pid_file.exists():
+                break
+            time.sleep(0.05)
+        p.terminate()
+        p.communicate(timeout=10)
+        self.assertNotEqual(p.returncode, 0)
+        self.assert_gone(pid_file)
+
     def moved_template(self):
         """The template has a listed word, cleared by the owner, and has moved on since the last fetch."""
         self.commit("cleared", {"ok.md": "Acme Widgets\n"})
@@ -515,7 +616,7 @@ class TestWhatTheTemplateHas(Fixture):
         stubs.mkdir()
         (stubs / "sleep").write_text("#!/bin/sh\nexit 0\n")          # the hook's own wait takes no time here
         (stubs / "refuses").write_text("#!/bin/sh\nexit 1\n")
-        (stubs / "hangs").write_text("#!/bin/sh\nexec /bin/sleep 40\n")
+        (stubs / "hangs").write_text(f"#!/bin/sh\necho $$ > {self.tmp.name}/pid\nexec /bin/sleep 40\n")
         url = f"git{AT}git.example:owner/repo.git"
         (self.repo / "runtime" / ".update-source").write_text(url + "\n")
         for f in stubs.iterdir():
@@ -529,6 +630,7 @@ class TestWhatTheTemplateHas(Fixture):
                                    input=f"refs/heads/feature {self.head()} refs/heads/feature {'0' * 40}\n")
                 self.assertEqual(p.returncode, 1, p.stderr)
                 self.assertRegex(p.stderr, "could not be asked[^\n]*may already have")
+        self.assert_gone(Path(self.tmp.name) / "pid")
 
 
 if __name__ == "__main__":
