@@ -535,3 +535,6 @@ serves: an owner's edit of a skill survives an upgrade in every tool, and remove
 ground: "runtime/bindings/devin/wire" "runtime/bindings/antigravity/wire" "runtime/bindings/claude-code/wire" "runtime/lib" "runtime/tests/test_antigravity_wire.py" "runtime/tests/test_skill_backup.py" "runtime/tests/test_block_merge.py" "runtime/tests/test_command_backup.py" "QUICKSTART.md" "CHANGELOG.md" ".team/TRACKER.md"
 branch: fix/W18-installer-skills
 route: look-around (the door, 2026-12-29: W15 needed two fix rounds on `runtime/bindings/claude-code/wire`, and W16 asked for an architect's check). The architect's check of the installer's wires came before the build, restructure mode, 2026-12-29: architect-report.md in the record folder. It recommends option C, one shared step with a record, which this item now describes; the wordings it found in conflict (its F4 to F8) are corrected here. Running mode fast: no sealed prediction.
+BASE: 89f67f2
+record folder: runs/2026-12-29-W18-step1-review, in the records worktree
+go: the owner approved this item as written, with option C (one shared step, with a record), 2026-12-29, and that the new tests and the reviewer's probes run the three `wire` scripts against temporary folders through `.team/run-tests.sh`.
