@@ -23,7 +23,7 @@ What must hold, and where it comes from:
 7. The folder of a command that is no longer shipped is moved whole and nothing in it is deleted (S-12). It
    goes OUTSIDE the skills folder, for the reason in 3.
 8. One skill or folder that fails does not stop the others; the exit code is then 1."""
-import errno, itertools, json, os, re, shutil, stat, sys, tempfile, time
+import encodings.aliases, errno, itertools, json, os, re, shutil, stat, sys, tempfile, time
 
 HARNESS, cmd_src, skills_dst = sys.argv[1], sys.argv[2], sys.argv[3]
 records = os.path.join(os.path.dirname(skills_dst), "skills-perma-installed")
@@ -190,6 +190,18 @@ def install(name, src_path):
     say(f"  skill: {name}")
     return True
 
+def markers(entry):
+    """The marker that names this skill, in every encoding a SKILL.md of ours can be in. It is written in the
+    encoding of the locale of that day, which need not be today's, nor the one of file names."""
+    text = f"installed-from: {COMMANDS}{entry}.md "
+    found = {os.fsencode(text)}
+    for codec in set(encodings.aliases.aliases.values()):
+        try:
+            found.add(text.encode(codec))
+        except (LookupError, ValueError):   # not a text encoding, not on this system, or without these letters
+            pass
+    return found
+
 def is_ours(folder, entry):
     """True when SKILL.md, or an old backup where there is no SKILL.md, holds the marker that names THIS
     skill: a user's copy under another name keeps the old marker text and is theirs."""
@@ -197,7 +209,8 @@ def is_ours(folder, entry):
     if not os.path.lexists(source):
         source += ".perma-bak"
     try:
-        return os.fsencode(f"installed-from: {COMMANDS}{entry}.md ") in read_bytes(source)
+        content = read_bytes(source)
+        return any(marker in content for marker in markers(entry))
     except OSError:
         return False
 
