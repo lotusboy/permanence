@@ -145,13 +145,17 @@ done
 
 # The Cursor binding was removed in 1.17.19; what it wrote in ~/.cursor stays, and its hooks point at
 # scripts that are gone. The file is searched as text, so one that is not valid JSON is read too; a slash
-# in it may be escaped. A perma-* folder may be the owner's own, so nothing here says it must go.
+# in it may be escaped. A skill folder is named only when its SKILL.md holds the mark the binding wrote, with
+# the folder's own name in it: any other perma-* folder, a renamed copy too, is the owner's.
 CURSOR=""; s='(\\?/|\\u002[fF])'
 grep -qE "runtime${s}bindings${s}cursor${s}" "$HOME/.cursor/hooks.json" 2>/dev/null \
   && CURSOR=" the entries that name runtime/bindings/cursor/ in ~/.cursor/hooks.json;"
 SKILLS=""
-for d in "$HOME"/.cursor/skills/perma-*; do [ -d "$d" ] && SKILLS="$SKILLS ${d##*/}"; done
-[ -n "$SKILLS" ] && CURSOR="$CURSOR in ~/.cursor/skills/, the folders$SKILLS;"
+for d in "$HOME"/.cursor/skills/perma-*; do
+  grep -qF "installed-from: ~/permanence/runtime/commands/${d##*/}.md " "$d/SKILL.md" 2>/dev/null \
+    && SKILLS="$SKILLS, ${d##*/}"
+done
+[ -n "$SKILLS" ] && CURSOR="$CURSOR in ~/.cursor/skills/, the folders ${SKILLS#, };"
 [ -n "$CURSOR" ] && off "left over from the Cursor binding, which was removed in 1.17.19:${CURSOR%;} — you may remove them"
 
 printf '\n\033[1mHolding the day together\033[0m  \033[90m(externalised memory, time anchors, re-entry points)\033[0m\n'
