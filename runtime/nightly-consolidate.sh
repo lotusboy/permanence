@@ -137,6 +137,11 @@ RUN_ID="$(date +%Y-%m-%d-%H%M)"   # the report's name; passed to the command (no
 # No date or ls grant: the run id is made here and passed to the command, and this script has already
 # checked .git. With a shell redirect, `date +'<text>' > <file>` or `ls > <file>` could write a file.
 #
+# Tested once, on 2026-12-28, with Claude Code 2.1.330: a headless run with this form of grants and
+# stand-in scripts. Five redirects through the two granted scripts and one command with no grant were
+# denied, the plain call ran, and the files were unchanged. The limit: this run also loads the owner's
+# own allow rules, so a rule there that allows more widens what is granted here.
+#
 # No mkdir grant: this script makes .consolidation above, before the run. A grant is a prefix, so
 # "mkdir -p <that folder>:*" also allowed "mkdir -p <that folder> /any/other/folder".
 #
