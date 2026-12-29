@@ -200,20 +200,14 @@ cannot() {
 }
 # grep, for which "no such line" (1) is no failure. As bytes: a name or a line need not be UTF-8.
 lines() { LC_ALL=C grep -a "$@" || [ $? -eq 1 ]; }
-# Bytes that are no UTF-8, and NUL, become spaces, all else stays: grep in a UTF-8 locale stops looking at such a byte.
-only_utf8() (
-  set -o pipefail
-  LC_ALL=C tr '\000' ' ' | LC_ALL=C awk '{
-    out = ""
-    while (match($0, /[\200-\377]/)) {
-      out = out substr($0, 1, RSTART - 1); $0 = substr($0, RSTART)
-      if (match($0, /^([\302-\337]|\340[\240-\277]|[\341-\354\356\357][\200-\277]|\355[\200-\237]|\360[\220-\277][\200-\277]|[\361-\363][\200-\277][\200-\277]|\364[\200-\217][\200-\277])[\200-\277]/)) {
-        out = out substr($0, 1, RLENGTH); $0 = substr($0, RLENGTH + 1)
-      } else { out = out " "; $0 = substr($0, 2) }
-    }
-    print out $0
-  }'
-)
+# Puts a space for each byte that is no UTF-8; all else stays. A line end marks the place in sed's own copy
+# of a line, where there is none: after each character of UTF-8, and instead of any other byte above 127.
+only_utf8() {
+  local t=$'[\200-\277]' v
+  v=$'[\302-\337]'"$t|"$'\340[\240-\277]'"$t|"$'[\341-\354\356\357]'"$t$t|"$'\355[\200-\237]'"$t"
+  v="$v|"$'\360[\220-\277]'"$t$t|"$'[\361-\363]'"$t$t$t|"$'\364[\200-\217]'"$t$t"
+  LC_ALL=C sed -E -e "s/($v)|"$'[\200-\377]/\\1\\\n/g' -e "s/($t)\\n/\\1/g" -e 's/\n/ /g'
+}
 # hunt <file> <result>: the lines that match a pattern. 0: some. 1: none, and grep itself said so. 2 or more:
 # it failed, or never ran because the shell could not open a file, for which the shell's own code is 1 too.
 hunt() {
@@ -221,20 +215,21 @@ hunt() {
   { grep -a -n -i -E -f "$tmp/patterns"; rc=$?; } < "$1" > "$2" 2>>"$tmp/err"
   return "$rc"
 }
-# The same for $tmp/text, into $tmp/found. A text that is not all UTF-8 is searched again with the other bytes
-# taken out. By letter both times: by bytes, a pattern such as [é] would match half of another letter.
+# The same for $tmp/text, into $tmp/found. A text that only_utf8 changes is searched again as it left it,
+# because grep in a UTF-8 locale stops looking at a byte that is no UTF-8. By letter both times: by bytes,
+# a pattern such as [é] would match half of another letter.
 search() {
   local rc
   hunt "$tmp/text" "$tmp/found"; rc=$?
-  if [ "$rc" -le 1 ] && ! iconv -f UTF-8 -t UTF-8 < "$tmp/text" >/dev/null 2>&1; then
-    only_utf8 < "$tmp/text" > "$tmp/clean" 2>>"$tmp/err" || return 2
-    hunt "$tmp/clean" "$tmp/again"
-    case $? in
-      0) mv -f "$tmp/again" "$tmp/found" || return 2; rc=0 ;;
-      1) ;;
-      *) return 2 ;;
-    esac
-  fi
+  [ "$rc" -le 1 ] || return 2
+  { LC_ALL=C tr '\000' ' ' < "$tmp/text" > "$tmp/plain" && only_utf8 < "$tmp/plain" > "$tmp/clean"; } 2>>"$tmp/err" || return 2
+  cmp -s "$tmp/plain" "$tmp/clean" && return "$rc"
+  hunt "$tmp/clean" "$tmp/again"
+  case $? in
+    0) mv -f "$tmp/again" "$tmp/found" || return 2; rc=0 ;;
+    1) ;;
+    *) return 2 ;;
+  esac
   return "$rc"
 }
 # Adds the lines that search finds to the hits, each after <id>.
