@@ -48,9 +48,10 @@ words="${PERMA_PRIVATE_WORDS:-${PERMA_DIR:-$HOME/permanence}/_personal/private-w
 export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/none
 
 # The one rule for the list. Prints its patterns: the lines that are not blank and not a comment. Exit 0:
-# the whole list was read as UTF-8 text. 3: there is proof that no list is there. 1: neither. 2: it was read
-# and is not such text. 4: iconv, which tells, does not work here. Each step's own failure counts. Read once, and as bytes, so the locale changes nothing. A NUL byte becomes one
-# that UTF-8 never holds, and a carriage return (Windows line endings) a line end; a byte-order mark goes.
+# the whole list was read as UTF-8 text. 3: there is proof that no list is there. 1: neither. 2: it was
+# read and is not such text. 4: iconv, which tells, does not work here. Each step's own failure counts.
+# Read once, and as bytes, so the locale changes nothing. A NUL byte becomes one that UTF-8 never holds,
+# and a carriage return (Windows line endings) a line end; a byte-order mark goes.
 read_list() {
   set -o pipefail
   local at="$words" text rc
@@ -199,12 +200,47 @@ cannot() {
 }
 # grep, for which "no such line" (1) is no failure. As bytes: a name or a line need not be UTF-8.
 lines() { LC_ALL=C grep -a "$@" || [ $? -eq 1 ]; }
-# Adds the lines of $tmp/text that match a pattern to the hits, each after <id>.
-look() {
+# Bytes that are no UTF-8, and NUL, become spaces, all else stays: grep in a UTF-8 locale stops looking at such a byte.
+only_utf8() (
+  set -o pipefail
+  LC_ALL=C tr '\000' ' ' | LC_ALL=C awk '{
+    out = ""
+    while (match($0, /[\200-\377]/)) {
+      out = out substr($0, 1, RSTART - 1); $0 = substr($0, RSTART)
+      if (match($0, /^([\302-\337]|\340[\240-\277]|[\341-\354\356\357][\200-\277]|\355[\200-\237]|\360[\220-\277][\200-\277]|[\361-\363][\200-\277][\200-\277]|\364[\200-\217][\200-\277])[\200-\277]/)) {
+        out = out substr($0, 1, RLENGTH); $0 = substr($0, RLENGTH + 1)
+      } else { out = out " "; $0 = substr($0, 2) }
+    }
+    print out $0
+  }'
+)
+# hunt <file> <result>: the lines that match a pattern. 0: some. 1: none, and grep itself said so. 2 or more:
+# it failed, or never ran because the shell could not open a file, for which the shell's own code is 1 too.
+hunt() {
+  local rc=2
+  { grep -a -n -i -E -f "$tmp/patterns"; rc=$?; } < "$1" > "$2" 2>>"$tmp/err"
+  return "$rc"
+}
+# The same for $tmp/text, into $tmp/found. A text that is not all UTF-8 is searched again with the other bytes
+# taken out. By letter both times: by bytes, a pattern such as [é] would match half of another letter.
+search() {
   local rc
-  grep -a -n -i -E -f "$tmp/patterns" "$tmp/text" > "$tmp/found" 2>"$tmp/err"; rc=$?
-  [ "$rc" -ne 1 ] || return 0
-  [ "$rc" -eq 0 ] || return 1
+  hunt "$tmp/text" "$tmp/found"; rc=$?
+  if [ "$rc" -le 1 ] && ! iconv -f UTF-8 -t UTF-8 < "$tmp/text" >/dev/null 2>&1; then
+    only_utf8 < "$tmp/text" > "$tmp/clean" 2>>"$tmp/err" || return 2
+    hunt "$tmp/clean" "$tmp/again"
+    case $? in
+      0) mv -f "$tmp/again" "$tmp/found" || return 2; rc=0 ;;
+      1) ;;
+      *) return 2 ;;
+    esac
+  fi
+  return "$rc"
+}
+# Adds the lines that search finds to the hits, each after <id>.
+look() {
+  search
+  case $? in 0) ;; 1) return 0 ;; *) return 1 ;; esac
   cut -c1-200 "$tmp/found" > "$tmp/cut" 2>/dev/null || LC_ALL=C cut -c1-200 "$tmp/found" > "$tmp/cut" || return 1
   LC_ALL=C sed "s/^/$1  /" "$tmp/cut" >> "$tmp/hits"
 }
@@ -214,7 +250,8 @@ zero="0000000000000000000000000000000000000000"
 while read -r _ local_sha remote_ref remote_sha; do
   [ -n "${local_sha:-}" ] || continue
   [ "$local_sha" = "$zero" ] && continue                      # deleting a remote ref adds nothing
-  printf '%s\n' "$remote_ref" | grep -i -E -f "$tmp/patterns" >/dev/null
+  printf '%s\n' "$remote_ref" > "$tmp/text" || cannot "The name $remote_ref"
+  search
   case $? in
     0) printf 'ref name: %s\n' "$remote_ref" >> "$tmp/hits" || cannot "The name $remote_ref" ;;
     1) ;;
@@ -232,7 +269,7 @@ while read -r _ local_sha remote_ref remote_sha; do
   # force push without a fetch): scan every commit the template does not have.
   if [ "$remote_sha" = "$zero" ] || ! git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
     ask_template
-    { echo "$local_sha"; cat "$tmp/has"; } > "$tmp/range" || cannot "The push"
+    { echo "$local_sha" && cat "$tmp/has"; } > "$tmp/range" || cannot "The push"
   else
     printf '%s\n' "$local_sha" "^$remote_sha" > "$tmp/range" || cannot "The push"
   fi
