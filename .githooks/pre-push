@@ -48,8 +48,8 @@ words="${PERMA_PRIVATE_WORDS:-${PERMA_DIR:-$HOME/permanence}/_personal/private-w
 export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/none
 
 # The one rule for the list. Prints its patterns: the lines that are not blank and not a comment. Exit 0:
-# there is proof that no list is there, or the whole list was read as UTF-8 text. 1: neither. 2: it was
-# read and is not such text. Read once, and as bytes, so the locale changes nothing. A NUL byte becomes one
+# the whole list was read as UTF-8 text. 3: there is proof that no list is there. 1: neither. 2: it was read
+# and is not such text. Read once, and as bytes, so the locale changes nothing. A NUL byte becomes one
 # that UTF-8 never holds, and a carriage return (Windows line endings) a line end; a byte-order mark goes.
 read_list() {
   set -o pipefail
@@ -57,7 +57,7 @@ read_list() {
   # Up to the nearest folder that is there. It must let itself be searched, or it proves nothing.
   while [ ! -e "$at" ] && [ ! -L "$at" ]; do
     at="$(dirname "$at")"
-    if [ -d "$at" ]; then [ -x "$at" ]; return; fi
+    if [ -d "$at" ]; then [ -x "$at" ] && return 3; return 1; fi
   done
   text="$(cat "$words" 2>/dev/null | LC_ALL=C tr '\000\r' '\377\n')" || return 1
   printf '%s\n' "$text" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1 || return 2
@@ -65,7 +65,7 @@ read_list() {
   rc=$?; [ "$rc" -le 1 ] || return 1                          # grep: 1 is "no such line"
 }
 patterns="$(read_list)"; list_state=$?
-[ "$list_state" -ne 0 ] || [ -n "$patterns" ] || exit 0
+[ "$list_state" -ne 3 ] || exit 0
 
 # Same repository whether written https://host/owner/repo(.git) or git@host:owner/repo(.git).
 norm() {
@@ -97,6 +97,7 @@ is_template() {
   [ -n "$own" ] && [ "$(owner_repo "$remote_url")" = "$own" ]
 }
 if ! is_template; then
+  [ "$list_state" -ne 0 ] || [ -n "$patterns" ] || exit 0
   # The address without what may be secret in it: everything up to its last @, and what follows a ? or a #.
   template="$(printf '%s' "$template" | sed -E -e 's#^([A-Za-z0-9+.:-]*://)?.*@#\1#' -e 's/[?#].*$//')"
   echo "pre-push: this push was NOT checked for your private words: its address is not that of the public template, ${template:-which runtime/.update-source does not name}." >&2
@@ -114,6 +115,7 @@ if [ "$list_state" -ne 0 ] || ! printf '%s\n' "$patterns" > "$tmp/patterns"; the
   echo "pre-push: STOPPED. Your private-words list ($words) is there but cannot be read, so this push to the public template cannot be checked. Repair the list$as, or push once with:  PERMA_PUSH_PRIVATE_OK=1 git push ..." >&2
   exit 1
 fi
+[ -n "$patterns" ] || exit 0
 if ! printf 'x\n' | grep -i -E -f "$tmp/patterns" >/dev/null 2>"$tmp/err"; then
   if [ -s "$tmp/err" ]; then
     echo "pre-push: $words holds a pattern grep cannot read — fix it, the push is stopped:" >&2

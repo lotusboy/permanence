@@ -474,6 +474,17 @@ class TestWhichPushIsChecked(Fixture):
             if locked:
                 (base / locked).chmod(0o755)
 
+    def test_an_empty_list_and_no_temporary_folder_still_stops_the_push(self):
+        self.words.write_text("# none yet\n")
+        stub = Path(self.tmp.name) / "bin" / "mktemp"
+        stub.parent.mkdir()
+        stub.write_text("#!/bin/sh\nexit 1\n")
+        stub.chmod(0o755)
+        self.env["PATH"] = f"{stub.parent}{os.pathsep}{os.environ['PATH']}"
+        code, err = self.hook(self.SOURCE)
+        self.assertEqual(code, 1, err)
+        self.assertIn("Could not make a temporary folder", err)
+
     def test_the_owner_can_push_past_a_list_that_cannot_be_read(self):
         self.words.unlink()
         self.words.mkdir()
