@@ -14,6 +14,51 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [Unreleased]
+
+**Fixed: a push to the public template could go unchecked when its address was written another way.**
+The private-words guard (`.githooks/pre-push`) compared the whole address. So an address with a port, with
+`www.` or a doubled slash, or with an SSH host alias from your own ssh settings was not taken for the
+template, and the push went through with no message. So did every push when `runtime/.update-source` began
+with a comment. Now the guard compares the last two parts of the address, the owner and the repository's
+name, and reads the first line of that file that is not blank and does not start with `#`. When your words
+file holds a pattern, a push that is not checked goes on as before, and one line says that it was not
+checked. See the migration note below.
+
+**Fixed: the people-rule guard did not read `NOTES.MD` or `notes.markdown`.** It read only names that end
+in `.md`, in small letters. Now it reads `.md` and `.markdown` in any letter case.
+
+**Fixed: one uncommitted file kept every old backup.** `make-backup.sh` keeps the newest three backups of
+Permanence, but it deleted nothing while any file was changed or untracked, such as a settings file like
+`runtime/.role`. The reason it gave was wrong: a backup holds committed history only, so an older one does
+not hold the missing file either. Now it keeps the newest three each time, after the new one is verified,
+and still warns about what is not committed. `/perma-consolidate-review` now waits only for changes to
+tracked files before it merges. See the migration note below.
+
+**Added: `/perma-help` names what the Cursor binding left behind.** The binding was removed in 1.17.19. Its
+entries in `~/.cursor/hooks.json` and its `perma-*` folders in `~/.cursor/skills/` stay on a machine that
+used it. One line now says which are there, and that you may remove them.
+
+**Changed: `SPEC.md` and `nightly-consolidate.sh` say how the nightly run's limits were tested.** In one
+headless run of Claude Code 2.1.330 on 2026-12-28, a shell redirect through a script the run may use was
+denied. They also say the limit: the run loads your own allow rules too, and a rule there can allow more.
+
+The tests for these cases are in `runtime/tests/`: `test_pre_push_guard.py`, `test_pre_commit_guard.py`,
+`test_make_backup.py`, `test_consolidate_review_log_commit.py` and `test_perma_help_old_event_hooks.py`.
+`test_update_untagged_source.py` now also holds that a dry run points an existing `_machinery` remote at a
+changed update source.
+
+**Migration notes.**
+
+1. **Old backups in `~/Backups`:** if some of your files were not committed when you made backups, more
+   than three may be there. The next run of `runtime/make-backup.sh` deletes all but the newest three
+   `perma-*.bundle.age` files, its own among them. List them: `ls -1t ~/Backups/perma-*.bundle.age`
+   Move any older one you want to keep to another folder first.
+2. **A private repository with the template's owner and name:** if you use the private-words file and push
+   your notes to a repository that has the same owner and the same name as the template, on another host,
+   the guard now checks that push, and stops it when it finds a listed word. Give that repository another
+   name, or push with `PERMA_PUSH_PRIVATE_OK=1`. Otherwise there is nothing to do.
+
 ## [1.17.28] — a session finds its project the same way everywhere
 
 **Fixed: a session could be told its project by one hook and not by the other.** Claude Code gives both
