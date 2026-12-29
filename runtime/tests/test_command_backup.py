@@ -106,6 +106,18 @@ exec {{real}} "$@"
                     self.assertEqual((self.cmds / f"{NAME}.perma-bak").read_text(), text)
                 self.assert_new_version_installed()
 
+    def test_a_failed_backup_never_takes_away_the_one_another_install_just_made(self):
+        self.fresh()
+        edited = self.edit()
+        self.stub("cp", f"""for last; do :; done
+case "$last" in *{NAME}.perma-bak*)
+  if mkdir "$HOME/a-ran" 2>/dev/null; then
+    bash "{WIRE}" > "$HOME/a.out" 2>&1; head -c 20 "$1" > "$last"; exit 1; fi;; esac
+exec {{real}} "$@"
+""")
+        self.assertIn(f"{NAME} — FAILED to back up the installed copy", self.wire_fails())
+        self.assertEqual([(self.cmds / b).read_text() for b in self.backups()], [edited])
+
     def test_a_backup_of_a_command_has_the_mode_of_the_copy(self):
         self.template()
         self.wire()

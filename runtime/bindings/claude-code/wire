@@ -32,7 +32,7 @@ WIRE_FAILED=0
 # about to be installed, the marker line left out. A last line that is not the marker is the owner's
 # and counts as a difference; a marker line that was only deleted does not, as nothing is lost. When
 # the backup cannot be made, the copy is left in place and the wire fails. A backup never goes over an
-# existing one: a second one gets a timestamp and the process id (review S-28).
+# existing one: a second one gets a timestamp (review S-28), and a further ending when that name is taken too.
 CMD_RECORDS="$HOME/.claude/commands-perma-installed"
 mkdir -p "$CMD_DST"
 for f in "$CMD_SRC"/*.md; do
@@ -60,18 +60,24 @@ for f in "$CMD_SRC"/*.md; do
   if [ "$untouched" -eq 0 ] && [ -f "$CMD_DST/$name" ] \
      && ! { cat "$f"; printf '\n'; } | cmp -s - <(LC_ALL=C sed "\${\\|$mark|d;}" "$CMD_DST/$name"); then
     keep="$CMD_DST/$name.perma-bak"
-    if [ -e "$keep" ]; then
-      # The process id keeps two installs of one second apart; the loop, a process id used again.
-      keep="$keep.$(date +%Y%m%d%H%M%S).$$"
-      while [ -e "$keep" ] || [ -L "$keep" ]; do keep="$keep.1"; done
-    fi
-    new=1; { [ -e "$keep" ] || [ -L "$keep" ]; } && new=0
-    if ! cp "$CMD_DST/$name" "$keep"; then
-      [ "$new" -eq 1 ] && rm -f "$keep"   # what a failed copy left is no backup
+    stamp=".$(date +%Y%m%d%H%M%S)"
+    # Take the name by making the file: with set -C that fails when the name is taken, also by another
+    # install that runs now, and then the next name is tried. The file is ours alone from there on.
+    until [ ! -e "$keep" ] && (set -C; umask 077; : > "$keep") 2>/dev/null; do
+      # Not made, and no file has the name: nothing can be made here.
+      [ -e "$keep" ] || [ -L "$keep" ] || { keep=""; break; }
+      keep="$keep$stamp"; stamp=".1"
+    done
+    if [ -z "$keep" ] || ! cp "$CMD_DST/$name" "$keep"; then
+      [ -n "$keep" ] && rm -f "$keep"   # what a failed copy left is no backup
       echo "  command: $name — FAILED to back up the installed copy, which differs from this version; left as it is, not replaced"
       WIRE_FAILED=1
       continue
     fi
+    # The mode that cp gives a file it makes: the copy's, less the umask. GNU's stat first, then macOS's.
+    # When it cannot be set, the backup stays readable by its owner only.
+    { mode=$(stat -Lc %a "$CMD_DST/$name" || stat -Lf %Lp "$CMD_DST/$name")
+      chmod "$(printf %o $((8#$mode & ~8#$(umask))))" "$keep"; } 2>/dev/null
     echo "  command: $name — the installed copy differed from this version; it is kept in $(basename "$keep")"
   fi
   if cp "$f" "$CMD_DST/$name"; then
