@@ -48,8 +48,8 @@ VER="$WORK/permanence.verify"
 # tree is dirty produces a backup that omits whatever hasn't been committed yet — and without
 # this check, the "round-trip verified" line below would say the backup succeeded with no
 # mention that today's still-uncommitted notes are not in it. Dirty is not fatal (a backup of
-# everything-but-today still beats no backup), but it must be loud, and the run must not prune
-# the previous backup — that older one may be the only copy still covering the missing files.
+# everything-but-today still beats no backup), but it must be loud. It does not change the pruning
+# below: an older bundle holds committed history only as well, so it does not hold the missing files.
 DIRTY="$(git -C "$PERMA" status --porcelain 2>/dev/null)"
 if [ -n "$DIRTY" ]; then
   echo "WARN  ~/permanence has uncommitted changes — this backup will NOT include them:"
@@ -103,13 +103,10 @@ else
   echo "WARN  no ~/.claude state paths matched — state blob NOT written"
 fi
 # Retain only the last $KEEP dated bundles locally; prune older ones (newest-first by mtime).
-# Skipped entirely on a dirty run: this run's own backup is incomplete, so the previous backup
-# may be the only copy that still covers what's missing here — never delete it in that case.
-if [ -n "$DIRTY" ]; then
-  echo "      (skipping prune of older backups — this run's backup was incomplete; kept as extra insurance)"
-else
-  ls -1t "$HOME/Backups"/perma-*.bundle.age 2>/dev/null | tail -n +$((KEEP+1)) | while IFS= read -r old; do
-    rm -f "$old" && echo "    pruned older local backup: $(basename "$old")"
-  done
-fi
+# Whatever the state of the tree: a file that is not committed is in no bundle, old or new, and a
+# per-install settings file that stays untracked used to stop the pruning for good. This runs last, so
+# nothing is pruned before the new bundle has been decrypted and verified above.
+ls -1t "$HOME/Backups"/perma-*.bundle.age 2>/dev/null | tail -n +$((KEEP+1)) | while IFS= read -r old; do
+  rm -f "$old" && echo "    pruned older local backup: $(basename "$old")"
+done
 echo "    local retention: newest $KEEP kept in ~/Backups. Upload THIS file to your Drive and keep 3 there (real off-machine retention)."
