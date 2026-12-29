@@ -59,7 +59,7 @@ comment is its full reference.
 | Hook | What it is for |
 |---|---|
 | `pre-commit` | The people-rule guard: checks what you are about to commit in your notes. |
-| `pre-push` | Stops a push to the public template when a commit it would add contains a word from your private list, `~/permanence/_personal/private-words.txt`. Does nothing without that file, and ignores a push to anywhere else. |
+| `pre-push` | Stops a push to the public template when a commit it would add contains a word from your private list, `~/permanence/_personal/private-words.txt`. The template is the owner and the repository named in `runtime/.update-source`, however the rest of the address is written. A push to anywhere else goes on unchecked, and one line says so. For a new branch or tag it asks the template which commits it has, and checks the others. A list that is there but cannot be read stops a push to the template. With no list, or none with a pattern in it, it does nothing and says nothing. |
 
 `install.sh` switches both hooks on in `~/permanence`, by setting `core.hooksPath` there. It does not set it in a
 separate working clone of the template (the one you push to the public template from): there the hooks run

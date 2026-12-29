@@ -73,8 +73,13 @@ trap 'rm -rf "$tmp"' EXIT
 # between "diff --git" and the first "@@": an added line whose text starts "++ " also reads "+++ ".
 # --no-textconv and --text: a textconv driver, or a `-diff` attribute that makes a file "binary", would
 # otherwise hide its added lines.
+# git reads these settings before it reads a pattern: with one set, "*.md" was no pattern, or not one for a
+# subfolder. `git --literal-pathspecs commit` sets one for its hooks.
+unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
+# ":(icase)" is git's own: NOTES.MD and notes.markdown are Markdown too. The exemptions are exact names,
+# so a README.MD is read.
 git -c diff.noprefix=false -c diff.mnemonicPrefix=false diff --cached --no-ext-diff --no-textconv --text \
-    --src-prefix=a/ --dst-prefix=b/ --unified=0 --no-color -- '*.md' | awk -v F="$tmp/files" -v C="$tmp/text" '
+    --src-prefix=a/ --dst-prefix=b/ --unified=0 --no-color -- ':(icase)*.md' ':(icase)*.markdown' | awk -v F="$tmp/files" -v C="$tmp/text" '
   index($0, "diff --git ") == 1 { head = 1; file = ""; next }
   index($0, "@@") == 1          { head = 0; next }
   head && index($0, "+++ b/") == 1     { file = substr($0, 7); next }

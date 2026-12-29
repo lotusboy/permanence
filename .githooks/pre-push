@@ -13,8 +13,19 @@
 # only the whole word. Blank lines and lines starting with # are ignored. Windows line endings are fine.
 #
 # WHEN IT ACTS. Only when the push goes to the repository named in runtime/.update-source — the
-# public template. A push anywhere else (for example your own private backup of your notes, which
-# is full of these words by design) is not looked at. No list file: it does nothing.
+# public template: the file's first line that is not blank and does not start with #. The address of
+# the push may be written in any way: what counts is its last two parts, the owner and the repository's
+# name. So any repository of the same owner and name is checked too: on another host, on a disk, or in a
+# folder of this machine.
+# A push anywhere else (for example your own private backup of your notes, which is full of these
+# words by design) is not looked at, and one line says so. No list file, or none with a pattern in it:
+# it does nothing and says nothing. A list that cannot be read whole, as UTF-8 text, stops a push to the
+# template (its permissions, a locked folder above it, a link to nothing, another encoding).
+#
+# WHICH COMMITS. Those that the template does not have. For a new branch or tag the guard asks the template
+# itself which commits it has: refs/remotes/<remote> can hold commits that only a private address of that
+# remote has. That takes about a second. It waits at most 20 seconds for the answer, and at most 60 more to
+# fetch what the template has and this clone lacks. After either limit it checks every commit, and says so.
 #
 # WHAT IT READS. For every commit this push would add: the author and committer (name and email),
 # the commit message, the names of the files it adds or changes (renamed, empty and binary files
@@ -31,35 +42,94 @@ remote_name="${1:-origin}"
 remote_url="${2:-}"
 root="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
 src_file="$root/runtime/.update-source"
-[ -f "$src_file" ] || exit 0
 words="${PERMA_PRIVATE_WORDS:-${PERMA_DIR:-$HOME/permanence}/_personal/private-words.txt}"
-[ -f "$words" ] || exit 0
+# git push sends the real objects, so the real ones are read: no replacement (git replace), no graft. The
+# graft file named here cannot exist.
+export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/none
+
+# The one rule for the list. Prints its patterns: the lines that are not blank and not a comment. Exit 0:
+# the whole list was read as UTF-8 text. 3: there is proof that no list is there. 1: neither. 2: it was
+# read and is not such text. 4: iconv, which tells, does not work here. Each step's own failure counts.
+# Read once, and as bytes, so the locale changes nothing. A NUL byte becomes one that UTF-8 never holds,
+# and a carriage return (Windows line endings) a line end; a byte-order mark goes.
+read_list() {
+  set -o pipefail
+  local at="$words" text rc
+  # Up to the nearest folder that is there. It must let itself be searched, or it proves nothing.
+  while [ ! -e "$at" ] && [ ! -L "$at" ]; do
+    at="$(dirname "$at")"
+    if [ -d "$at" ]; then [ -x "$at" ] && return 3; return 1; fi
+  done
+  text="$(cat "$words" 2>/dev/null | LC_ALL=C tr '\000\r' '\377\n')" || return 1
+  printf '%s\n' "$text" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1 || {
+    printf 'x\n' | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1 && return 2; return 4
+  }
+  text="$(printf '%s\n' "$text" | LC_ALL=C sed "1s/^$(printf '\357\273\277')//")" || return 1
+  printf '%s\n' "$text" | LC_ALL=C grep -v -E '^[[:space:]]*(#|$)'
+  rc=$?; [ "$rc" -le 1 ] || return 1                          # grep: 1 is "no such line"
+}
+patterns="$(read_list)"; list_state=$?
+[ "$list_state" -ne 3 ] || exit 0
 
 # Same repository whether written https://host/owner/repo(.git) or git@host:owner/repo(.git).
 norm() {
   printf '%s' "$1" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]' \
     | sed -E -e 's#^[a-z+]+://([^@/]*@)?##' -e 's#^[^@/]*@##' -e 's#:#/#' -e 's#\.git$##' -e 's#/+$##'
 }
+# An address's last two parts, the owner and the repository's name, whatever the scheme, the user, the
+# host, the port or the slashes. Prints nothing for an address with fewer than two. In an address with a
+# scheme, %-escapes are read as git reads them: %6F is o.
+owner_repo() {
+  local a="$1"
+  case "$a" in *://*) a="$(printf '%b' "${a//[%]/\\x}" 2>/dev/null)" ;; esac
+  printf '%s' "$a" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]' \
+    | sed -E -e 's#^[a-z0-9+.-]+://[^/]*##' -e 's#^[^/]*:#/#' -e 's#/+$##' -e 's#\.git$##' \
+    | awk -F/ '{ for (i = 1; i <= NF; i++) if ($i == "..") { if (n) n-- } else if ($i != "" && $i != ".") p[++n] = $i
+                 if (n >= 2) print p[n-1] "/" p[n] }'
+}
 [ -n "$remote_url" ] || remote_url="$(git remote get-url "$remote_name" 2>/dev/null)"
-[ "$(norm "$remote_url")" = "$(norm "$(cat "$src_file")")" ] || exit 0
-
-# The remote's name, for --remotes= below. Git passes the URL itself as the name when the push names
-# a URL, so find the remote whose URL is this one. With none, every commit is scanned (safe, slower).
-track="$remote_name"
-if ! git remote get-url "$track" >/dev/null 2>&1; then
-  track=""
-  for r in $(git remote); do
-    if [ "$(norm "$(git remote get-url "$r" 2>/dev/null)")" = "$(norm "$remote_url")" ]; then track="$r"; break; fi
-  done
+template=""
+is_template() {
+  local url own
+  [ -f "$src_file" ] || return 1
+  template="$(tr '\r' '\n' < "$src_file" 2>/dev/null | sed "1s/^$(printf '\357\273\277')//" | grep -v -E '^[[:space:]]*(#|$)' | head -n 1)"
+  url="$(norm "$remote_url")"
+  # The whole file as one address: a file that holds one address and no comment, or one split over lines.
+  [ "$url" = "$(norm "$(cat "$src_file")")" ] && return 0
+  [ -n "$url" ] && [ "$url" = "$(norm "$template")" ] && return 0
+  own="$(owner_repo "$template")"
+  [ -n "$own" ] && [ "$(owner_repo "$remote_url")" = "$own" ]
+}
+if ! is_template; then
+  [ "$list_state" -ne 0 ] || [ -n "$patterns" ] || exit 0
+  # The address without what may be secret in it: everything up to its last @, and what follows a ? or a #.
+  template="$(printf '%s' "$template" | sed -E -e 's#^([A-Za-z0-9+.:-]*://)?.*@#\1#' -e 's/[?#].*$//')"
+  echo "pre-push: this push was NOT checked for your private words: its address is not that of the public template, ${template:-which runtime/.update-source does not name}." >&2
+  exit 0
 fi
 
 # From here on the push goes to the public template, so every failure stops it: a guard fails closed.
+# Set before the folder is made, so that every way out takes it away.
+tmp=""
+child=""
+stop_child() { [ -z "$child" ] || kill -KILL -- "-$child" 2>/dev/null; child=""; }
+trap 'stop_child; [ -z "$tmp" ] || rm -rf "$tmp"' EXIT
+trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
 tmp="$(mktemp -d)" || { echo "pre-push: STOPPED. Could not make a temporary folder, so this push cannot be checked." >&2; exit 1; }
-trap 'rm -rf "$tmp"' EXIT
-# A carriage return kept on each pattern (a file saved with Windows line endings) would match nothing;
-# so would the first pattern with a byte-order mark glued to its front.
-tr -d '\r' < "$words" | sed "1s/^$(printf '\357\273\277')//" | grep -v -E '^[[:space:]]*(#|$)' > "$tmp/patterns" || true
-[ -s "$tmp/patterns" ] || exit 0
+if [ "$list_state" -ne 0 ] || ! printf '%s\n' "$patterns" > "$tmp/patterns"; then
+  if [ "${PERMA_PUSH_PRIVATE_OK:-}" = "1" ]; then
+    echo "pre-push: your private-words list ($words) cannot be read; pushing anyway because PERMA_PUSH_PRIVATE_OK=1." >&2
+    exit 0
+  fi
+  case "$list_state" in
+    2) repair="Repair the list: save it as UTF-8 text" ;;
+    4) repair="The program iconv, which the guard reads it with, is missing or fails: repair that" ;;
+    *) repair="Repair the list" ;;
+  esac
+  echo "pre-push: STOPPED. Your private-words list ($words) is there but cannot be read, so this push to the public template cannot be checked. $repair, or push once with:  PERMA_PUSH_PRIVATE_OK=1 git push ..." >&2
+  exit 1
+fi
+[ -n "$patterns" ] || exit 0
 if ! printf 'x\n' | grep -i -E -f "$tmp/patterns" >/dev/null 2>"$tmp/err"; then
   if [ -s "$tmp/err" ]; then
     echo "pre-push: $words holds a pattern grep cannot read — fix it, the push is stopped:" >&2
@@ -68,44 +138,154 @@ if ! printf 'x\n' | grep -i -E -f "$tmp/patterns" >/dev/null 2>"$tmp/err"; then
   fi
 fi
 
+# Runs a command for at most <seconds>: neither macOS nor bash has a timeout. It gets no stdin, which
+# holds the list of refs here. "set -m" gives it a process group of its own, so that stop_child ends what git
+# started too (ssh, the https helper), at the limit and when the hook itself is stopped.
+bounded() {
+  local left=$(( $1 * 10 )) rc; shift
+  set -m
+  "$@" </dev/null 2>/dev/null &
+  child=$!
+  set +m
+  while kill -0 "$child" 2>/dev/null; do
+    [ "$left" -gt 0 ] || { stop_child; return 1; }
+    left=$((left - 1)); sleep 0.1
+  done
+  wait "$child" 2>/dev/null; rc=$?; child=""
+  return "$rc"
+}
+# The template's branches and tags, one "<id> <type>" a line; "missing" for one this clone does not have.
+tips() { cut -f1 "$tmp/refs" | git cat-file --batch-check='%(objectname) %(objecttype)'; }
+# Fills $tmp/has with the commits the template says it has: "^<id>" lines for git rev-list. What it has
+# and this clone lacks is fetched into the temporary folder (--dry-run writes no ref and no FETCH_HEAD, the
+# object folder is ours), because only its history tells which older commits are public. Asked once a push.
+# Whatever fails leaves commits out of $tmp/has, so more is checked, never less.
+asked="" unsure=""
+ask_template() {
+  [ -z "$asked" ] || return 0
+  asked=1; unsure=1; : > "$tmp/has"
+  export GIT_TERMINAL_PROMPT=0
+  # An address that git would rewrite (insteadOf) when it reads may lead to another repository.
+  [ "$(git ls-remote --get-url -- "$remote_url" 2>/dev/null)" = "$remote_url" ] || return 0
+  bounded 20 git ls-remote --heads --tags -- "$remote_url" > "$tmp/refs" || return 0
+  if tips | grep ' missing$' >/dev/null; then
+    local objects; objects="$(cd "$(git rev-parse --git-path objects)" && pwd)"
+    mkdir "$tmp/objects"
+    if GIT_OBJECT_DIRECTORY="$tmp/objects" \
+       GIT_ALTERNATE_OBJECT_DIRECTORIES="\"$objects\"${GIT_ALTERNATE_OBJECT_DIRECTORIES:+:$GIT_ALTERNATE_OBJECT_DIRECTORIES}" \
+       bounded 60 git -c gc.auto=0 -c maintenance.auto=false fetch -q --dry-run --no-tags --no-recurse-submodules \
+         -- "$remote_url" 'refs/heads/*:refs/pre-push/heads/*' \
+         'refs/tags/*:refs/pre-push/tags/*' >/dev/null; then unsure=""; fi
+    export GIT_ALTERNATE_OBJECT_DIRECTORIES="${GIT_ALTERNATE_OBJECT_DIRECTORIES:+$GIT_ALTERNATE_OBJECT_DIRECTORIES:}$tmp/objects"
+  else
+    unsure=""
+  fi
+  tips | sed -n 's/^\([0-9a-f]*\) commit$/^\1/p' > "$tmp/has"
+}
+
+# git show, whatever the settings: log.showRoot=false would hide a first commit's lines, and
+# i18n.logOutputEncoding could write the message in an encoding the patterns do not match. A low
+# core.bigFileThreshold would make a text file "binary"; 512m is git's own value.
+show() { git -c log.showRoot=true -c core.bigFileThreshold=512m -c core.quotePath=false show --encoding=UTF-8 "$@"; }
+
+# Any step of the scan that fails ends here: what was not read was not checked.
+cannot() {
+  [ ! -s "$tmp/err" ] || sed 's/^/  /' "$tmp/err" >&2
+  if [ "${PERMA_PUSH_PRIVATE_OK:-}" = "1" ]; then
+    echo "pre-push: $1 could not be read; pushing anyway because PERMA_PUSH_PRIVATE_OK=1." >&2
+    exit 0
+  fi
+  echo "pre-push: STOPPED. $1 could not be read or its matches kept (a git setting, a full disk), so this push to the public template cannot be checked. Repair that, or push once with:  PERMA_PUSH_PRIVATE_OK=1 git push ..." >&2
+  exit 1
+}
+# grep, for which "no such line" (1) is no failure. As bytes: a name or a line need not be UTF-8.
+lines() { LC_ALL=C grep -a "$@" || [ $? -eq 1 ]; }
+# Puts a space for each byte that is no UTF-8; all else stays. A line end marks the place in sed's own copy
+# of a line, where there is none: after each character of UTF-8, and instead of any other byte above 127.
+only_utf8() {
+  local t=$'[\200-\277]' v
+  v=$'[\302-\337]'"$t|"$'\340[\240-\277]'"$t|"$'[\341-\354\356\357]'"$t$t|"$'\355[\200-\237]'"$t"
+  v="$v|"$'\360[\220-\277]'"$t$t|"$'[\361-\363]'"$t$t$t|"$'\364[\200-\217]'"$t$t"
+  LC_ALL=C sed -E -e "s/($v)|"$'[\200-\377]/\\1\\\n/g' -e "s/($t)\\n/\\1/g" -e 's/\n/ /g'
+}
+# hunt <file> <result>: the lines that match a pattern. 0: some. 1: none, and grep itself said so. 2 or more:
+# it failed, or never ran because the shell could not open a file, for which the shell's own code is 1 too.
+hunt() {
+  local rc=2
+  { grep -a -n -i -E -f "$tmp/patterns"; rc=$?; } < "$1" > "$2" 2>>"$tmp/err"
+  return "$rc"
+}
+# The same for $tmp/text, into $tmp/found. A text that only_utf8 changes is searched again as it left it,
+# because grep in a UTF-8 locale stops looking at a byte that is no UTF-8. By letter both times: by bytes,
+# a pattern such as [é] would match half of another letter.
+search() {
+  local rc
+  hunt "$tmp/text" "$tmp/found"; rc=$?
+  [ "$rc" -le 1 ] || return 2
+  { LC_ALL=C tr '\000' ' ' < "$tmp/text" > "$tmp/plain" && only_utf8 < "$tmp/plain" > "$tmp/clean"; } 2>>"$tmp/err" || return 2
+  cmp -s "$tmp/plain" "$tmp/clean" && return "$rc"
+  hunt "$tmp/clean" "$tmp/again"
+  case $? in
+    0) mv -f "$tmp/again" "$tmp/found" || return 2; rc=0 ;;
+    1) ;;
+    *) return 2 ;;
+  esac
+  return "$rc"
+}
+# Adds the lines that search finds to the hits, each after <id>.
+look() {
+  search
+  case $? in 0) ;; 1) return 0 ;; *) return 1 ;; esac
+  cut -c1-200 "$tmp/found" > "$tmp/cut" 2>/dev/null || LC_ALL=C cut -c1-200 "$tmp/found" > "$tmp/cut" || return 1
+  LC_ALL=C sed "s/^/$1  /" "$tmp/cut" >> "$tmp/hits"
+}
+
 zero="0000000000000000000000000000000000000000"
-: > "$tmp/hits"
+{ : > "$tmp/err"; : > "$tmp/hits"; } 2>/dev/null || cannot "The push"
 while read -r _ local_sha remote_ref remote_sha; do
   [ -n "${local_sha:-}" ] || continue
   [ "$local_sha" = "$zero" ] && continue                      # deleting a remote ref adds nothing
-  if printf '%s\n' "$remote_ref" | grep -i -E -f "$tmp/patterns" >/dev/null; then
-    printf 'ref name: %s\n' "$remote_ref" >> "$tmp/hits"
-  fi
+  printf '%s\n' "$remote_ref" > "$tmp/text" || cannot "The name $remote_ref"
+  search
+  case $? in
+    0) printf 'ref name: %s\n' "$remote_ref" >> "$tmp/hits" || cannot "The name $remote_ref" ;;
+    1) ;;
+    *) cannot "The name $remote_ref" ;;
+  esac
   # An annotated tag's own message is in the tag object, not in any commit.
-  if [ "$(git cat-file -t "$local_sha" 2>/dev/null)" = tag ]; then
-    { git cat-file -p "$local_sha" | sed -n 's/^tagger \(.*\) [0-9][0-9]* [-+][0-9]*$/tagger: \1/p'
-      git cat-file -p "$local_sha" | sed '1,/^$/d' | sed 's/^/tag message: /'; } \
-      | grep -n -i -E -f "$tmp/patterns" | cut -c1-200 | sed "s/^/$(git rev-parse --short "$local_sha")  /" >> "$tmp/hits"
+  type="$(git cat-file -t "$local_sha" 2>"$tmp/err")" || cannot "The object $local_sha"
+  if [ "$type" = tag ]; then
+    git cat-file -p "$local_sha" > "$tmp/tag" 2>"$tmp/err" \
+      && LC_ALL=C sed -n 's/^tagger \(.*\) [0-9][0-9]* [-+][0-9]*$/tagger: \1/p' "$tmp/tag" > "$tmp/text" \
+      && LC_ALL=C sed -e '1,/^$/d' -e 's/^/tag message: /' "$tmp/tag" >> "$tmp/text" \
+      && look "$(git rev-parse --short "$local_sha")" || cannot "The tag $local_sha"
   fi
   # A new ref, or a remote tip this clone does not have (the branch was moved elsewhere and this is a
-  # force push without a fetch): scan every commit the clone's copy of the remote lacks. Before, the
-  # second case ran `git rev-list <unknown>..<sha>`, which fails, so nothing was scanned.
+  # force push without a fetch): scan every commit the template does not have.
   if [ "$remote_sha" = "$zero" ] || ! git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
-    if [ -n "$track" ]; then range=("$local_sha" --not "--remotes=$track"); else range=("$local_sha"); fi
+    ask_template
+    { echo "$local_sha" && cat "$tmp/has"; } > "$tmp/range" || cannot "The push"
   else
-    range=("$remote_sha..$local_sha")
+    printf '%s\n' "$local_sha" "^$remote_sha" > "$tmp/range" || cannot "The push"
   fi
   # A guard must fail closed: if the commits cannot be listed, they cannot be checked.
-  if ! commits="$(git rev-list "${range[@]}" 2>"$tmp/rev-err")"; then
+  if ! commits="$(git rev-list --stdin < "$tmp/range" 2>"$tmp/rev-err")"; then
     echo "pre-push: STOPPED. Could not list the commits this push adds to $remote_ref, so they cannot be checked:" >&2
     sed 's/^/  /' "$tmp/rev-err" >&2
     exit 1
   fi
   for c in $commits; do
     short="$(git rev-parse --short "$c")"
-    {
-      git show -s --format='author: %an <%ae>%ncommitter: %cn <%ce>%nmessage: %B' "$c"
-      # Names from the name list, not only from "+++" lines: a rename, an empty file and a binary file
-      # have none. Deleted names are left out: they are already public, and removing one is allowed.
-      git -c core.quotePath=false show --format= --name-only --no-renames --diff-filter=d "$c" | sed 's/^/file: /'
-      # --no-textconv: a textconv driver (local config) could turn the added lines into anything.
-      git show --format= --no-color --no-textconv --unified=0 "$c" | grep -E '^(\+|\+\+\+ )' | grep -v '^+++ /dev/null'
-    } | grep -n -i -E -f "$tmp/patterns" | cut -c1-200 | sed "s/^/$short  /" >> "$tmp/hits"
+    # Names from the name list, not only from "+++" lines: a rename, an empty file and a binary file
+    # have none. Deleted names are left out: they are already public, and removing one is allowed.
+    # --no-textconv: a textconv driver (local config) could turn the added lines into anything.
+    { show -s --format='author: %an <%ae>%ncommitter: %cn <%ce>%nmessage: %B' "$c" > "$tmp/text" \
+      && show --format= --name-only --no-renames --diff-filter=d "$c" > "$tmp/names" \
+      && LC_ALL=C sed 's/^/file: /' "$tmp/names" >> "$tmp/text" \
+      && show --format= --no-color --no-textconv --unified=0 "$c" > "$tmp/diff" \
+      && lines -E '^(\+|\+\+\+ )' "$tmp/diff" > "$tmp/added" \
+      && lines -v '^+++ /dev/null' "$tmp/added" >> "$tmp/text"; } 2>"$tmp/err" \
+      && look "$short" || cannot "The commit $short"
   done
 done
 
@@ -120,6 +300,7 @@ fi
   echo "your private-words list ($words):"
   head -20 "$tmp/hits" | sed 's/^/  /'
   [ "$n" -gt 20 ] && echo "  ... and $((n - 20)) more"
+  [ -z "$unsure" ] || echo "The template could not be asked which commits it has, so it may already have some of these lines."
   echo "Nothing was pushed. Remove the words (amend or rebase the commits), or, if every line above"
   echo "is fine to publish, push once with:  PERMA_PUSH_PRIVATE_OK=1 git push ..."
 } >&2

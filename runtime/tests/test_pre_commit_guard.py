@@ -184,6 +184,32 @@ class Guard(unittest.TestCase):
                 self.assertEqual(code, 1, err)
                 self.assertIn("  s/p/PEOPLE.md\n", err)
 
+    # -- a Markdown file by any of its names (review 2026-12-24, S-14) --
+    def test_every_markdown_name_is_read(self):
+        for name in ("s/p/NOTES.MD", "s/p/Notes.Md", "notes.markdown", "s/p/NOTES.MARKDOWN", "s/p/README.MD"):
+            with self.subTest(name=name):
+                self.stage({name: [FLAGGED[0]]})
+                code, err = self.run_script(HOOK)
+                self.git("rm", "-q", "--cached", name)
+                (self.repo / name).unlink()
+                self.assertEqual(code, 1, err)
+                self.assertIn(f"  {name}\n", err)
+
+    def test_git_pathspec_settings_do_not_switch_the_guard_off(self):
+        self.stage({"a.md": [FLAGGED[0]], "s/p/B.MD": [FLAGGED[0]], "c.txt": [FLAGGED[0]]})
+        plain = self.run_script(HOOK)
+        self.assertEqual(plain[1].count("matched:"), 2)
+        for kind in ("LITERAL", "GLOB", "NOGLOB", "ICASE"):
+            with self.subTest(kind=kind):
+                self.env[f"GIT_{kind}_PATHSPECS"] = "1"
+                self.assertEqual(self.run_script(HOOK), plain)
+                del self.env[f"GIT_{kind}_PATHSPECS"]
+
+    def test_the_exemptions_and_the_other_files_stay_as_they_were(self):
+        self.stage({"README.md": FLAGGED, ".githooks/NOTES.MD": FLAGGED, ".githooks/a.markdown": FLAGGED,
+                    "a.mdx": FLAGGED, "b.txt": FLAGGED, "markdown": FLAGGED, "c.md.txt": FLAGGED})
+        self.assertEqual(self.run_script(HOOK), (0, ""))
+
 
 if __name__ == "__main__":
     unittest.main()
