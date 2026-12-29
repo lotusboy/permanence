@@ -32,7 +32,7 @@ WIRE_FAILED=0
 # about to be installed, the marker line left out. A last line that is not the marker is the owner's
 # and counts as a difference; a marker line that was only deleted does not, as nothing is lost. When
 # the backup cannot be made, the copy is left in place and the wire fails. A backup never goes over an
-# existing one: a second one gets a timestamp, to the second (review S-28).
+# existing one: a second one gets a timestamp and the process id (review S-28).
 CMD_RECORDS="$HOME/.claude/commands-perma-installed"
 mkdir -p "$CMD_DST"
 for f in "$CMD_SRC"/*.md; do
@@ -60,7 +60,11 @@ for f in "$CMD_SRC"/*.md; do
   if [ "$untouched" -eq 0 ] && [ -f "$CMD_DST/$name" ] \
      && ! { cat "$f"; printf '\n'; } | cmp -s - <(LC_ALL=C sed "\${\\|$mark|d;}" "$CMD_DST/$name"); then
     keep="$CMD_DST/$name.perma-bak"
-    [ -e "$keep" ] && keep="$keep.$(date +%Y%m%d%H%M%S)"
+    if [ -e "$keep" ]; then
+      # The process id keeps two installs of one second apart; the loop, a process id used again.
+      keep="$keep.$(date +%Y%m%d%H%M%S).$$"
+      while [ -e "$keep" ] || [ -L "$keep" ]; do keep="$keep.1"; done
+    fi
     new=1; { [ -e "$keep" ] || [ -L "$keep" ]; } && new=0
     if ! cp "$CMD_DST/$name" "$keep"; then
       [ "$new" -eq 1 ] && rm -f "$keep"   # what a failed copy left is no backup
