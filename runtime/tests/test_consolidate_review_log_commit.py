@@ -86,6 +86,38 @@ class ConsolidateReviewLogCommit(unittest.TestCase):
         cmd = phase_4_command(2, "worktree add")
         self.assertEqual(used_before_set(cmd), [], cmd)
 
+    def test_phase_4_step_4_waits_for_tracked_files_only(self):
+        """A per-install settings file that is not committed made the review wait (review 2026-12-24, S-19).
+        The step's own command is run. Git keeps an untracked file that a merge would write over."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "permanence"
+            cmd = phase_4_command(4, "status").replace("~/permanence", str(repo))
+            said = lambda: subprocess.run(cmd, shell=True, check=True, capture_output=True, text=True).stdout
+            git(repo.parent, "init", "-q", "-b", "main", str(repo))
+            git(repo, "config", "user.name", "t")
+            git(repo, "config", "user.email", "t@t")
+            (repo / "LOG.md").write_text("x\n")
+            git(repo, "add", "-A")
+            git(repo, "commit", "-q", "-m", "init")
+            git(repo, "checkout", "-q", "-b", "audit")
+            (repo / "new.md").write_text("from the branch\n")
+            git(repo, "add", "-A")
+            git(repo, "commit", "-q", "-m", "new")
+            git(repo, "checkout", "-q", "main")
+            (repo / "LOG.md").write_text("edited\n")
+            self.assertIn("LOG.md", said())                              # a changed file: wait
+            git(repo, "add", "LOG.md")
+            self.assertIn("LOG.md", said())                              # a staged one too
+            git(repo, "reset", "-q", "--hard")
+            (repo / "new.md").write_text("the owner's own\n")
+            self.assertEqual(said(), "")                                 # an untracked file: go on
+            merge = ["git", "-C", str(repo), "merge", "--no-ff", "audit", "-m", "m"]
+            self.assertNotEqual(subprocess.run(merge, capture_output=True).returncode, 0)
+            self.assertEqual((repo / "new.md").read_text(), "the owner's own\n")
+            (repo / "new.md").rename(repo / "other.md")
+            subprocess.run(merge, check=True, capture_output=True)       # beside an untracked file it merges
+            self.assertEqual((repo / "other.md").read_text(), "the owner's own\n")
+
 
 if __name__ == "__main__":
     unittest.main()

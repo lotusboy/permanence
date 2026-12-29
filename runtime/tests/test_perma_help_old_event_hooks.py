@@ -38,5 +38,55 @@ class OldEventHooks(unittest.TestCase):
         self.assertNotIn("events", out.lower())
 
 
+class CursorLeftovers(unittest.TestCase):
+    """The Cursor binding was removed in 1.17.19; what it wrote in ~/.cursor stays (review 2026-12-24, S-8)."""
+    HOOKS = '{"hooks": {"stop": [{"command": "/x/permanence/runtime/bindings/cursor/stop-hook.sh"}]}}'
+
+    def lines(self, hooks=None, folders=(), files=()):
+        """The lines that speak of Cursor, for a home with this ~/.cursor."""
+        with tempfile.TemporaryDirectory() as t:
+            skills = Path(t) / ".cursor" / "skills"
+            skills.mkdir(parents=True)
+            if hooks is not None:
+                (Path(t) / ".cursor" / "hooks.json").write_text(hooks)
+            for d in folders:
+                (skills / d).mkdir()
+            for f in files:
+                (skills / f).write_text("x\n")
+            p = subprocess.run(["bash", str(SCRIPT)], capture_output=True, text=True,
+                               env=dict(os.environ, PERMA_DIR=t, HOME=t))
+            self.assertEqual((p.returncode, p.stderr), (0, ""))
+            return [line for line in p.stdout.splitlines() if "cursor" in line.lower()]
+
+    def assert_one_line(self, lines, *left):
+        self.assertEqual(len(lines), 1, lines)
+        self.assertIn("\u25cb", lines[0])                             # an "off" line
+        for text in (*left, "1.17.19", "removed", "may"):
+            self.assertIn(text, lines[0])
+
+    def test_a_leftover_hook_is_named(self):
+        for hooks in (self.HOOKS, self.HOOKS.replace("/", "\\/"), self.HOOKS.replace("/", "\\u002f"),
+                      self.HOOKS + " not valid JSON"):
+            with self.subTest(hooks=hooks):
+                lines = self.lines(hooks)
+                self.assert_one_line(lines, "~/.cursor/hooks.json")
+                self.assertNotIn("skills", lines[0])
+
+    def test_leftover_skill_folders_are_named(self):
+        lines = self.lines(folders=("perma-brief", "perma-orchestrate", "my-own"))
+        self.assert_one_line(lines, "~/.cursor/skills/", "perma-brief", "perma-orchestrate")
+        self.assertNotIn("hooks.json", lines[0])
+        self.assertNotIn("my-own", lines[0])
+
+    def test_both_are_one_line(self):
+        self.assert_one_line(self.lines(self.HOOKS, ("perma-brief",)), "~/.cursor/hooks.json", "perma-brief")
+
+    def test_nothing_is_said_without_them(self):
+        other = self.HOOKS.replace("runtime/bindings/cursor/", "my/own/")
+        for hooks in (None, "", other, "{}"):
+            with self.subTest(hooks=hooks):
+                self.assertEqual(self.lines(hooks, ("my-own",), ("perma-notes.txt",)), [])
+
+
 if __name__ == "__main__":
     unittest.main()

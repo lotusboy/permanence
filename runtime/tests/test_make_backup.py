@@ -103,6 +103,64 @@ class MakeBackup(unittest.TestCase):
                 self.assertIn("paths · round-trip verified", out)
                 self.assertIn("local retention", out)                    # the script reached its end
 
+    # -- old bundles are pruned whatever the state of the tree (review 2026-12-24, S-19) --
+    def old_bundles(self):
+        """Five older bundles, oldest first."""
+        backups = self.home / "Backups"
+        backups.mkdir(exist_ok=True)
+        names = [f"perma-2026-01-0{day}-0900.bundle.age" for day in range(1, 6)]
+        for day, name in enumerate(names):
+            (backups / name).write_text("old\n")
+            os.utime(backups / name, (1_700_000_000 + day * 86400,) * 2)
+        return names
+
+    def bundles(self):
+        return sorted(p.name for p in (self.home / "Backups").glob("perma-*.bundle.age"))
+
+    def assert_newest_three_kept(self):
+        old = self.old_bundles()
+        out = self.run_backup()
+        kept = self.bundles()
+        self.assertEqual(len(kept), 3, out)
+        self.assertEqual(kept[:2], old[-2:])                             # and the third is this run's own
+        self.assertIn(kept[2], out)
+        for name in old[:3]:
+            self.assertIn(f"pruned older local backup: {name}", out)
+        return out
+
+    def test_a_clean_tree_keeps_the_newest_three_bundles(self):
+        out = self.assert_newest_three_kept()
+        self.assertNotIn("WARN", out)
+        self.assertNotIn("COMMITTED HISTORY ONLY", out)
+
+    def test_an_untracked_file_does_not_stop_the_pruning(self):
+        (self.perma / "runtime").mkdir()
+        (self.perma / "runtime" / ".role").write_text("pm\n")
+        out = self.assert_newest_three_kept()
+        self.assertRegex(out, r"WARN .*uncommitted changes[^\n]*\n +\?\? runtime/")
+        self.assertIn("COMMITTED HISTORY ONLY", out)
+        self.assertNotIn("skipping prune", out)
+
+    def test_a_changed_file_does_not_stop_the_pruning(self):
+        (self.perma / "notes.md").write_text("a private note, edited\n")
+        out = self.assert_newest_three_kept()
+        self.assertRegex(out, r"WARN .*uncommitted changes[^\n]*\n +M notes\.md")
+        self.assertIn("COMMITTED HISTORY ONLY", out)
+        self.assertNotIn("skipping prune", out)
+
+    def test_nothing_is_pruned_when_the_new_bundle_does_not_decrypt(self):
+        age = self.t / "bin" / "age"
+        age.write_text(age.read_text().replace("args = sys.argv[1:]\n",
+                                               "args = sys.argv[1:]\nif '-d' in args: sys.exit(1)\n"))
+        old = self.old_bundles()
+        for state in ("clean", "changed"):
+            with self.subTest(state=state):
+                if state == "changed":
+                    (self.perma / "notes.md").write_text("edited\n")
+                p = subprocess.run(["bash", str(SCRIPT)], capture_output=True, text=True, env=self.env)
+                self.assertNotEqual(p.returncode, 0, p.stdout)
+                self.assertEqual([n for n in old if n not in self.bundles()], [])
+
 
 if __name__ == "__main__":
     unittest.main()

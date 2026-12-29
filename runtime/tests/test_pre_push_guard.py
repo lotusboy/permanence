@@ -293,5 +293,120 @@ class TestGuard(Fixture):
         self.commit("add notes", {"notes.md": "we met Acme Widgets today\n"})
         self.assert_stopped()
 
+
+class TestWhichPushIsChecked(Fixture):
+    """Which address is the public template's, and what is said of a push that is not checked (review
+    2026-12-24, S-13). The hook is called as git calls it, because these addresses are made up."""
+    SOURCE = "https://git.example/Owner/Repo.git"
+
+    def setUp(self):
+        super().setUp()
+        self.published = self.head()
+        self.commit("x", {"a.txt": "Acme Widgets\n"})
+
+    def hook(self, url, source=SOURCE + "\n", name="origin", ref="main", remote_sha=None):
+        """The hook's exit code and stderr for a push of the commit that holds a listed word."""
+        (self.repo / "runtime" / ".update-source").write_text(source)
+        p = subprocess.run([str(self.repo / ".githooks" / "pre-push"), name, url], cwd=str(self.repo),
+                           capture_output=True, text=True, env=self.env,
+                           input=f"refs/heads/main {self.head()} refs/heads/{ref} {remote_sha or self.published}\n")
+        self.assertEqual(p.stdout, "")
+        return p.returncode, p.stderr
+
+    def assert_checked(self, url, **kw):
+        code, err = self.hook(url, **kw)
+        self.assertEqual(code, 1, err)
+        self.assertIn("STOPPED. This push goes to the public template", err)
+
+    def assert_not_checked(self, url, address=SOURCE, **kw):
+        """The push goes on, and one line says that it was not checked: the address, never the words."""
+        code, err = self.hook(url, **kw)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(err.splitlines()), 1, err)
+        self.assertIn("not checked", err.lower())
+        self.assertIn(address, err)
+        for word in ("acme", "widgets", "zq9"):
+            self.assertNotIn(word, err.lower())
+
+    def test_the_spellings_checked_before_are_still_checked(self):
+        for url in ("https://git.example/Owner/Repo.git", "https://git.example/owner/repo",
+                    "https://someone@git.example/owner/repo/", "git@git.example:owner/repo.git",
+                    "ssh://git@git.example/owner/repo.git"):
+            with self.subTest(url=url):
+                self.assert_checked(url)
+
+    def test_any_other_spelling_of_the_same_repository_is_checked(self):
+        for url in ("ssh://git@git.example:22/owner/repo.git", "ssh://git@ssh.git.example:443/owner/repo.git",
+                    "https://www.git.example/owner/repo.git", "https://git.example//owner/repo.git",
+                    "https://git.example/owner//repo.git", "git@my-alias:owner/repo.git", "my-alias:OWNER/REPO",
+                    "git@git.example:/owner/repo.git", "https://git.example/owner/repo.git/",
+                    "https://git.example/owner/./repo.git", "https://git.example/owner/x/../repo.git"):
+            with self.subTest(url=url):
+                self.assert_checked(url)
+
+    def test_the_address_is_the_first_line_that_is_not_blank_or_a_comment(self):
+        for source in (f"# the public template\n{self.SOURCE}\n", f"\n\n# one\n#two\r\n{self.SOURCE}\r\n",
+                       f"{self.SOURCE}\n# the public template\n", f"{self.SOURCE}\nhttps://git.example/a/b\n"):
+            with self.subTest(source=source):
+                self.assert_checked(self.SOURCE, source=source)
+        # An address with one part after the host has no owner to compare, so the whole address is.
+        self.assert_checked("git@git.example:repo", source="# a comment\nhttps://git.example/repo.git\n")
+
+    def test_an_address_split_over_two_lines_is_still_checked(self):
+        self.assert_checked(self.SOURCE, source="https://git.example/\nOwner/Repo.git\n")
+
+    def test_another_repository_is_not_checked_and_one_line_says_so(self):
+        for url in ("git@git.example:owner/my-notes.git", "https://git.example/someone/repo.git",
+                    "https://git.example/owner/repo-2.git", "https://git.example/not-owner/repo.git",
+                    "git@git.example:repo.git", "/srv/backup.git", "../repo.git"):
+            with self.subTest(url=url):
+                self.assert_not_checked(url)
+
+    def test_a_real_push_to_another_repository_goes_on_with_the_line(self):
+        code, out = self.push(remote="backup")
+        self.assertEqual(code, 0, out)
+        self.assertIn("not checked", out.lower())
+        self.assertIn(str(self.public), out)
+        self.assertEqual(self.git("--git-dir", str(self.backup), "rev-parse", "main").stdout.strip(), self.head())
+
+    def test_nothing_to_compare_is_no_match(self):
+        for source in ("", "\n", "# only a comment\n"):
+            for url in (self.SOURCE, "git@git.example:repo.git", "repo"):
+                with self.subTest(source=source, url=url):
+                    self.assert_not_checked(url, address="runtime/.update-source", source=source)
+        self.git("remote", "remove", "origin")                       # an empty address: git is asked, and has none
+        one_part = "https://git.example/other"
+        for url in ("", "/", "repo", "https://git.example/", "git@git.example:repo.git"):
+            with self.subTest(source=one_part, url=url):
+                self.assert_not_checked(url, address=one_part, source=one_part + "\n")
+
+    def test_no_update_source_file_is_said_too(self):
+        (self.repo / "runtime" / ".update-source").unlink()
+        code, out = self.push(remote="backup")
+        self.assertEqual(code, 0, out)
+        self.assertIn("not checked", out.lower())
+
+    def test_nothing_is_said_without_a_pattern(self):
+        for words in ("", "# only a comment\n\n", "\ufeff# only a comment\r\n\r\n", None):
+            with self.subTest(words=words):
+                self.words.unlink() if words is None else self.words.write_bytes(words.encode())
+                self.assertEqual(self.hook("git@git.example:owner/my-notes.git"), (0, ""))
+
+    def test_a_bad_words_file_does_not_stop_a_push_to_another_repository(self):
+        self.words.write_text("broken[\n")
+        self.assert_not_checked("git@git.example:owner/my-notes.git")
+        self.assertIn("holds a pattern grep cannot read", self.hook(self.SOURCE)[1])
+        self.words.chmod(0)
+        if not os.access(self.words, os.R_OK):                      # root can read it all the same
+            self.assertEqual(self.hook("git@git.example:owner/my-notes.git"), (0, ""))
+
+    def test_a_same_named_repository_elsewhere_does_not_hide_commits(self):
+        """A push that names a URL leaves out the commits of the remote with that URL. A private copy with
+        the same owner and name on another host is not that remote: what it holds is not public."""
+        self.git("remote", "add", "mirror", "git@private.example:owner/repo.git")
+        self.git("update-ref", "refs/remotes/mirror/main", "HEAD")
+        self.assert_checked(self.SOURCE, name=self.SOURCE, ref="new", remote_sha="0" * 40)
+
+
 if __name__ == "__main__":
     unittest.main()
