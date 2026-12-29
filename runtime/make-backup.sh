@@ -114,6 +114,7 @@ fi
 # Retain only the last $KEEP dated bundles locally; prune older ones (newest-first by mtime).
 # Whatever the state of the tree: a per-install settings file that stays untracked used to stop the pruning
 # for good, and a file that was never committed is in no bundle, old or new. Work whose commit was undone
-# later can be in an older bundle only, and goes with it. This runs last, so nothing is pruned before the new bundle has been decrypted and verified above.
+# later can be in an older bundle only, and goes with it. This runs last, so nothing is pruned before
+# the new bundle has been decrypted and verified above.
 prune "$OUT" "backup" "$HOME/Backups"/perma-*.bundle.age
 echo "    local retention: newest $KEEP kept in ~/Backups. Upload THIS file to your Drive and keep 3 there (real off-machine retention)."
