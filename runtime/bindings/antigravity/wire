@@ -158,7 +158,7 @@ if [ ! -f "$PERMA/runtime/lib/install-skills.py" ]; then
   WIRE_FAILED=1
 elif ! python3 "$PERMA/runtime/lib/install-skills.py" antigravity "$CMD_SRC" "$SKILLS_DST"
 then
-  echo "  skills: FAILED to translate one or more commands (see messages above)"
+  echo "  skills: FAILED for one or more commands (see messages above)"
   WIRE_FAILED=1
 fi
 else
