@@ -519,3 +519,4 @@ result fix round 5 gates: unit pass (`bash .team/run-tests.sh` with the 16 files
 result fix round 5 commits: 7a3a93f (the tests), dd5400e (`pre-push`), ddd5634 (the changelog), and this entry.
 found-not-fixed, after round 5: O3, a listed word that is itself saved in an old encoding is not found. In the list itself, `iconv` on macOS lets the bytes above U+10FFFF pass; run in 3 lists: the listed word is still found, or grep cannot read the pattern and the push stops, so no word is missed there.
 done: W17 and its fix rounds 1 to 5 built and reviewed, 2026-12-29. The whole suite passes at e186613 (44 files, 537 tests: 536 `pass`, 1 `skip`; exit 0); BASE had 486 in 44 files.
+pull request: #104 (https://github.com/lotusboy/permanence/pull/104), 2026-12-29.
