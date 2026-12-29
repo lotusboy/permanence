@@ -14,7 +14,7 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
-## [Unreleased]
+## [1.17.29] — a guard that does not check says so, and old backups are pruned again
 
 **Fixed: a push to the public template could go unchecked when its address was written another way.**
 The private-words guard (`.githooks/pre-push`) compared the whole address. So an address with a port, with
