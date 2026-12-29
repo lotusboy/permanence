@@ -37,8 +37,6 @@ OUT="$HOME/Backups/perma-$(date +%Y-%m-%d-%H%M).bundle.age"
 RECIP=$(grep -oE 'age1[a-z0-9]+' "$KEY" | head -1)
 [ -n "$RECIP" ] || { echo "Could not read public recipient from $KEY"; exit 1; }
 mkdir -p "$(dirname "$OUT")"
-# All plain-text temporaries live in one private folder (0700), so even a file left by a killed run
-# cannot be read by another account, and one trap removes them all.
 # prune <the file this run has just written> <its kind> <all files of that kind>: keeps the newest $KEEP by
 # date, and always the one just written, also when a clock moved back dates the others later.
 prune() {
@@ -49,6 +47,8 @@ prune() {
     [ "$n" -le "$KEEP" ] || { rm -f "$old" && echo "    pruned older local $kind: $(basename "$old")"; }
   done
 }
+# All plain-text temporaries live in one private folder (0700), so even a file left by a killed run
+# cannot be read by another account, and one trap removes them all.
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/permanence-backup.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 TMP="$WORK/permanence.bundle"
@@ -114,7 +114,6 @@ fi
 # Retain only the last $KEEP dated bundles locally; prune older ones (newest-first by mtime).
 # Whatever the state of the tree: a per-install settings file that stays untracked used to stop the pruning
 # for good, and a file that was never committed is in no bundle, old or new. Work whose commit was undone
-# later can be in an older bundle only, and goes with it; the owner chose this rule knowing that. This runs
-# last, so nothing is pruned before the new bundle has been decrypted and verified above.
+# later can be in an older bundle only, and goes with it. This runs last, so nothing is pruned before the new bundle has been decrypted and verified above.
 prune "$OUT" "backup" "$HOME/Backups"/perma-*.bundle.age
 echo "    local retention: newest $KEEP kept in ~/Backups. Upload THIS file to your Drive and keep 3 there (real off-machine retention)."
