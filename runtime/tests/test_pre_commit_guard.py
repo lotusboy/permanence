@@ -195,6 +195,16 @@ class Guard(unittest.TestCase):
                 self.assertEqual(code, 1, err)
                 self.assertIn(f"  {name}\n", err)
 
+    def test_git_pathspec_settings_do_not_switch_the_guard_off(self):
+        self.stage({"a.md": [FLAGGED[0]], "s/p/B.MD": [FLAGGED[0]], "c.txt": [FLAGGED[0]]})
+        plain = self.run_script(HOOK)
+        self.assertEqual(plain[1].count("matched:"), 2)
+        for kind in ("LITERAL", "GLOB", "NOGLOB", "ICASE"):
+            with self.subTest(kind=kind):
+                self.env[f"GIT_{kind}_PATHSPECS"] = "1"
+                self.assertEqual(self.run_script(HOOK), plain)
+                del self.env[f"GIT_{kind}_PATHSPECS"]
+
     def test_the_exemptions_and_the_other_files_stay_as_they_were(self):
         self.stage({"README.md": FLAGGED, ".githooks/NOTES.MD": FLAGGED, ".githooks/a.markdown": FLAGGED,
                     "a.mdx": FLAGGED, "b.txt": FLAGGED, "markdown": FLAGGED, "c.md.txt": FLAGGED})

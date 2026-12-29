@@ -10,6 +10,7 @@ HOOK = Path(__file__).resolve().parent.parent.parent / ".githooks" / "pre-push"
 # A made-up address in a private word's domain. Written in two parts so the repo's CI email scan
 # (an allow-list of addresses) does not read it as a real one.
 PRIVATE_EMAIL = "steve" + "@zq9.example"
+AT = "@"   # the made-up addresses below are written with it, for the same scan
 GIT = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
 
 
@@ -301,6 +302,7 @@ class TestWhichPushIsChecked(Fixture):
 
     def setUp(self):
         super().setUp()
+        self.env.update(GIT_SSH_COMMAND="false", GIT_ALLOW_PROTOCOL="file:ssh")   # no test reaches the network
         self.published = self.head()
         self.commit("x", {"a.txt": "Acme Widgets\n"})
 
@@ -330,18 +332,18 @@ class TestWhichPushIsChecked(Fixture):
 
     def test_the_spellings_checked_before_are_still_checked(self):
         for url in ("https://git.example/Owner/Repo.git", "https://git.example/owner/repo",
-                    "https://someone@git.example/owner/repo/", "git@git.example:owner/repo.git",
-                    "ssh://git@git.example/owner/repo.git"):
+                    f"https://someone{AT}git.example/owner/repo/", f"git{AT}git.example:owner/repo.git",
+                    f"ssh://git{AT}git.example/owner/repo.git"):
             with self.subTest(url=url):
                 self.assert_checked(url)
 
     def test_any_other_spelling_of_the_same_repository_is_checked(self):
-        for url in ("ssh://git@git.example:22/owner/repo.git", "ssh://git@ssh.git.example:443/owner/repo.git",
+        for url in (f"ssh://git{AT}git.example:22/owner/repo.git", f"ssh://git{AT}ssh.git.example:443/owner/repo.git",
                     "https://www.git.example/owner/repo.git", "https://git.example//owner/repo.git",
-                    "https://git.example/owner//repo.git", "git@my-alias:owner/repo.git", "my-alias:OWNER/REPO",
-                    "git@git.example:/owner/repo.git", "https://git.example/owner/repo.git/",
+                    "https://git.example/owner//repo.git", f"git{AT}my-alias:owner/repo.git", "my-alias:OWNER/REPO",
+                    f"git{AT}git.example:/owner/repo.git", "https://git.example/owner/repo.git/",
                     "https://git.example/owner/./repo.git", "https://git.example/owner/x/../repo.git",
-                    "ssh://git@git.example/%6Fwner/r%65po.git"):
+                    f"ssh://git{AT}git.example/%6Fwner/r%65po.git"):
             with self.subTest(url=url):
                 self.assert_checked(url)
 
@@ -351,15 +353,15 @@ class TestWhichPushIsChecked(Fixture):
             with self.subTest(source=source):
                 self.assert_checked(self.SOURCE, source=source)
         # An address with one part after the host has no owner to compare, so the whole address is.
-        self.assert_checked("git@git.example:repo", source="# a comment\nhttps://git.example/repo.git\n")
+        self.assert_checked(f"git{AT}git.example:repo", source="# a comment\nhttps://git.example/repo.git\n")
 
     def test_an_address_split_over_two_lines_is_still_checked(self):
         self.assert_checked(self.SOURCE, source="https://git.example/\nOwner/Repo.git\n")
 
     def test_another_repository_is_not_checked_and_one_line_says_so(self):
-        for url in ("git@git.example:owner/my-notes.git", "https://git.example/someone/repo.git",
+        for url in (f"git{AT}git.example:owner/my-notes.git", "https://git.example/someone/repo.git",
                     "https://git.example/owner/repo-2.git", "https://git.example/not-owner/repo.git",
-                    "git@git.example:repo.git", "/srv/backup.git", "../repo.git"):
+                    f"git{AT}git.example:repo.git", "/srv/backup.git", "../repo.git"):
             with self.subTest(url=url):
                 self.assert_not_checked(url)
 
@@ -372,12 +374,12 @@ class TestWhichPushIsChecked(Fixture):
 
     def test_nothing_to_compare_is_no_match(self):
         for source in ("", "\n", "# only a comment\n"):
-            for url in (self.SOURCE, "git@git.example:repo.git", "repo"):
+            for url in (self.SOURCE, f"git{AT}git.example:repo.git", "repo"):
                 with self.subTest(source=source, url=url):
                     self.assert_not_checked(url, address="runtime/.update-source", source=source)
         self.git("remote", "remove", "origin")                       # an empty address: git is asked, and has none
         one_part = "https://git.example/other"
-        for url in ("", "/", "repo", "https://git.example/", "git@git.example:repo.git"):
+        for url in ("", "/", "repo", "https://git.example/", f"git{AT}git.example:repo.git"):
             with self.subTest(source=one_part, url=url):
                 self.assert_not_checked(url, address=one_part, source=one_part + "\n")
 
@@ -391,22 +393,142 @@ class TestWhichPushIsChecked(Fixture):
         for words in ("", "# only a comment\n\n", "\ufeff# only a comment\r\n\r\n", None):
             with self.subTest(words=words):
                 self.words.unlink() if words is None else self.words.write_bytes(words.encode())
-                self.assertEqual(self.hook("git@git.example:owner/my-notes.git"), (0, ""))
+                self.assertEqual(self.hook(f"git{AT}git.example:owner/my-notes.git"), (0, ""))
 
     def test_a_bad_words_file_does_not_stop_a_push_to_another_repository(self):
         self.words.write_text("broken[\n")
-        self.assert_not_checked("git@git.example:owner/my-notes.git")
+        self.assert_not_checked(f"git{AT}git.example:owner/my-notes.git")
         self.assertIn("holds a pattern grep cannot read", self.hook(self.SOURCE)[1])
-        self.words.chmod(0)
-        if not os.access(self.words, os.R_OK):                      # root can read it all the same
-            self.assertEqual(self.hook("git@git.example:owner/my-notes.git"), (0, ""))
 
     def test_a_same_named_repository_elsewhere_does_not_hide_commits(self):
         """A push that names a URL leaves out the commits of the remote with that URL. A private copy with
         the same owner and name on another host is not that remote: what it holds is not public."""
-        self.git("remote", "add", "mirror", "git@private.example:owner/repo.git")
+        self.git("remote", "add", "mirror", f"git{AT}private.example:owner/repo.git")
         self.git("update-ref", "refs/remotes/mirror/main", "HEAD")
         self.assert_checked(self.SOURCE, name=self.SOURCE, ref="new", remote_sha="0" * 40)
+
+    def test_the_line_never_holds_a_user_a_password_or_a_token(self):
+        for address in (f"https://me:s3cret{AT}git.example/own/tpl.git", f"ssh://me{AT}git.example/own/tpl.git",
+                        f"https://s3cret{AT}git.example/own/tpl.git", f"me{AT}git.example:own/tpl.git",
+                        f"ftp://me:s3{AT}cret{AT}git.example/own/tpl.git", "https://git.example/own/tpl.git?key=s3cret"):
+            with self.subTest(address=address):
+                code, err = self.hook("/srv/backup.git", source=address + "\n")
+                self.assertEqual((code, len(err.splitlines())), (0, 1), err)
+                self.assertRegex(err, r"git\.example[:/]own/tpl\.git")
+                self.assertNotRegex(err, r"\bme\b|s3|cret")
+
+    def test_a_list_that_cannot_be_read_stops_a_push_to_the_template_only(self):
+        words = self.words
+        words.with_name("folder").mkdir()
+        words.with_name("link").symlink_to(words.with_name("gone.txt"))
+        words.with_name("denied").write_text("Acme Widgets\n")
+        words.with_name("denied").chmod(0)
+        for kind in ("folder", "link", "denied"):
+            if kind == "denied" and os.access(words.with_name(kind), os.R_OK):
+                continue                                             # root can read it all the same
+            with self.subTest(kind=kind):
+                self.env["PERMA_PRIVATE_WORDS"] = str(words.with_name(kind))
+                code, err = self.hook(self.SOURCE)
+                self.assertEqual((code, len(err.splitlines())), (1, 1), err)
+                self.assertIn("STOPPED", err)
+                self.assertIn(str(words.with_name(kind)), err)
+                self.assert_not_checked("/srv/backup.git")
+
+    def test_the_owner_can_push_past_a_list_that_cannot_be_read(self):
+        self.words.unlink()
+        self.words.mkdir()
+        code, out = self.push(env={"PERMA_PUSH_PRIVATE_OK": "1"})
+        self.assertEqual(code, 0, out)
+        self.assertIn("pushing anyway", out)
+
+
+class TestWhatTheTemplateHas(Fixture):
+    """A commit is left out of the check only when the public template has it (review of W17, F2). Before,
+    whatever was in refs/remotes/<remote> was taken as public."""
+
+    def private_branch(self, remote):
+        """A branch with a listed word that the remote's private address has, and refs/remotes knows."""
+        self.git("checkout", "-q", "-b", "feature")
+        self.commit("private notes", {"n.md": "Acme Widgets\n"})
+        self.assertEqual(self.push(remote=remote, ref="feature")[0], 0)
+        self.assertEqual(self.git("rev-parse", f"refs/remotes/{remote}/feature").stdout.strip(), self.head())
+
+    def assert_stopped(self, remote):
+        code, out = self.push(remote=remote, ref="feature")
+        self.assertNotEqual(code, 0, out)
+        self.assertIn("STOPPED. This push goes to the public template", out)
+        self.assertEqual(self.on_public("feature"), "")
+
+    def test_one_remote_with_a_private_and_a_template_push_address(self):
+        for order in ((self.backup, self.public), (self.public, self.backup)):
+            with self.subTest(first=order[0].name):
+                self.git("remote", "add", "both", str(self.backup))
+                for url in order:
+                    self.git("remote", "set-url", "--add", "--push", "both", str(url))
+                self.git("checkout", "-q", "-b", "feature")
+                self.commit("private notes", {"n.md": "Acme Widgets\n"})
+                self.assert_stopped("both")
+                self.git("checkout", "-q", "main")
+                self.git("branch", "-q", "-D", "feature")
+                self.git("remote", "remove", "both")
+
+    def test_a_remote_that_fetches_from_a_private_address(self):
+        self.private_branch("backup")
+        self.git("remote", "set-url", "--push", "backup", str(self.public))
+        self.assert_stopped("backup")
+
+    def test_a_remote_whose_address_was_changed_and_a_push_by_address(self):
+        self.private_branch("backup")
+        self.git("remote", "remove", "origin")
+        self.git("remote", "set-url", "backup", str(self.public))
+        self.assert_stopped("backup")
+        self.assert_stopped(str(self.public))
+
+    def moved_template(self):
+        """The template has a listed word, cleared by the owner, and has moved on since the last fetch."""
+        self.commit("cleared", {"ok.md": "Acme Widgets\n"})
+        self.assertEqual(self.push(env={"PERMA_PUSH_PRIVATE_OK": "1"})[0], 0)
+        self.git("checkout", "-q", "-b", "feature")
+        self.commit("clean", {"c.md": "nothing private\n"})
+
+    def test_a_new_branch_does_not_stop_on_what_the_template_has(self):
+        self.moved_template()
+        self.assertEqual(self.push(ref="feature"), (0, ""))
+        self.git("push", "-q", "origin", "--delete", "feature")
+        other = Path(self.tmp.name) / "other"
+        self.git("clone", "-q", "-b", "main", str(self.public), str(other), cwd=self.tmp.name)
+        (other / "m.txt").write_text("moved on\n")
+        self.git("add", "-A", cwd=other)
+        self.git("commit", "-qm", "moved on", cwd=other)
+        self.git("push", "-q", "origin", "main", cwd=other)
+        for remote in ("origin", str(self.public)):
+            with self.subTest(remote=remote):
+                self.assertEqual(self.push(remote=remote, ref="feature"), (0, ""))
+                self.git("push", "-q", "origin", "--delete", "feature")
+        # The guard looks at the template's new commits without keeping them.
+        self.assertNotEqual(self.git("cat-file", "-e", self.on_public(), check=False).returncode, 0)
+        self.assertFalse((self.repo / ".git" / "FETCH_HEAD").exists())
+
+    def test_a_template_that_does_not_answer_checks_more_says_so_and_does_not_hang(self):
+        self.moved_template()
+        stubs = Path(self.tmp.name) / "bin"
+        stubs.mkdir()
+        (stubs / "sleep").write_text("#!/bin/sh\nexit 0\n")          # the hook's own wait takes no time here
+        (stubs / "refuses").write_text("#!/bin/sh\nexit 1\n")
+        (stubs / "hangs").write_text("#!/bin/sh\nexec /bin/sleep 40\n")
+        url = f"git{AT}git.example:owner/repo.git"
+        (self.repo / "runtime" / ".update-source").write_text(url + "\n")
+        for f in stubs.iterdir():
+            f.chmod(0o755)
+        for ssh in ("refuses", "hangs"):
+            with self.subTest(ssh=ssh):
+                p = subprocess.run([str(self.repo / ".githooks" / "pre-push"), "origin", url], cwd=str(self.repo),
+                                   capture_output=True, text=True, timeout=30,
+                                   env=dict(self.env, GIT_SSH_COMMAND=str(stubs / ssh),
+                                            PATH=f"{stubs}{os.pathsep}{os.environ['PATH']}"),
+                                   input=f"refs/heads/feature {self.head()} refs/heads/feature {'0' * 40}\n")
+                self.assertEqual(p.returncode, 1, p.stderr)
+                self.assertRegex(p.stderr, "could not be asked[^\n]*may already have")
 
 
 if __name__ == "__main__":

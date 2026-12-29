@@ -49,8 +49,11 @@ class CursorLeftovers(unittest.TestCase):
             skills.mkdir(parents=True)
             if hooks is not None:
                 (Path(t) / ".cursor" / "hooks.json").write_text(hooks)
-            for d in folders:
-                (skills / d).mkdir()
+            for d in folders:                                      # "name", or "name=the name in its marker"
+                name, _, marker = d.partition("=")
+                (skills / name).mkdir()
+                (skills / name / "SKILL.md").write_text(
+                    "text\n" + (f"<!-- installed-from: ~/permanence/runtime/commands/{marker}.md -->\n" if marker else ""))
             for f in files:
                 (skills / f).write_text("x\n")
             p = subprocess.run(["bash", str(SCRIPT)], capture_output=True, text=True,
@@ -73,19 +76,21 @@ class CursorLeftovers(unittest.TestCase):
                 self.assertNotIn("skills", lines[0])
 
     def test_leftover_skill_folders_are_named(self):
-        lines = self.lines(folders=("perma-brief", "perma-orchestrate", "my-own"))
+        lines = self.lines(folders=("perma-brief=perma-brief", "perma-orchestrate=perma-orchestrate",
+                                    "perma-own", "perma-copy=perma-brief", "my-own"))
         self.assert_one_line(lines, "~/.cursor/skills/", "perma-brief", "perma-orchestrate")
         self.assertNotIn("hooks.json", lines[0])
-        self.assertNotIn("my-own", lines[0])
+        for own in ("my-own", "perma-own", "perma-copy"):          # the owner's, a renamed copy among them
+            self.assertNotIn(own, lines[0])
 
     def test_both_are_one_line(self):
-        self.assert_one_line(self.lines(self.HOOKS, ("perma-brief",)), "~/.cursor/hooks.json", "perma-brief")
+        self.assert_one_line(self.lines(self.HOOKS, ("perma-brief=perma-brief",)), "~/.cursor/hooks.json", "perma-brief")
 
     def test_nothing_is_said_without_them(self):
         other = self.HOOKS.replace("runtime/bindings/cursor/", "my/own/")
         for hooks in (None, "", other, "{}"):
             with self.subTest(hooks=hooks):
-                self.assertEqual(self.lines(hooks, ("my-own",), ("perma-notes.txt",)), [])
+                self.assertEqual(self.lines(hooks, ("my-own", "perma-own"), ("perma-notes.txt",)), [])
 
 
 if __name__ == "__main__":

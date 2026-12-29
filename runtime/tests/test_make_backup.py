@@ -148,10 +148,38 @@ class MakeBackup(unittest.TestCase):
         self.assertIn("COMMITTED HISTORY ONLY", out)
         self.assertNotIn("skipping prune", out)
 
+    def test_newest_is_by_date_not_by_name(self):
+        old = self.old_bundles()
+        os.utime(self.home / "Backups" / old[0], (1_750_000_000,) * 2)
+        self.run_backup()
+        self.assertEqual(self.bundles()[:2], [old[0], old[4]])
+
+    def test_a_run_never_prunes_what_it_has_just_written(self):
+        """W17 review, F6: with three files dated in the future, the run deleted its own."""
+        backups = self.home / "Backups"
+        backups.mkdir()
+        for day in range(1, 5):
+            for name in (f"perma-2026-01-0{day}-0900.bundle.age", f"claude-state-2026-01-0{day}-0900.tar.age"):
+                (backups / name).write_text("x\n")
+                os.utime(backups / name, (4_000_000_000 + day * 86400,) * 2)
+        out = self.run_backup()
+        for kind in ("perma", "claude-state"):
+            with self.subTest(kind=kind):
+                kept = sorted(p.name for p in backups.glob(f"{kind}-*"))
+                self.assertEqual(len(kept), 3, out)
+                self.assertEqual([n[len(kind) + 1:][:10] for n in kept[:2]], ["2026-01-03", "2026-01-04"])
+                self.assertIn(f"{kept[2]} (", out)                       # this run's own, named as written
+
     def test_nothing_is_pruned_when_the_new_bundle_does_not_decrypt(self):
+        self.assert_nothing_pruned("if '-d' in args: sys.exit(1)")
+
+    def test_nothing_is_pruned_when_the_decrypted_bundle_does_not_verify(self):
+        self.assert_nothing_pruned("if '-d' in args and '-o' in args:\n"
+                                   "    open(args[args.index('-o') + 1], 'w').write('no bundle'); sys.exit(0)")
+
+    def assert_nothing_pruned(self, fault):
         age = self.t / "bin" / "age"
-        age.write_text(age.read_text().replace("args = sys.argv[1:]\n",
-                                               "args = sys.argv[1:]\nif '-d' in args: sys.exit(1)\n"))
+        age.write_text(age.read_text().replace("args = sys.argv[1:]\n", f"args = sys.argv[1:]\n{fault}\n"))
         old = self.old_bundles()
         for state in ("clean", "changed"):
             with self.subTest(state=state):
