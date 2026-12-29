@@ -26,7 +26,9 @@ each skill as installed stands in `skills-perma-installed/`, beside the tool's `
 **Fixed: a command that is no longer shipped left its folder in Devin and Antigravity, or lost your edit.**
 A folder with an old backup in it stayed. A `SKILL.md` was deleted, also when you had edited it. Now the
 whole folder is moved to `skills-perma-removed/`, beside the `skills/` folder, and one line says where. Nothing
-in it is deleted. A folder that is a symbolic link stays, and one line says so. See the migration note below.
+in it is deleted. A folder that is a symbolic link stays, and one line says so. When a folder cannot be moved, it
+stays as it is, the install reports a failure, and the line says where you can move it by hand. See the migration
+note below.
 
 Both tools now run one shared step, `runtime/lib/install-skills.py`. When that file is missing, the install
 says so, touches no skill and reports a failure.
@@ -35,8 +37,10 @@ says so, touches no skill and reports a failure.
 install too late.** With no `perma:begin` marker in the file, the first install added its block, and every
 later one refused the file. Now the first install leaves the file as it was and says why.
 
-**Fixed: two edits of one Claude Code command, installed within one second, could leave one backup.** The name
-of a second backup held the time to the second. Now it also holds a number of its own.
+**Fixed: a backup of an edited Claude Code command could be written over.** The name of a second backup held the
+time to the second, so two edits installed within one second could leave one backup. And two installs running at
+the same moment could both choose the first backup's name; the edit was then lost. Now an install takes a name
+only by making the file, and goes on to another name when it is taken.
 
 The new tests are in `runtime/tests/test_skill_backup.py`, `test_block_merge.py` and `test_command_backup.py`.
 
@@ -44,7 +48,8 @@ The new tests are in `runtime/tests/test_skill_backup.py`, `test_block_merge.py`
 
 1. **Old `SKILL.md.perma-bak` files in Devin and Antigravity:** each skill that Permanence installed before
    may have one. They stay, because one of them could hold an edit of yours. List them:
-   `ls ~/.config/devin/skills/*/SKILL.md.perma-bak ~/.gemini/config/skills/*/SKILL.md.perma-bak`
+   `find -L ~/.config/devin/skills ~/.gemini/config/skills -name SKILL.md.perma-bak 2>/dev/null`
+   No output means that there are none.
    Compare each with the `SKILL.md` beside it, and delete those you do not need. An edit that an earlier
    install already wrote over does not come back.
 2. **One more copy, once:** the first install of this version has no record of what was installed before. So it
