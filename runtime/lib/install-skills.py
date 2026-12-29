@@ -5,9 +5,11 @@ Run by: runtime/bindings/devin/wire and runtime/bindings/antigravity/wire. The s
 word, and a repair of one missed the other; so it is written once, here.
 
 What must hold, and where it comes from:
-1. No order of events loses an owner's text. An installed SKILL.md that no record vouches for, and that
+1. An owner's text is kept, whichever step fails, but for one limit. An installed SKILL.md that no record vouches for, and that
    differs from the new text, is kept beside it BEFORE it is replaced; when it cannot be kept, it is not
-   replaced (reviews S-4 and S-28).
+   replaced (reviews S-4 and S-28). The limit: an edit saved in the moment between the read of a SKILL.md and
+   its replacement, well under a millisecond, is lost. The commands block of the Claude Code wire has the
+   same limit, between its copy and its replacement.
 2. A backup never goes over a file that is there, nor through a link (S-4).
 3. The record is a plain copy of the text as installed, in skills-perma-installed/. It stands OUTSIDE the
    skills folder, where a tool would load it. Without it, each release that changes a command would leave a
