@@ -39,6 +39,16 @@ RECIP=$(grep -oE 'age1[a-z0-9]+' "$KEY" | head -1)
 mkdir -p "$(dirname "$OUT")"
 # All plain-text temporaries live in one private folder (0700), so even a file left by a killed run
 # cannot be read by another account, and one trap removes them all.
+# prune <the file this run has just written> <its kind> <all files of that kind>: keeps the newest $KEEP by
+# date, and always the one just written, also when a clock moved back dates the others later.
+prune() {
+  local new="$1" kind="$2" n=1 old; shift 2
+  ls -1t "$@" 2>/dev/null | while IFS= read -r old; do
+    [ "$old" = "$new" ] && continue
+    n=$((n + 1))
+    [ "$n" -le "$KEEP" ] || { rm -f "$old" && echo "    pruned older local $kind: $(basename "$old")"; }
+  done
+}
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/permanence-backup.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 TMP="$WORK/permanence.bundle"
@@ -49,7 +59,8 @@ VER="$WORK/permanence.verify"
 # this check, the "round-trip verified" line below would say the backup succeeded with no
 # mention that today's still-uncommitted notes are not in it. Dirty is not fatal (a backup of
 # everything-but-today still beats no backup), but it must be loud. It does not change the pruning
-# below: an older bundle holds committed history only as well, so it does not hold the missing files.
+# below: an older bundle holds committed history only as well. (The exception: work whose commit was undone
+# later, by git reset, git stash pop or a deleted branch, can be in an older bundle and not in this one.)
 DIRTY="$(git -C "$PERMA" status --porcelain 2>/dev/null)"
 if [ -n "$DIRTY" ]; then
   echo "WARN  ~/permanence has uncommitted changes — this backup will NOT include them:"
@@ -96,17 +107,14 @@ if [ -s "$LIST" ]; then
   # round-trip: decrypt and confirm the archive lists, before trusting it
   age -d -i "$KEY" "$SOUT" | tar -tzf - >/dev/null
   echo "OK  wrote $SOUT ($(du -h "$SOUT" | cut -f1)) · $(wc -l < "$LIST" | tr -d ' ') paths · round-trip verified"
-  ls -1t "$HOME/Backups"/claude-state-*.tar.age 2>/dev/null | tail -n +$((KEEP+1)) | while IFS= read -r old; do
-    rm -f "$old" && echo "    pruned older local state backup: $(basename "$old")"
-  done
+  prune "$SOUT" "state backup" "$HOME/Backups"/claude-state-*.tar.age
 else
   echo "WARN  no ~/.claude state paths matched — state blob NOT written"
 fi
 # Retain only the last $KEEP dated bundles locally; prune older ones (newest-first by mtime).
-# Whatever the state of the tree: a file that is not committed is in no bundle, old or new, and a
-# per-install settings file that stays untracked used to stop the pruning for good. This runs last, so
-# nothing is pruned before the new bundle has been decrypted and verified above.
-ls -1t "$HOME/Backups"/perma-*.bundle.age 2>/dev/null | tail -n +$((KEEP+1)) | while IFS= read -r old; do
-  rm -f "$old" && echo "    pruned older local backup: $(basename "$old")"
-done
+# Whatever the state of the tree: a per-install settings file that stays untracked used to stop the pruning
+# for good, and a file that was never committed is in no bundle, old or new. Work whose commit was undone
+# later can be in an older bundle only, and goes with it; the owner chose this rule knowing that. This runs
+# last, so nothing is pruned before the new bundle has been decrypted and verified above.
+prune "$OUT" "backup" "$HOME/Backups"/perma-*.bundle.age
 echo "    local retention: newest $KEEP kept in ~/Backups. Upload THIS file to your Drive and keep 3 there (real off-machine retention)."
