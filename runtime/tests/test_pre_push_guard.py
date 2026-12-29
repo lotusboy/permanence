@@ -706,7 +706,8 @@ class TestEveryStepThatFails(Fixture):
         for name in ("found", "range", "text", "added", "patterns"):
             with self.subTest(file=name):
                 self.stub("mktemp", f'd=$({shutil.which("mktemp")} -d {self.left}/t.XXXXXX); mkdir "$d/{name}"; echo "$d"')
-                self.assert_push(True, "could not be read" if name != "patterns" else "cannot be read")
+                for ref in ("main", "main:refs/heads/new"):              # each has a range of its own
+                    self.assert_push(True, "could not be read" if name != "patterns" else "cannot be read", ref=ref)
 
     def test_a_failing_grep_over_the_added_lines(self):
         self.commit("x", {"a.txt": "Acme Widgets\n"})
@@ -750,8 +751,8 @@ class TestEveryStepThatFails(Fixture):
 
     def test_accented_text_is_searched_by_letter_not_by_byte(self):
         self.env["LC_ALL"] = "en_US.UTF-8"
-        self.words.write_text("[\u00e9]t\u00e9\nM\u00fcller\n")          # by bytes, [e-acute] matches half of an a-grave
-        for n, text in enumerate(("\u00e0t\u00e9 \u00e8t\u00e9 M\u00f6ller \u65e5\u672c \U0001f600\n", "caf\udce9 \u00e0t\u00e9 M\u00f6ller\n")):
+        self.words.write_text("[\u00e9]t\u00e9\nM\u00fcller\n")          # by bytes, [e-acute] matches half of a copyright sign
+        for n, text in enumerate(("\u00e0t\u00e9 \u00a9t\u00e9 M\u00f6ller \u65e5\u672c \U0001f600\n", "caf\udce9 \u00a9t\u00e9 M\u00f6ller\n")):
             with self.subTest(text=n):
                 (self.repo / f"t{n}.txt").write_bytes(text.encode("utf-8", "surrogateescape"))
                 self.git("add", "-A")
