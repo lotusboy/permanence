@@ -110,11 +110,15 @@ fi
 # Skills: translate runtime/commands/*.md into ~/.config/devin/skills/<name>/SKILL.md —
 # confirmed real, confirmed invokable both by literal /name syntax and description-matching.
 # Each command already carries a `description:` frontmatter field; reused directly rather than
-# re-derived. A command without frontmatter falls back to its first heading/line.
+# re-derived. A command without frontmatter falls back to its first heading/line. The step itself is
+# shared with the other tool that reads skills: runtime/lib/install-skills.py.
 CMD_SRC="$PERMA/runtime/commands"
 SKILLS_DST="$HOME/.config/devin/skills"
 if command -v python3 >/dev/null 2>&1; then
-if ! python3 "$PERMA/runtime/lib/install-skills.py" devin "$CMD_SRC" "$SKILLS_DST"
+if [ ! -f "$PERMA/runtime/lib/install-skills.py" ]; then
+  echo "  skills: FAILED — $PERMA/runtime/lib/install-skills.py is missing; no skill was touched. This usually means a stale/partial Permanence checkout — re-run runtime/update.sh or re-clone."
+  WIRE_FAILED=1
+elif ! python3 "$PERMA/runtime/lib/install-skills.py" devin "$CMD_SRC" "$SKILLS_DST"
 then
   echo "  skills: FAILED to translate one or more commands (see messages above)"
   WIRE_FAILED=1

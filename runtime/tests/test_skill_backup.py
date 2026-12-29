@@ -247,6 +247,16 @@ class Skills:
         self.assertIn("left as it is, not replaced", self.lines(out)[0])
         self.assert_installed("perma-two", "perma-zed")
 
+    @unittest.skipIf(ROOT_USER, "root can write everywhere")
+    def test_a_write_protected_edit_is_left_and_gets_no_backup_at_each_install(self):
+        self.wire()
+        edited = self.edit()
+        self.one.chmod(0o444)
+        for _ in range(3):
+            self.assertIn("left as it is, not replaced", self.lines(self.wire_fails())[0])
+        self.assertEqual(self.one.read_bytes(), edited)
+        self.assertEqual(self.kept(), [])
+
     def test_when_the_new_text_is_cut_short_the_edit_is_still_kept(self):
         self.wire()
         edited = self.edit()
