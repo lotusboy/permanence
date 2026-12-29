@@ -219,7 +219,7 @@ def move_out(folder, entry):
                 os.rmdir(empty)   # takes away an empty folder only
             except OSError:
                 pass
-        say(f"  skill: {entry} — no longer in runtime/commands/, and FAILED to move it out ({e}); left in place")
+        say(f"  skill: {entry} — no longer in runtime/commands/, and FAILED to move it out ({e}); left in place. When this keeps failing, move {folder} by hand out of {skills_dst}, for example into {gone}")
         return False
     say(f"  skill: {entry} — no longer in runtime/commands/; moved, with every file in it, to {os.path.join(own, entry)}")
     return True
