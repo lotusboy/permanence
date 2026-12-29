@@ -13,8 +13,12 @@
 # only the whole word. Blank lines and lines starting with # are ignored. Windows line endings are fine.
 #
 # WHEN IT ACTS. Only when the push goes to the repository named in runtime/.update-source — the
-# public template. A push anywhere else (for example your own private backup of your notes, which
-# is full of these words by design) is not looked at. No list file: it does nothing.
+# public template: the file's first line that is not blank and does not start with #. The address of
+# the push may be written in any way: what counts is its last two parts, the owner and the repository's
+# name. So a repository of the same owner and name on another host is checked too.
+# A push anywhere else (for example your own private backup of your notes, which is full of these
+# words by design) is not looked at, and one line says so. No list file, or none with a pattern in it:
+# it does nothing and says nothing.
 #
 # WHAT IT READS. For every commit this push would add: the author and committer (name and email),
 # the commit message, the names of the files it adds or changes (renamed, empty and binary files
@@ -31,7 +35,6 @@ remote_name="${1:-origin}"
 remote_url="${2:-}"
 root="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
 src_file="$root/runtime/.update-source"
-[ -f "$src_file" ] || exit 0
 words="${PERMA_PRIVATE_WORDS:-${PERMA_DIR:-$HOME/permanence}/_personal/private-words.txt}"
 [ -f "$words" ] || exit 0
 
@@ -40,8 +43,43 @@ norm() {
   printf '%s' "$1" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]' \
     | sed -E -e 's#^[a-z+]+://([^@/]*@)?##' -e 's#^[^@/]*@##' -e 's#:#/#' -e 's#\.git$##' -e 's#/+$##'
 }
+# An address's last two parts, the owner and the repository's name, whatever the scheme, the user, the
+# host, the port or the slashes. Prints nothing for an address with fewer than two. In an address with a
+# scheme, %-escapes are read as git reads them: %6F is o.
+owner_repo() {
+  local a="$1"
+  case "$a" in *://*) a="$(printf '%b' "${a//[%]/\\x}" 2>/dev/null)" ;; esac
+  printf '%s' "$a" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]' \
+    | sed -E -e 's#^[a-z0-9+.-]+://[^/]*##' -e 's#^[^/]*:#/#' -e 's#/+$##' -e 's#\.git$##' \
+    | awk -F/ '{ for (i = 1; i <= NF; i++) if ($i == "..") { if (n) n-- } else if ($i != "" && $i != ".") p[++n] = $i
+                 if (n >= 2) print p[n-1] "/" p[n] }'
+}
+# The lines of a file that are not blank and not a comment. A carriage return kept on each line (a file
+# saved with Windows line endings) would make a pattern match nothing; so would a byte-order mark glued
+# to the front of the first.
+entries() {
+  tr -d '\r' < "$1" | sed "1s/^$(printf '\357\273\277')//" | grep -v -E '^[[:space:]]*(#|$)'
+}
 [ -n "$remote_url" ] || remote_url="$(git remote get-url "$remote_name" 2>/dev/null)"
-[ "$(norm "$remote_url")" = "$(norm "$(cat "$src_file")")" ] || exit 0
+template=""
+is_template() {
+  local url own
+  [ -f "$src_file" ] || return 1
+  template="$(entries "$src_file" 2>/dev/null | head -n 1)"
+  url="$(norm "$remote_url")"
+  # The whole file as one address: a file that holds one address and no comment, or one split over lines.
+  [ "$url" = "$(norm "$(cat "$src_file")")" ] && return 0
+  [ -n "$url" ] && [ "$url" = "$(norm "$template")" ] && return 0
+  own="$(owner_repo "$template")"
+  [ -n "$own" ] && [ "$(owner_repo "$remote_url")" = "$own" ]
+}
+if ! is_template; then
+  # Said only when the list holds a pattern. A list that cannot be read stops nothing here.
+  if entries "$words" >/dev/null 2>&1; then
+    echo "pre-push: this push was NOT checked for your private words: its address is not that of the public template, ${template:-which runtime/.update-source does not name}." >&2
+  fi
+  exit 0
+fi
 
 # The remote's name, for --remotes= below. Git passes the URL itself as the name when the push names
 # a URL, so find the remote whose URL is this one. With none, every commit is scanned (safe, slower).
@@ -56,9 +94,7 @@ fi
 # From here on the push goes to the public template, so every failure stops it: a guard fails closed.
 tmp="$(mktemp -d)" || { echo "pre-push: STOPPED. Could not make a temporary folder, so this push cannot be checked." >&2; exit 1; }
 trap 'rm -rf "$tmp"' EXIT
-# A carriage return kept on each pattern (a file saved with Windows line endings) would match nothing;
-# so would the first pattern with a byte-order mark glued to its front.
-tr -d '\r' < "$words" | sed "1s/^$(printf '\357\273\277')//" | grep -v -E '^[[:space:]]*(#|$)' > "$tmp/patterns" || true
+entries "$words" > "$tmp/patterns" || true
 [ -s "$tmp/patterns" ] || exit 0
 if ! printf 'x\n' | grep -i -E -f "$tmp/patterns" >/dev/null 2>"$tmp/err"; then
   if [ -s "$tmp/err" ]; then

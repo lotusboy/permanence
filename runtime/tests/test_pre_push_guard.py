@@ -340,7 +340,8 @@ class TestWhichPushIsChecked(Fixture):
                     "https://www.git.example/owner/repo.git", "https://git.example//owner/repo.git",
                     "https://git.example/owner//repo.git", "git@my-alias:owner/repo.git", "my-alias:OWNER/REPO",
                     "git@git.example:/owner/repo.git", "https://git.example/owner/repo.git/",
-                    "https://git.example/owner/./repo.git", "https://git.example/owner/x/../repo.git"):
+                    "https://git.example/owner/./repo.git", "https://git.example/owner/x/../repo.git",
+                    "ssh://git@git.example/%6Fwner/r%65po.git"):
             with self.subTest(url=url):
                 self.assert_checked(url)
 
