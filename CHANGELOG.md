@@ -35,7 +35,8 @@ It waits at most 20 seconds for the answer, and at most 60 more to fetch what yo
 it checks every commit, and says so when it stops the push. `git replace`, grafts and git's settings for
 showing a commit no longer hide text from it, and when git cannot show a commit, the push stops. A file with
 a `-diff` attribute is still binary: its name is read, its lines are not. A listed word
-that stands after a byte that is not UTF-8, as in a file saved in an old encoding, is now found too.
+that stands after a byte that is not UTF-8, as in a file saved in an old encoding, is now found too. A
+listed word that is itself saved in an old encoding is not.
 
 **Fixed: a private-words list that could not be read let a push to the template through.** Now the push
 goes on only when no list is there or the whole list was read as UTF-8 text. Anything else stops it, with one
