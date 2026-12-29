@@ -83,6 +83,43 @@ class CommandBackup(unittest.TestCase):
             self.wire()
         self.assertEqual(sorted((self.cmds / b).read_text() for b in self.backups()), sorted(edits))
 
+    def test_an_edit_is_kept_when_a_second_install_runs_whole_in_the_middle(self):
+        # W18's review, F2. Install B has chosen the name of its backup; install A then runs from start to end;
+        # then B goes on. A stand-in tool runs A at that point: cp for the first name, date for a later one.
+        for tool, earlier in (("cp", []), ("cp", ["an earlier backup\n"]), ("date", ["an earlier backup\n"])):
+            with self.subTest(tool, earlier=len(earlier)):
+                self.fresh()
+                for text in earlier:
+                    (self.cmds / f"{NAME}.perma-bak").write_text(text)
+                edited = self.edit()
+                self.stub(tool, f"""for last; do :; done
+case "$last" in *{NAME}.perma-bak*|+*)
+  if mkdir "$HOME/a-ran" 2>/dev/null; then bash "{WIRE}" > "$HOME/a.out" 2>&1; echo "$?" > "$HOME/a.exit"; fi;; esac
+[ "{tool}" = date ] && {{ echo 20261229120000; exit 0; }}
+exec {{real}} "$@"
+""")
+                self.wire()
+                self.assertEqual((self.home / "a.exit").read_text(), "0\n")
+                kept = [(self.cmds / b).read_text() for b in self.backups()]
+                self.assertIn(edited, kept, "the owner's edit was lost")
+                for text in earlier:
+                    self.assertEqual((self.cmds / f"{NAME}.perma-bak").read_text(), text)
+                self.assert_new_version_installed()
+
+    def test_a_backup_of_a_command_has_the_mode_of_the_copy(self):
+        self.template()
+        self.wire()
+        for mode in (0o600, 0o640, 0o666):   # the first backup, then two under later names
+            edited = self.edit(f"MODE {mode:o}")
+            self.installed.chmod(mode)
+            old = os.umask(0o022)
+            try:
+                self.wire()
+            finally:
+                os.umask(old)
+            kept = [self.cmds / b for b in self.backups() if (self.cmds / b).read_text() == edited]
+            self.assertEqual([f.stat().st_mode & 0o777 for f in kept], [mode & ~0o022])   # as cp makes a file
+
     # Review S-17: the source changes between two runs.
 
     def template(self):

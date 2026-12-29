@@ -4,6 +4,7 @@ edit wrote over the only copy of that edit. Review S-12: the folder of a command
 stayed when an old backup was in it. And the same clean-up deleted an edited SKILL.md of such a command.
 Every test runs for both tools, through each tool's own wire. Standard library only. Scratch HOME;
 PERMA_DIR is a scratch template with three small commands."""
+import locale
 import os
 import shutil
 import subprocess
@@ -100,14 +101,14 @@ class Skills:
         return (f'---\nname: {name}\ndescription: "About {name}"\n---\n{text}\n'
                 f"<!-- installed-from: ~/permanence/runtime/commands/{name}.md -->\n").encode()
 
-    def run_wire(self, fault="", path=None):
-        env = dict(self.env)
+    def run_wire(self, fault="", path=None, **more):
+        env = dict(self.env, **more)
         if fault:
             env.update(SKILL_FAULT=fault, PYTHONPATH=str(self.faults))
         if path:
             env["PATH"] = str(path)
         p = subprocess.run([shutil.which("bash"), str(ROOT / "runtime" / "bindings" / self.TOOL / "wire")],
-                           capture_output=True, text=True, env=env)
+                           capture_output=True, text=True, errors="replace", env=env)
         self.assertNotIn("Traceback", p.stdout + p.stderr)
         return p
 
@@ -210,6 +211,15 @@ class Skills:
                 self.wire()
                 self.assertEqual(self.kept(), [edited])
                 self.assert_installed()
+
+    def test_a_backup_has_the_mode_of_the_copy(self):
+        self.wire()
+        for mode in (0o600, 0o640):   # the first backup, then one under a later name
+            edited = self.edit(f"mode {mode:o}")
+            self.one.chmod(mode)
+            self.wire()
+            kept = [f for f in self.backups() if f.read_bytes() == edited]
+            self.assertEqual([f.stat().st_mode & 0o777 for f in kept], [mode])
 
     @unittest.skipIf(ROOT_USER, "root can write everywhere")
     def test_an_edit_that_cannot_be_kept_is_not_replaced(self):
@@ -472,8 +482,63 @@ class Skills:
                 self.assertEqual(self.tree(self.one.parent), before)
                 self.assertEqual(len(self.lines(out)), 1, out)
                 self.assertIn("left in place", self.lines(out)[0])
+                self.assertIn(f"move {self.one.parent} by hand", self.lines(out)[0])
+                self.assertIn(str(self.gone), self.lines(out)[0].split("by hand")[1])
+                self.assertNotIn("translate", out)   # every command was translated
                 self.assertFalse(self.gone.is_dir(), "an empty folder was left behind")
                 self.assert_installed("perma-two", "perma-zed")
+
+    def test_a_failure_is_not_hidden_by_a_move_that_works(self):
+        for fault in ("rename", "half-skill"):
+            with self.subTest(fault):
+                self.fresh()
+                self.wire()
+                self.edit()
+                gone = ("perma-one", "perma-two") if fault == "rename" else ("perma-two",)
+                for name in gone:
+                    (self.cmds / f"{name}.md").unlink()
+                self.wire_fails(fault)
+                self.assertEqual([p.name for p in self.removed()], ["perma-two"])
+
+    def cafe(self, folder, named, encoding):
+        """The skill folder of a removed command, its marker written in `encoding`."""
+        (self.skills / folder).mkdir(parents=True)
+        (self.skills / folder / "SKILL.md").write_bytes(
+            f"x\n<!-- installed-from: ~/permanence/runtime/commands/{named}.md -->\n".encode(encoding))
+
+    def test_a_removed_command_is_found_in_whatever_encoding_its_marker_was_written(self):
+        for encoding in ("utf-8", "iso8859-1", "cp1252", "cp850", "mac_roman"):
+            with self.subTest(encoding):
+                self.fresh()
+                self.cafe("caf\u00e9", "caf\u00e9", encoding)
+                self.cafe("caf\u00e8", "caf\u00e9", encoding)   # a copy under another name is the owner's
+                self.wire()
+                self.assertEqual([p.name for p in self.removed()], ["caf\u00e9"])
+                self.assertTrue((self.skills / "caf\u00e8" / "SKILL.md").exists())
+
+    def test_a_removed_command_is_found_in_a_locale_that_is_not_utf_8(self):
+        latin = "en_US.ISO8859-1"
+        before = locale.setlocale(locale.LC_CTYPE)
+        try:
+            locale.setlocale(locale.LC_CTYPE, latin)
+        except locale.Error:
+            self.skipTest(f"no locale {latin} here")
+        finally:
+            locale.setlocale(locale.LC_CTYPE, before)
+        self.release("caf\u00e9", "version 1")
+        self.assertEqual(self.run_wire(LC_ALL=latin).returncode, 0)
+        self.assertTrue((self.skills / "caf\u00e9" / "SKILL.md").exists())
+        (self.cmds / "caf\u00e9.md").unlink()
+        self.assertEqual(self.run_wire(LC_ALL=latin).returncode, 0)
+        self.assertEqual([p.name for p in self.removed()], ["caf\u00e9"])
+
+    def test_a_command_limited_to_one_tool_goes_to_that_tool_only(self):
+        for tool in ("devin", "antigravity"):
+            (self.cmds / f"only-{tool}.md").write_text(f"---\ndescription: x\nharness: {tool}\n---\n\n# x\n")
+        out = self.wire()
+        other = "antigravity" if self.TOOL == "devin" else "devin"
+        self.assertEqual(sorted(p.name for p in self.skills.glob("only-*")), [f"only-{self.TOOL}"])
+        self.assertIn(f"  skill: only-{other} — skipped (needs another harness", out)
 
     def test_a_command_for_another_tool_is_skipped(self):
         self.wire()
