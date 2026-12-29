@@ -97,7 +97,9 @@ you'll want it again.
 This sets up everything global and hands-off. Specifically, it:
 
 - copies the `/perma-*` commands into `~/.claude/commands/`, and keeps a copy of each as installed in
-  `~/.claude/commands-perma-installed/`, to tell later whether you edited one
+  `~/.claude/commands-perma-installed/`, to tell later whether you edited one. If you use Devin or
+  Antigravity, the commands go there as skills, and the same record stands in `skills-perma-installed/`
+  beside that tool's `skills/` folder (`~/.config/devin/`, `~/.gemini/config/`)
 - points this repo's `core.hooksPath` at `.githooks` (the people-rule guard and the pre-push guard)
 - schedules the nightly consolidate — 05:30 by default; put another time in `runtime/.consolidate-time` (one line, `HH:MM`) and re-run `install.sh`. On a laptop that sleeps overnight, pick a time it is normally open: the run waits for someone to be using the machine and skips the day otherwise
 - merges four hooks and the `~/permanence` permission into `~/.claude/settings.json` — **SessionStart**
