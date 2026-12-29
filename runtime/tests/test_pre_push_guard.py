@@ -700,6 +700,66 @@ class TestEveryStepThatFails(Fixture):
         self.stub("mktemp", f'd=$({shutil.which("mktemp")} -d {self.left}/t.XXXXXX); mkdir "$d/hits"; echo "$d"')
         self.assert_push(True, "could not be read")
 
+    def test_a_file_that_cannot_be_opened_is_not_no_match(self):
+        """Re-check 3 of W17, F24 and F25: the shell's own code for that is 1, as grep's for "no such line"."""
+        self.commit("x", {"a.txt": "Acme Widgets\n"})
+        for name in ("found", "range", "text", "added", "patterns"):
+            with self.subTest(file=name):
+                self.stub("mktemp", f'd=$({shutil.which("mktemp")} -d {self.left}/t.XXXXXX); mkdir "$d/{name}"; echo "$d"')
+                self.assert_push(True, "could not be read" if name != "patterns" else "cannot be read")
+
+    def test_a_failing_grep_over_the_added_lines(self):
+        self.commit("x", {"a.txt": "Acme Widgets\n"})
+        self.fails_when("grep", "/dev/null")
+        self.assert_push(True, "could not be read")
+
+    def hook(self, sha, ref=b"refs/heads/n"):
+        p = subprocess.run([str(self.repo / ".githooks" / "pre-push"), "origin", str(self.public)], cwd=str(self.repo),
+                           capture_output=True, env=self.env, input=ref + b" " + sha + b" " + ref + b" " + self.base + b"\n")
+        return p.returncode, p.stderr.decode("utf-8", "replace")
+
+    def raw(self, *args, data=b"", **env):
+        return subprocess.run(["git", *args], cwd=str(self.repo), env=dict(self.env, **env), input=data,
+                              capture_output=True, check=True).stdout.strip()
+
+    def test_a_listed_word_after_a_byte_that_is_not_utf8(self):
+        """Re-check 3 of W17, O1: grep stopped looking at such a byte in a UTF-8 locale."""
+        self.base = self.raw("rev-parse", "HEAD")
+        self.words.write_text("\\bzq9\\b\nm\u00fcller\n")
+        same = self.raw("rev-parse", "HEAD^{tree}")
+        one = lambda name, blob: self.raw("mktree", "-z", data=b"100644 blob " + blob + b"\t" + name + b"\0")
+        blob = lambda data: self.raw("hash-object", "-w", "--stdin", data=data)
+        made = lambda tree, message=b"m", **env: self.raw("commit-tree", tree.decode(), "-p", "HEAD", data=message, **env)
+        for bad in (b"M\xfcller zq9 x", b"a\xa0zq9", b"\xe9 M\xc3\x9cLLER", b"\xf0\x9f zq9"):
+            tag = b"object " + self.base + b"\ntype commit\ntag t\ntagger t <t> 1 +0000\n\n" + bad + b"\n"
+            pushes = {"line": made(one(b"a.txt", blob(b"ok\n" + bad + b"\n"))), "file name": made(one(bad, blob(b"x"))),
+                      "message": made(same, bad), "person": made(same, GIT_AUTHOR_NAME=os.fsdecode(bad)),
+                      "tag": self.raw("hash-object", "-t", "tag", "-w", "--stdin", "--literally", data=tag)}
+            for locale in ("en_US.UTF-8", "C"):
+                if locale == "C" and b"LLER" in bad:
+                    continue                                         # C has no capital for an accented letter
+                self.env["LC_ALL"] = locale
+                for place, sha in pushes.items():
+                    with self.subTest(place=place, bad=bad, locale=locale):
+                        code, err = self.hook(sha)
+                        self.assertEqual(code, 1, err)
+                        self.assertIn("line(s) it would add match", err)
+                with self.subTest(place="ref", bad=bad, locale=locale):
+                    code, err = self.hook(self.base, b"refs/heads/" + bad.replace(b" ", b"-"))
+                    self.assertEqual((code, "ref name: " in err), (1, True), err)
+
+    def test_accented_text_is_searched_by_letter_not_by_byte(self):
+        self.env["LC_ALL"] = "en_US.UTF-8"
+        self.words.write_text("[\u00e9]t\u00e9\nM\u00fcller\n")          # by bytes, [e-acute] matches half of an a-grave
+        for n, text in enumerate(("\u00e0t\u00e9 \u00e8t\u00e9 M\u00f6ller \u65e5\u672c \U0001f600\n", "caf\udce9 \u00e0t\u00e9 M\u00f6ller\n")):
+            with self.subTest(text=n):
+                (self.repo / f"t{n}.txt").write_bytes(text.encode("utf-8", "surrogateescape"))
+                self.git("add", "-A")
+                self.git("commit", "-qm", "clean")
+                self.assertEqual(self.assert_push(False), "")
+        self.commit("x", {"b.txt": "un \u00e9t\u00e9\n"})
+        self.assert_push(True, "1 line(s) it would add match")
+
     def test_a_step_that_fails_while_the_list_is_read(self):
         self.commit("x", {"a.txt": "Acme Widgets\n"})
         for name, word in (("cat", "private-words"), ("tr", "377"), ("sed", "1s/^"), ("grep", "-v"), ("iconv", "UTF-8")):
