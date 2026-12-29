@@ -15,10 +15,16 @@
 # WHEN IT ACTS. Only when the push goes to the repository named in runtime/.update-source — the
 # public template: the file's first line that is not blank and does not start with #. The address of
 # the push may be written in any way: what counts is its last two parts, the owner and the repository's
-# name. So a repository of the same owner and name on another host is checked too.
+# name. So any repository of the same owner and name is checked too: on another host, on a disk, or in a
+# folder of this machine.
 # A push anywhere else (for example your own private backup of your notes, which is full of these
 # words by design) is not looked at, and one line says so. No list file, or none with a pattern in it:
-# it does nothing and says nothing.
+# it does nothing and says nothing. A list that is there and cannot be read (its permissions, a folder, a
+# link to nothing) stops a push to the template.
+#
+# WHICH COMMITS. Those that the template does not have. For a new branch or tag the guard asks the template
+# itself which commits it has, which takes a second or two: refs/remotes/<remote> can hold commits that
+# only a private address of that remote has. With no answer in 20 seconds it checks every commit, and says so.
 #
 # WHAT IT READS. For every commit this push would add: the author and committer (name and email),
 # the commit message, the names of the files it adds or changes (renamed, empty and binary files
@@ -36,7 +42,11 @@ remote_url="${2:-}"
 root="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
 src_file="$root/runtime/.update-source"
 words="${PERMA_PRIVATE_WORDS:-${PERMA_DIR:-$HOME/permanence}/_personal/private-words.txt}"
-[ -f "$words" ] || exit 0
+# No list at all: nothing to do. A folder that may not be searched hides whether there is one.
+if [ ! -e "$words" ] && [ ! -L "$words" ]; then
+  dir="$(dirname "$words")"
+  if [ ! -d "$dir" ] || [ -x "$dir" ]; then exit 0; fi
+fi
 
 # Same repository whether written https://host/owner/repo(.git) or git@host:owner/repo(.git).
 norm() {
@@ -74,27 +84,27 @@ is_template() {
   [ -n "$own" ] && [ "$(owner_repo "$remote_url")" = "$own" ]
 }
 if ! is_template; then
-  # Said only when the list holds a pattern. A list that cannot be read stops nothing here.
-  if entries "$words" >/dev/null 2>&1; then
+  # Said when the list holds a pattern, or cannot be read. The address without what may be secret in it:
+  # everything up to its last @, and what follows a ? or a #.
+  if ! cat "$words" >/dev/null 2>&1 || entries "$words" >/dev/null 2>&1; then
+    template="$(printf '%s' "$template" | sed -E -e 's#^([A-Za-z0-9+.:-]*://)?.*@#\1#' -e 's/[?#].*$//')"
     echo "pre-push: this push was NOT checked for your private words: its address is not that of the public template, ${template:-which runtime/.update-source does not name}." >&2
   fi
   exit 0
 fi
 
-# The remote's name, for --remotes= below. Git passes the URL itself as the name when the push names
-# a URL, so find the remote whose URL is this one. With none, every commit is scanned (safe, slower).
-track="$remote_name"
-if ! git remote get-url "$track" >/dev/null 2>&1; then
-  track=""
-  for r in $(git remote); do
-    if [ "$(norm "$(git remote get-url "$r" 2>/dev/null)")" = "$(norm "$remote_url")" ]; then track="$r"; break; fi
-  done
-fi
-
 # From here on the push goes to the public template, so every failure stops it: a guard fails closed.
 tmp="$(mktemp -d)" || { echo "pre-push: STOPPED. Could not make a temporary folder, so this push cannot be checked." >&2; exit 1; }
 trap 'rm -rf "$tmp"' EXIT
-entries "$words" > "$tmp/patterns" || true
+if ! cat "$words" > "$tmp/words" 2>/dev/null; then
+  if [ "${PERMA_PUSH_PRIVATE_OK:-}" = "1" ]; then
+    echo "pre-push: your private-words list ($words) cannot be read; pushing anyway because PERMA_PUSH_PRIVATE_OK=1." >&2
+    exit 0
+  fi
+  echo "pre-push: STOPPED. Your private-words list ($words) is there but cannot be read, so this push to the public template cannot be checked. Repair the list, or push once with:  PERMA_PUSH_PRIVATE_OK=1 git push ..." >&2
+  exit 1
+fi
+entries "$tmp/words" > "$tmp/patterns" || true
 [ -s "$tmp/patterns" ] || exit 0
 if ! printf 'x\n' | grep -i -E -f "$tmp/patterns" >/dev/null 2>"$tmp/err"; then
   if [ -s "$tmp/err" ]; then
@@ -103,6 +113,47 @@ if ! printf 'x\n' | grep -i -E -f "$tmp/patterns" >/dev/null 2>"$tmp/err"; then
     exit 1
   fi
 fi
+
+# Runs a command for at most <seconds>: neither macOS nor bash has a timeout. It gets no stdin, which
+# holds the list of refs here.
+bounded() {
+  local left=$(( $1 * 10 )) pid; shift
+  "$@" </dev/null 2>/dev/null &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    if [ "$left" -le 0 ]; then kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; return 1; fi
+    left=$((left - 1)); sleep 0.1
+  done
+  wait "$pid" 2>/dev/null
+}
+# The template's branches and tags, one "<id> <type>" a line; "missing" for one this clone does not have.
+tips() { cut -f1 "$tmp/refs" | git cat-file --batch-check='%(objectname) %(objecttype)'; }
+# Fills $tmp/has with the commits the template says it has: "^<id>" lines for git rev-list. What it has
+# and this clone lacks is fetched into the temporary folder (--dry-run writes no ref and no FETCH_HEAD, the
+# object folder is ours), because only its history tells which older commits are public. Asked once a push.
+# Whatever fails leaves commits out of $tmp/has, so more is checked, never less.
+asked="" unsure=""
+ask_template() {
+  [ -z "$asked" ] || return 0
+  asked=1; unsure=1; : > "$tmp/has"
+  export GIT_TERMINAL_PROMPT=0
+  # An address that git would rewrite (insteadOf) when it reads may lead to another repository.
+  [ "$(git ls-remote --get-url -- "$remote_url" 2>/dev/null)" = "$remote_url" ] || return 0
+  bounded 20 git ls-remote --heads --tags -- "$remote_url" > "$tmp/refs" || return 0
+  if tips | grep ' missing$' >/dev/null; then
+    local objects; objects="$(cd "$(git rev-parse --git-path objects)" && pwd)"
+    mkdir "$tmp/objects"
+    if GIT_OBJECT_DIRECTORY="$tmp/objects" \
+       GIT_ALTERNATE_OBJECT_DIRECTORIES="\"$objects\"${GIT_ALTERNATE_OBJECT_DIRECTORIES:+:$GIT_ALTERNATE_OBJECT_DIRECTORIES}" \
+       bounded 60 git -c gc.auto=0 -c maintenance.auto=false fetch -q --dry-run --no-tags --no-recurse-submodules \
+         -- "$remote_url" 'refs/heads/*:refs/pre-push/heads/*' \
+         'refs/tags/*:refs/pre-push/tags/*' >/dev/null; then unsure=""; fi
+    export GIT_ALTERNATE_OBJECT_DIRECTORIES="${GIT_ALTERNATE_OBJECT_DIRECTORIES:+$GIT_ALTERNATE_OBJECT_DIRECTORIES:}$tmp/objects"
+  else
+    unsure=""
+  fi
+  tips | sed -n 's/^\([0-9a-f]*\) commit$/^\1/p' > "$tmp/has"
+}
 
 zero="0000000000000000000000000000000000000000"
 : > "$tmp/hits"
@@ -119,15 +170,15 @@ while read -r _ local_sha remote_ref remote_sha; do
       | grep -n -i -E -f "$tmp/patterns" | cut -c1-200 | sed "s/^/$(git rev-parse --short "$local_sha")  /" >> "$tmp/hits"
   fi
   # A new ref, or a remote tip this clone does not have (the branch was moved elsewhere and this is a
-  # force push without a fetch): scan every commit the clone's copy of the remote lacks. Before, the
-  # second case ran `git rev-list <unknown>..<sha>`, which fails, so nothing was scanned.
+  # force push without a fetch): scan every commit the template does not have.
   if [ "$remote_sha" = "$zero" ] || ! git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
-    if [ -n "$track" ]; then range=("$local_sha" --not "--remotes=$track"); else range=("$local_sha"); fi
+    ask_template
+    { echo "$local_sha"; cat "$tmp/has"; } > "$tmp/range"
   else
-    range=("$remote_sha..$local_sha")
+    printf '%s\n' "$local_sha" "^$remote_sha" > "$tmp/range"
   fi
   # A guard must fail closed: if the commits cannot be listed, they cannot be checked.
-  if ! commits="$(git rev-list "${range[@]}" 2>"$tmp/rev-err")"; then
+  if ! commits="$(git rev-list --stdin < "$tmp/range" 2>"$tmp/rev-err")"; then
     echo "pre-push: STOPPED. Could not list the commits this push adds to $remote_ref, so they cannot be checked:" >&2
     sed 's/^/  /' "$tmp/rev-err" >&2
     exit 1
@@ -156,6 +207,7 @@ fi
   echo "your private-words list ($words):"
   head -20 "$tmp/hits" | sed 's/^/  /'
   [ "$n" -gt 20 ] && echo "  ... and $((n - 20)) more"
+  [ -z "$unsure" ] || echo "The template could not be asked which commits it has, so it may already have some of these lines."
   echo "Nothing was pushed. Remove the words (amend or rebase the commits), or, if every line above"
   echo "is fine to publish, push once with:  PERMA_PUSH_PRIVATE_OK=1 git push ..."
 } >&2
