@@ -701,9 +701,13 @@ class TestEveryStepThatFails(Fixture):
         self.assert_push(True, "could not be read")
 
     def test_a_file_that_cannot_be_opened_is_not_no_match(self):
-        """Re-check 3 of W17, F24 and F25: the shell's own code for that is 1, as grep's for "no such line"."""
-        self.commit("x", {"a.txt": "Acme Widgets\n"})
-        for name in ("found", "range", "text", "added", "patterns"):
+        """Re-check 3 of W17, F24 and F25: the shell's own code for that is 1, as grep's for "no such line".
+        The last three are the second search's own (re-check 4, F27)."""
+        self.env["LC_ALL"] = "en_US.UTF-8"
+        (self.repo / "a.txt").write_bytes(b"M\xfcller Acme Widgets\n")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "x")
+        for name in ("found", "range", "text", "added", "patterns", "plain", "clean", "again"):
             with self.subTest(file=name):
                 self.stub("mktemp", f'd=$({shutil.which("mktemp")} -d {self.left}/t.XXXXXX); mkdir "$d/{name}"; echo "$d"')
                 for ref in ("main", "main:refs/heads/new"):              # each has a range of its own
@@ -731,7 +735,8 @@ class TestEveryStepThatFails(Fixture):
         one = lambda name, blob: self.raw("mktree", "-z", data=b"100644 blob " + blob + b"\t" + name + b"\0")
         blob = lambda data: self.raw("hash-object", "-w", "--stdin", data=data)
         made = lambda tree, message=b"m", **env: self.raw("commit-tree", tree.decode(), "-p", "HEAD", data=message, **env)
-        for bad in (b"M\xfcller zq9 x", b"a\xa0zq9", b"\xe9 M\xc3\x9cLLER", b"\xf0\x9f zq9"):
+        for bad in (b"M\xfcller zq9 x", b"a\xa0zq9", b"\xe9 M\xc3\x9cLLER", b"\xf0\x9f zq9",
+                    b"\xf4\x90\x80\x80 zq9", b"\xf5\x80 zq9", b"\xed\xa0\x80 zq9", b"\xc0\x80 zq9"):
             tag = b"object " + self.base + b"\ntype commit\ntag t\ntagger t <t> 1 +0000\n\n" + bad + b"\n"
             pushes = {"line": made(one(b"a.txt", blob(b"ok\n" + bad + b"\n"))), "file name": made(one(bad, blob(b"x"))),
                       "message": made(same, bad), "person": made(same, GIT_AUTHOR_NAME=os.fsdecode(bad)),
@@ -748,6 +753,22 @@ class TestEveryStepThatFails(Fixture):
                 with self.subTest(place="ref", bad=bad, locale=locale):
                     code, err = self.hook(self.base, b"refs/heads/" + bad.replace(b" ", b"-"))
                     self.assertEqual((code, "ref name: " in err), (1, True), err)
+
+    def test_one_very_long_line_that_is_not_utf8_takes_no_minutes(self):
+        """Re-check 4 of W17, F26: the time grew with the square of the line; this one took about 5 minutes."""
+        self.env["LC_ALL"] = "en_US.UTF-8"
+        (self.repo / "long.txt").write_bytes(b"a\xfc" * 200_000 + b" zq9\n")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "x")
+        p = subprocess.Popen(["git", "push", "-q", "origin", "main"], cwd=str(self.repo), env=self.env, text=True,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, start_new_session=True)
+        try:
+            err = p.communicate(timeout=45)[1]
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, signal.SIGKILL)
+            p.communicate()
+            self.fail("still at it after 45 seconds")
+        self.assertIn("1 line(s) it would add match", err)
 
     def test_accented_text_is_searched_by_letter_not_by_byte(self):
         self.env["LC_ALL"] = "en_US.UTF-8"
