@@ -499,7 +499,7 @@ class Skills:
         out = self.wire_fails()
         self.assertIn("install-skills.py is missing", out)
         self.assertEqual(self.tree(self.skills), before)
-        self.assertIn("perma", (self.home / self.HOOKS).read_text())
+        self.assertIn("-hook.sh", (self.home / self.HOOKS).read_text())
         self.assertIn("perma:begin", (self.home / self.STANDING).read_text())
 
     def test_without_python3_nothing_changes_whether_or_not_the_shared_file_is_there(self):
