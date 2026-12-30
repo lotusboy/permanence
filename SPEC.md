@@ -1,6 +1,6 @@
 # SPEC — Permanence, harness-independently
 
-> The contract that lets any capable agent rebuild and operate this system: clone → read this → bind §3 to the target harness. Three layers: data model, invariants, runtime contract. The Claude Code binding (the current implementation) is noted at the end of §3. Conventions in full: [README.md](./README.md). Written 2026-06-11 (hardening item 5).
+> The contract that lets any capable agent rebuild and operate this system: clone → read this → bind §3 to the target harness. Three layers: data model, invariants, runtime contract. The Claude Code binding (the current implementation) is noted at the end of §3. Conventions in full: [README.md](./README.md). Written 2026-06-11.
 
 ## 1. Data model
 
@@ -25,7 +25,7 @@
 4. **Voice transposition.** Conversation may be blunt; anything *persisted* is rendered in a gentle, accurate register — same substance, safer key.
 5. **Human ratification for state-changing maintenance.** Automated passes propose; only a human-reviewed apply changes Permanence, as a single revertable `--no-ff` envelope. The procedure — take `.perma-lock` before editing, release it after, work in an isolated worktree — is followed by the model executing the prompted steps in `perma-consolidate-review.md`; nothing currently checks the lock mechanically before a write, so it is a convention this system relies on the model to honour, not a guarantee enforced independently of it. Nightly generation passes are scoped to write only under `.consolidation/` via the tool grant they run with (`Edit($PERMA/.consolidation/*)` in `nightly-consolidate.sh`; no other granted command can write a file, so the history is read through `runtime/timeline.sh`, not `git log`, whose `--output` option writes any file) — a real permission boundary, though enforced by that grant rather than by the filesystem itself. Tested once, on 2026-12-28, with Claude Code 2.1.330: in a headless run with the same form of grants and stand-in scripts, five shell redirects through the two granted scripts and one command with no grant were denied, the plain call ran, and the files were unchanged. The limit: a real run also loads the owner's own allow rules, so a rule there that allows more widens this boundary.
 6. **Dates are arbitrated by git commit timestamps**, not memory or context clues.
-7. **Custody.** Permanence and any backup of it live only on infrastructure the owner personally controls; any off-machine copy is encrypted such that the provider never holds plaintext (see the hardening plan's item 6 — gated).
+7. **Custody.** Permanence and any backup of it live only on infrastructure the owner personally controls; any off-machine copy is encrypted such that the provider never holds plaintext.
 8. *(Removed in v1.17.18: programme groups. The number is kept so references to the invariants below it stay right.)*
 
 ## 3. Runtime contract
