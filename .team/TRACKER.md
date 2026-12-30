@@ -665,3 +665,6 @@ decided: owner, 2026-12-30
 serves: a colleague or a stranger who opens the repository on GitHub can decide and start without help. In scope: 1 file, the front page of the public repository. Reach: every new reader, and every install, which gets the file by an upgrade.
 ground: "README.md" "CHANGELOG.md" ".team/TRACKER.md"
 branch: fix/W22-readme-for-newcomers
+route: normal (the door, 2026-12-30: 3 paths, none under the code roots)
+BASE: 0afc6e1
+record folder: runs/2026-12-30-W22-step1-review, in the records worktree
