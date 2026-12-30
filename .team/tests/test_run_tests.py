@@ -36,8 +36,13 @@ class Planted(unittest.TestCase):
         return path
 
     def start(self, *args):
-        """The runner, in a session of its own, so that a planted kill can never reach this test's own run."""
+        """The runner, in a session of its own, so that a planted kill can never reach this test's own run. The signals
+        are set back, because bash cannot trap one that its caller ignored (`nohup`: HUP; a script's `&`: INT, QUIT)."""
+        def signals_back():
+            for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGQUIT, signal.SIGTERM):
+                signal.signal(sig, signal.SIG_DFL)
         return subprocess.Popen(["bash", ".team/run-tests.sh", *args], cwd=self.top, stdin=subprocess.DEVNULL,
+                                preexec_fn=signals_back,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True,
                                 env={**os.environ, "TMPDIR": str(self.tmp)})
 
