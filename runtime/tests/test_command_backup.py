@@ -68,6 +68,113 @@ class CommandBackup(unittest.TestCase):
         self.assertEqual(len(stamped), 1, self.backups())
         self.assertEqual((self.cmds / stamped[0]).read_text(), second)
 
+    def test_six_edits_made_in_one_second_are_all_kept(self):
+        # W15's review, F8: a second backup's name held the time to the second and nothing more.
+        bin_dir = Path(self.tmp.name) / "one-second"
+        bin_dir.mkdir()
+        (bin_dir / "date").write_text("#!/bin/sh\necho 20261229120000\n")
+        (bin_dir / "date").chmod(0o755)
+        self.env["PATH"] = f"{bin_dir}{os.pathsep}{self.env['PATH']}"
+        self.wire()
+        edits = []
+        for n in range(6):
+            edits.append((self.cmds / NAME).read_text() + f"edit {n}\n")
+            (self.cmds / NAME).write_text(edits[-1])
+            self.wire()
+        self.assertEqual(sorted((self.cmds / b).read_text() for b in self.backups()), sorted(edits))
+
+    def test_an_edit_is_kept_when_a_second_install_runs_whole_in_the_middle(self):
+        # W18's review, F2. Install B has chosen the name of its backup; install A then runs from start to end;
+        # then B goes on. A stand-in tool runs A at that point: cp for the first name, date for a later one.
+        for tool, earlier in (("cp", []), ("cp", ["an earlier backup\n"]), ("date", ["an earlier backup\n"])):
+            with self.subTest(tool, earlier=len(earlier)):
+                self.fresh()
+                for text in earlier:
+                    (self.cmds / f"{NAME}.perma-bak").write_text(text)
+                edited = self.edit()
+                self.stub(tool, f"""for last; do :; done
+case "$last" in *{NAME}.perma-bak*|+*)
+  if mkdir "$HOME/a-ran" 2>/dev/null; then bash "{WIRE}" > "$HOME/a.out" 2>&1; echo "$?" > "$HOME/a.exit"; fi;; esac
+[ "{tool}" = date ] && {{ echo 20261229120000; exit 0; }}
+exec {{real}} "$@"
+""")
+                self.wire()
+                self.assertEqual((self.home / "a.exit").read_text(), "0\n")
+                kept = [(self.cmds / b).read_text() for b in self.backups()]
+                self.assertIn(edited, kept, "the owner's edit was lost")
+                for text in earlier:
+                    self.assertEqual((self.cmds / f"{NAME}.perma-bak").read_text(), text)
+                self.assert_new_version_installed()
+
+    def test_an_edit_is_kept_when_a_second_install_takes_the_name_first(self):
+        # As above, but install A runs at the last moment before B makes the file of its backup: B has found
+        # the name free, and calls umask. A function of that name, read by B's bash at its start, runs A.
+        self.fresh()
+        edited = self.edit()
+        start = Path(self.tmp.name) / "bash-start"
+        start.write_text(f"""umask() {{
+  if [ "$*" = 077 ] && mkdir "$HOME/a-ran" 2>/dev/null; then bash "{WIRE}" > "$HOME/a.out" 2>&1; echo "$?" > "$HOME/a.exit"; fi
+  builtin umask "$@"
+}}
+""")
+        self.env["BASH_ENV"] = str(start)
+        self.wire()
+        self.assertEqual((self.home / "a.exit").read_text(), "0\n")
+        self.assertEqual((self.cmds / f"{NAME}.perma-bak").read_text(), edited, "the owner's edit was lost")
+        self.assert_new_version_installed()
+
+    def test_a_backup_can_be_read_when_the_copys_mode_cannot(self):
+        for output in ("", "  File: x\n0644 no mode\n"):   # GNU's stat -f prints text of this kind
+            with self.subTest(output):
+                self.fresh()
+                edited = self.edit()
+                self.stub("stat", f"printf '{output}'; exit 1\n")
+                self.wire()
+                backup = self.cmds / f"{NAME}.perma-bak"
+                self.assertEqual(backup.stat().st_mode & 0o777, 0o600)
+                self.assertEqual(backup.read_text(), edited)
+
+    def test_only_chmod_runs_between_the_backup_and_the_replacement(self):
+        # W18's re-check, F15: an edit saved in that time is lost, so nothing slow may stand there.
+        self.fresh()
+        self.edit()
+        log = Path(self.tmp.name) / "tools"
+        for tool in ("cp", "chmod", "stat", "basename", "date", "find", "cat", "sed", "rm", "mkdir"):
+            self.stub(tool, f"""for last; do :; done
+echo "{tool} ${{last##*/}}" >> "{log}"
+exec {{real}} "$@"
+""")
+        self.wire()
+        ran = log.read_text().splitlines()
+        kept = ran.index(f"cp {NAME}.perma-bak")
+        self.assertEqual(ran[kept + 1:ran.index(f"cp {NAME}", kept)], [f"chmod {NAME}.perma-bak"])
+
+    def test_a_failed_backup_never_takes_away_the_one_another_install_just_made(self):
+        self.fresh()
+        edited = self.edit()
+        self.stub("cp", f"""for last; do :; done
+case "$last" in *{NAME}.perma-bak*)
+  if mkdir "$HOME/a-ran" 2>/dev/null; then
+    bash "{WIRE}" > "$HOME/a.out" 2>&1; head -c 20 "$1" > "$last"; exit 1; fi;; esac
+exec {{real}} "$@"
+""")
+        self.assertIn(f"{NAME} — FAILED to back up the installed copy", self.wire_fails())
+        self.assertEqual([(self.cmds / b).read_text() for b in self.backups()], [edited])
+
+    def test_a_backup_of_a_command_has_the_mode_of_the_copy(self):
+        self.template()
+        self.wire()
+        for mode in (0o600, 0o640, 0o666):   # the first backup, then two under later names
+            edited = self.edit(f"MODE {mode:o}")
+            self.installed.chmod(mode)
+            old = os.umask(0o022)
+            try:
+                self.wire()
+            finally:
+                os.umask(old)
+            kept = [self.cmds / b for b in self.backups() if (self.cmds / b).read_text() == edited]
+            self.assertEqual([f.stat().st_mode & 0o777 for f in kept], [mode & ~0o022])   # as cp makes a file
+
     # Review S-17: the source changes between two runs.
 
     def template(self):
