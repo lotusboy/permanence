@@ -184,6 +184,12 @@ jobs:
   upgrade-path:
     name: Upgrade Path
     runs-on: ubuntu-latest
+    # Git's automatic maintenance is off for every git call of this job. A commit starts it in the background, and a
+    # clone of that folder failed when the maintenance removed its lock file meanwhile (2026-12-30).
+    env:
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: maintenance.auto
+      GIT_CONFIG_VALUE_0: "false"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
