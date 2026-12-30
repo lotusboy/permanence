@@ -181,7 +181,8 @@ class SideBySide(Planted):
             with self.subTest(args=args):
                 shutil.rmtree(self.log)
                 self.log.mkdir()
-                rc, out = self.run_files(*args)
+                # COUNT 0: a setting that the caller has in its environment does not stand in for the runner's own
+                rc, out = self.run_files(*args, env={"GIT_CONFIG_COUNT": "0"})
                 self.assertEqual(rc, 0, out)
 
     def test_side_by_side_no_test_reads_the_standard_input_of_the_runner(self):
