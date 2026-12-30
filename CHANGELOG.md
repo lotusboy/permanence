@@ -14,6 +14,16 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [Unreleased]
+
+**Changed: GitHub's test check runs its test files side by side.** The check "Tests (ubuntu-latest)" ran the
+whole suite twice, one test after another, and every pull request and release waited 8 to 13 minutes for it. Now
+it runs one test file for each processor at the same time, the largest first. It still runs every test twice, the
+second time in a copy with no `example/`, and it names the file that failed. This is for work on Permanence
+itself. If you use Permanence, you have nothing to do.
+
+The new tests are in `.team/tests/`, a folder that an upgrade does not deliver.
+
 ## [1.17.30] — an install keeps your edited skills, and moves removed commands out of the way
 
 **Fixed: an install could lose your edit of a skill in Devin or Antigravity.** Permanence's commands are

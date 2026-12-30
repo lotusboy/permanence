@@ -42,7 +42,11 @@
     "tests": [
       {"files": ".githooks/pre-commit", "tests": ["runtime/tests/test_pre_commit_guard.py", "runtime/tests/test_release_docs_pass_people_rule.py", "runtime/tests/test_update_failures_reported.py"]},
       {"files": ".githooks/pre-push", "tests": ["runtime/tests/test_pre_commit_guard.py", "runtime/tests/test_pre_push_guard.py"]},
-      {"files": ".github/workflows/ci.yml", "tests": ["runtime/tests/test_ci_macos_install_leg.py"]},
+      {"files": ".github/workflows/ci.yml", "tests": [".team/tests/test_ci_tests_job.py", "runtime/tests/test_ci_macos_install_leg.py"]},
+      {"files": ".team/measure-tests.py", "tests": [".team/tests/test_run_tests.py"]},
+      {"_about": "The runner cannot judge itself: emptied, it exits 0. So this row has a command that does without it and gives the tests a home folder, git settings, a temporary folder and stub scheduler tools of their own, as the runner does.",
+       "files": ".team/run-tests.sh", "command": ["bash", "-c", "w=\"$(mktemp -d)\" && mkdir \"$w/home\" \"$w/tmp\" \"$w/stubs\" || exit 1; trap 'rm -rf \"$w\"' EXIT; printf '[user]\\n\\temail = ci@example.com\\n\\tname = CI\\n[init]\\n\\tdefaultBranch = main\\n' > \"$w/home/.gitconfig\" || exit 1; for t in launchctl crontab schtasks; do printf '#!/bin/sh\\nexit 1\\n' > \"$w/stubs/$t\" && chmod +x \"$w/stubs/$t\" || exit 1; done; export HOME=\"$w/home\" GIT_CONFIG_GLOBAL=\"$w/home/.gitconfig\" GIT_CONFIG_NOSYSTEM=1 TMPDIR=\"$w/tmp\" PATH=\"$w/stubs:$PATH\" PYTHONDONTWRITEBYTECODE=1; rc=0; for f in \"$@\"; do python3 -m unittest discover -s \"$(dirname \"$f\")\" -p \"$(basename \"$f\")\" || rc=1; done; exit \"$rc\"", "judge"],
+       "tests": [".team/tests/test_ci_tests_job.py", ".team/tests/test_run_tests.py"]},
       {"files": "runtime/bindings/antigravity/wire", "tests": ["runtime/tests/test_antigravity_wire.py", "runtime/tests/test_skill_backup.py", "runtime/tests/test_wire_spaced_path.py"]},
       {"files": "runtime/bindings/claude-code/wire", "tests": ["runtime/tests/test_claude_code_hooks.py", "runtime/tests/test_claude_code_skills.py", "runtime/tests/test_claude_code_upgrade.py", "runtime/tests/test_command_backup.py", "runtime/tests/test_wire_spaced_path.py"]},
       {"files": "runtime/bindings/devin/wire", "tests": ["runtime/tests/test_skill_backup.py", "runtime/tests/test_wire_spaced_path.py"]},
