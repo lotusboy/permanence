@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The measure step for Permanence's work orders: each test's result, as one flat JSON file.
-Usage: .team/measure-tests.py <out.json> runtime/tests/test_x.py ...
+Usage: .team/measure-tests.py <out.json> runtime/tests/test_x.py .team/tests/test_y.py ...
 Each key is "<module>.<Class>.<test>"; each value is "pass", "fail", "error" or "skip". A test with subTests that has
 no result line of its own (unittest prints none after a failing subTest) takes the worst of its subTests' results:
 error, then fail, then skip; its failure text holds each of its blocks. A file that is missing or fails to import gives
@@ -79,7 +79,11 @@ def main(argv):
         sys.exit("measure-tests: give <out.json> and one or more test files")
     result, texts = {}, {}
     for f in argv[1:]:
-        result.update(measure(f, texts))
+        found = measure(f, texts)
+        shared = sorted(found.keys() & result.keys())
+        if shared:  # a file named twice, or two of one name in the two test folders: one result would hide the other
+            sys.exit(f"measure-tests: {f}: another file already gave a result for {shared[0]}")
+        result.update(found)
     Path(argv[0]).write_text(json.dumps(dict(sorted(result.items())), indent=1) + "\n")
     side = Path(argv[0]).with_name(f"failures.{Path(argv[0]).stem}.txt")
     if texts:
