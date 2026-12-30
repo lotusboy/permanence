@@ -35,14 +35,19 @@ class Planted(unittest.TestCase):
         (self.top / path).write_text(text, encoding="utf-8")
         return path
 
-    def start(self, *args):
-        """The runner, in a session of its own, so that a planted kill can never reach this test's own run."""
-        return subprocess.Popen(["bash", ".team/run-tests.sh", *args], cwd=self.top, stdin=subprocess.DEVNULL,
+    def start(self, *args, stdin=subprocess.DEVNULL, env=None):
+        """The runner, in a session of its own, so that a planted kill can never reach this test's own run. The signals
+        are set back, because bash cannot trap one that its caller ignored (`nohup`: HUP; a script's `&`: INT, QUIT)."""
+        def signals_back():
+            for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGQUIT, signal.SIGTERM):
+                signal.signal(sig, signal.SIG_DFL)
+        return subprocess.Popen(["bash", ".team/run-tests.sh", *args], cwd=self.top, stdin=stdin,
+                                preexec_fn=signals_back,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True,
-                                env={**os.environ, "TMPDIR": str(self.tmp)})
+                                env={**os.environ, "TMPDIR": str(self.tmp), **(env or {})})
 
-    def run_files(self, *args):
-        p = self.start(*args)
+    def run_files(self, *args, **more):
+        p = self.start(*args, **more)
         try:
             out, _ = p.communicate(timeout=LIMIT)
         except subprocess.TimeoutExpired:
@@ -90,6 +95,18 @@ class SideBySide(Planted):
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.last(out), "run-tests: 6 of 6 files ran; failed: none")
 
+    def test_each_file_runs_once_though_mkdir_says_yes_to_two_callers(self):
+        # as uutils 0.8.0, the `mkdir` of Ubuntu 26.04, can when two calls race; this one does so every time
+        (self.top / "bin").mkdir()
+        planted = self.top / "bin" / "mkdir"
+        planted.write_text(f'#!/bin/sh\n"{shutil.which("mkdir")}" "$@" 2>/dev/null && exit 0\n'
+                           'for last; do :; done\n[ -d "$last" ]\n')
+        planted.chmod(0o755)
+        files = [self.plant(f"test_{n}.py", ORDER + "\ntime.sleep(0.3)") for n in "abcdef"]
+        rc, out = self.run_files("-j", "4", *files, env={"PATH": f"{planted.parent}:{os.environ['PATH']}"})
+        self.assertEqual(sorted((self.log / "order").read_text().split()), [f.replace("/", "_") for f in files], out)
+        self.assertEqual(rc, 0, out)
+
     def test_without_the_option_one_file_at_a_time_in_the_order_given(self):
         files = [self.plant(f"test_{n}.py", COUNT.format(n=1) + "\n" + ORDER.replace("LOG /", "LOG.parent /"), pad=pad)
                  for n, pad in (("a", 10), ("b", 9000), ("c", 100))]
@@ -133,6 +150,21 @@ class SideBySide(Planted):
                 self.assertEqual(self.ran(), {"runtime_tests_test_same.py", ".team_tests_test_same.py"})
                 if "-j" in args:
                     self.assertEqual(self.last(out), f"run-tests: 2 of 2 files ran; failed: {b}")
+
+
+    def test_a_full_path_to_a_file_of_the_team_folder(self):
+        self.plant("test_same.py", "self.fail('the wrong one')")
+        full = str(self.top / self.plant("test_same.py", MARK, folder=".team/tests"))
+        for args in ((full,), ("-j", "2", full)):
+            with self.subTest(args=args):
+                rc, out = self.run_files(*args)
+                self.assertEqual(rc, 0, out)
+                self.assertEqual(self.ran(), {".team_tests_test_same.py"})
+
+    def test_side_by_side_no_test_reads_the_standard_input_of_the_runner(self):
+        a = self.plant("test_a.py", "self.assertTrue(os.path.samestat(os.fstat(0), os.stat(os.devnull)))")
+        rc, out = self.run_files("-j", "2", a, stdin=subprocess.PIPE)
+        self.assertEqual(rc, 0, out)
 
 
 class NothingFailsUnseen(Planted):
@@ -253,6 +285,36 @@ class Stopped(Planted):
                 for f in self.log.iterdir():
                     f.unlink()
 
+    def test_a_signal_goes_only_to_a_worker_that_still_runs(self):
+        # bash reads the file that BASH_ENV names first: it writes down each `kill` of the runner, then does it
+        (self.top / "note").write_text(f'kill() {{ echo "$*" >> "{self.top}/kills"; builtin kill "$@"; }}\n')
+        env, kills = {"BASH_ENV": str(self.top / "note")}, self.top / "kills"
+        group = "(LOG / (ME + '.%d' % os.getpgrp())).touch()\n"
+        short, long = self.plant("test_s.py", group), self.plant("test_l.py", group + "time.sleep(120)")
+        rc, out = self.run_files("-j", "2", short, env=env)
+        self.assertEqual(rc, 0, out)
+        self.assertFalse(kills.exists(), "a normal end sent a signal")
+        for f in self.log.iterdir():
+            f.unlink()
+
+        def worker(me):
+            return next((int(n.rpartition(".")[2]) for n in self.ran() if me in n), None)
+
+        def alive(pid):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return False
+            return True
+        p = self.start("-j", "2", short, long, env=env)
+        end = time.time() + LIMIT
+        while not (worker("test_l") and worker("test_s") and not alive(worker("test_s"))) and time.time() < end:
+            time.sleep(0.02)
+        p.send_signal(signal.SIGTERM)
+        out, _ = p.communicate(timeout=LIMIT)
+        self.assertEqual(p.returncode, 143, out)
+        self.assertEqual(kills.read_text(), f"-KILL -- -{worker('test_l')}\n")
+
     def test_a_test_gets_the_same_signals_as_without_the_option(self):
         a = self.plant("test_a.py", "self.assertIs(signal.getsignal(signal.SIGINT), signal.default_int_handler)")
         for args in ((a,), ("-j", "2", a)):
@@ -270,6 +332,11 @@ class Measured(Planted):
         p = self.measure(self.plant("test_a.py", folder=".team/tests"))
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual((self.top / "out.json").read_text(), '{\n "test_a.T.test_it": "pass"\n}\n')
+
+    def test_the_measuring_script_measures_a_file_named_twice_once(self):
+        a = self.plant("test_a.py")
+        p = self.measure(a, a, f"./{a}", str(self.top / a))
+        self.assertEqual((p.returncode, p.stdout), (0, "measure-tests: 1 tests: 1 pass\n"), p.stderr)
 
     def test_the_measuring_script_refuses_two_files_whose_results_share_a_key(self):
         p = self.measure(self.plant("test_a.py", "self.fail()"), self.plant("test_a.py", folder=".team/tests"))

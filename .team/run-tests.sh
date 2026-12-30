@@ -14,7 +14,7 @@
 # given, and the last line says how many files ran and which failed.
 set -uo pipefail
 top="$(cd "$(dirname "$0")/.." && pwd)"
-jobs="" results="" workers=""
+jobs="" results=""
 if [ "${1:-}" = "-j" ]; then
   jobs="${2:-}"
   case "$jobs" in ''|0*|*[!0-9]*|?????*) echo "run-tests: -j needs a number from 1 to 9999, not '$jobs'" >&2; exit 2 ;; esac
@@ -52,21 +52,25 @@ one() {  # one test file, with its own HOME, git config, temp folder and stub sc
 
 # --- side by side (-j N) ---
 # File i of the list has the folder $results/i: `out` is its output, `rc` its exit code, written last. No `rc`
-# means that it did not finish. A worker takes a file by making its folder, which only one worker can do.
+# means that it did not finish. A worker takes a file by making $results/i.taken with noclobber on: bash then opens it
+# with O_EXCL, so the kernel lets one worker make it and no other. `mkdir` will not do for this: that of Ubuntu 26.04
+# (uutils 0.8.0) can say yes to two callers at once.
 
 worker() {  # runs files, in the order of $order, until none is left to take
   local i
   trap - EXIT
   for i in $order; do
-    mkdir "$results/$i" 2>/dev/null || continue
+    (set -C; : > "$results/$i.taken") 2>/dev/null || continue
+    mkdir "$results/$i"
     one "${files[$i]}" "$results/$i/work" > "$results/$i/out" 2>&1 < /dev/null
     echo "$?" > "$results/$i/rc"
   done
 }
 
-stop() {  # ends every worker, with all that it started, and removes the results
+stop() {  # ends every worker that still runs, with all that it started, and removes the results
   local p
-  for p in $workers $(jobs -p); do kill -KILL -- "-$p" 2>/dev/null; done
+  # only what bash knows as running or stopped: the number of a worker that ended can be another program's by now
+  for p in $(jobs -pr) $(jobs -ps); do kill -KILL -- "-$p" 2>/dev/null; done
   wait 2>/dev/null
   # a process that was just killed can still be in the folder
   rm -rf "${results:?}" 2>/dev/null || { sleep 1; rm -rf "${results:?}"; }
@@ -92,7 +96,6 @@ side_by_side() {
   for ((n = 0; n < jobs && n < $#; n++)); do
     set -m   # a process group for each worker, so that `stop` reaches all that it started
     worker &
-    workers="$workers $!"
     set +m
   done
   wait
@@ -107,7 +110,8 @@ side_by_side() {
       failed="$failed, $f (did not finish)"
     elif [ "$rc" != 0 ]; then
       failed="$failed, $f"
-    # exit 0 is not enough: a test can end Python itself, and before 3.12 a file with no test passes
+    # exit 0 is not enough: a test can end Python itself, and before 3.12 a file with no test passes. This looks for
+    # unittest's result anywhere in the output, so a result that a test printed itself hides such an early end.
     elif ! grep -Eq '^(Ran [1-9][0-9]* tests? in |OK \(skipped=)' "$results/$i/out"; then
       failed="$failed, $f (ran no test to its end)"
     fi
