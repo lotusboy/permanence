@@ -185,8 +185,9 @@ class NothingFailsUnseen(Planted):
         for missing in ("runtime/tests/test_none.py", ".team/tests/test_a.py", ".team/tests/test_*.py"):
             with self.subTest(missing=missing):
                 rc, out = self.run_files("-j", "2", a, missing)
-                self.assertNotEqual(rc, 0, out)
+                self.assertEqual(rc, 2, out)
                 self.assertIn(f"run-tests: no such test file: {missing}", out)
+                self.assertEqual(self.ran(), set(), "a file ran, though the list is wrong")
         rc, out = self.run_files(".team/tests/test_a.py")
         self.assertEqual((rc, out), (1, "run-tests: no such test file: .team/tests/test_a.py\n"))
 
