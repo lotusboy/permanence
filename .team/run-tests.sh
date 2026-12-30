@@ -107,7 +107,8 @@ side_by_side() {
       failed="$failed, $f (did not finish)"
     elif [ "$rc" != 0 ]; then
       failed="$failed, $f"
-    # exit 0 is not enough: a test can end Python itself, and before 3.12 a file with no test passes
+    # exit 0 is not enough: a test can end Python itself, and before 3.12 a file with no test passes. This looks for
+    # unittest's result anywhere in the output, so a result that a test printed itself hides such an early end.
     elif ! grep -Eq '^(Ran [1-9][0-9]* tests? in |OK \(skipped=)' "$results/$i/out"; then
       failed="$failed, $f (ran no test to its end)"
     fi
