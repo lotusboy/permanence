@@ -620,6 +620,7 @@ result fix round 1 gates: unit: exit 0, 6 files, 61 tests. suite: not run by the
 result fix round 1 commits: 2e93c5d (F1 and F3), 640ef01 (F2), and this entry.
 result fix round 1 found, not fixed: F4 (one turn that grows by about 117,000 tokens can reach the compaction with no reminder, because the meter runs only when a prompt is sent), F5 (three texts say that a number replaces the default, and not that an unknown model ignores it), F6 (for an unknown model a saved auto-compact window is not read, so the reminder can come after the compaction).
 result re-check of fix round 1: F1, F2 and F3 closed. Two new findings (P3), not fixed: F7 (the test of the stated default holds one exact sentence, so whoever rewords it changes the test's pattern in the same commit; an install whose owner replaced one of those files and runs the tests sees it red, as with released tests before it), F8 (the mutation routes in `.team/binding.json` do not name `test_context_meter.py` for `runtime/perma-help.sh`, and the documents have no route).
+pull request: https://github.com/lotusboy/permanence/pull/109
 
 ## W21: GitHub's checks do not go red by chance
 
@@ -649,3 +650,4 @@ result fix round 1 commits: d3ceb78 (F1, F3), 2ec9473 (F2), and this entry.
 result fix round 1 found, not fixed: F4 (no test holds that a stopped runner waits for its workers). The one red run of (a) above was most likely not load: it was started with `nohup`, and under `nohup` the SIGHUP case of `test_nothing_is_left_behind` is red, because the hook inherits an ignored HUP.
 result re-check of fix round 1: F1, F2 and F3 closed. Two new findings (P3), not fixed: F5 (the workflow's test does not read an `env:` written on one line, so one that turns the setting off in a job passes, and a comment after a value makes it red), F6 (a pre-push hook that needs up to 60 seconds to stop passes now; the limit was 10).
 result suite: the PM's run on f23440a, side by side: exit 0, 47 of 47 files (W20 and W21 together). A run on GitHub is still to come.
+pull request: https://github.com/lotusboy/permanence/pull/109
