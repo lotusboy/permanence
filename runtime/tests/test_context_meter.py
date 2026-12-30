@@ -4,6 +4,7 @@ and prints one line at or above the threshold. Every failure prints nothing and 
 Standard library only. Scratch folders; PERMA_DIR is a scratch folder holding only runtime/.context-warn."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -260,6 +261,13 @@ class Meter(unittest.TestCase):
                 self.write(assistant("claude-opus-5-5", 260000))
                 self.assertIn("26% used", self.run_meter())
 
+    def test_a_number_can_bring_the_reminder_earlier_than_the_default(self):
+        self.warn("10")
+        self.write(assistant("claude-opus-5-5", 99999))
+        self.assertEqual(self.run_meter(), "")
+        self.write(assistant("claude-opus-5-5", 100000))
+        self.assertIn("10% used (100k of 1M)", self.run_meter())
+
     DRIFT_LINE = ("[perma] drift count 5 since this session's start or last compaction: recommend stopping. "
                   "At the next natural break, write back to the stream, if this workspace has one, then ask the owner to /compact.\n")
 
@@ -392,6 +400,16 @@ class Meter(unittest.TestCase):
         self.warn("off")
         self.assertEqual(self.run_meter(), "")
 
+    def test_an_unknown_model_ignores_a_number_in_the_override_file(self):
+        # A percent needs a window, and that of this model is not known.
+        for number in ("10", "90"):
+            with self.subTest(number=number):
+                self.warn(number)
+                self.write(assistant("my-gateway-model", 249999))
+                self.assertEqual(self.run_meter(), "")
+                self.write(assistant("my-gateway-model", 250000))
+                self.assertIn("so it warns from 250k)", self.run_meter())
+
     def test_after_a_compaction_the_old_count_is_not_used(self):
         boundary = {"type": "system", "subtype": "compact_boundary", "isSidechain": False,
                     "content": "Conversation compacted", "compactMetadata": {"trigger": "manual"}}
@@ -461,6 +479,19 @@ class Meter(unittest.TestCase):
         if os.environ.get("PERMA_TEST_TIMING"):
             print(f"\n  context-meter on a {self.transcript.stat().st_size >> 20} MB transcript, "
                   f"nothing in the last 8 MB: {took * 1000:.0f} ms")
+
+
+class StatedDefault(unittest.TestCase):
+    def test_each_text_that_states_the_default_gives_the_meters_own_figure(self):
+        ceiling = re.search(r"^CEILING = (\d+)", METER.read_text(encoding="utf-8"), re.M)
+        self.assertTrue(ceiling, "the meter has no CEILING")
+        figure = f"{int(ceiling.group(1)) // 1000}k"
+        for name, places in (("runtime/perma-help.sh", 1), ("runtime/claude-md-block.md", 1), ("README.md", 1),
+                             ("QUICKSTART.md", 1), ("SPEC.md", 2), ("docs/TOOLS.md", 1)):
+            with self.subTest(name):
+                stated = re.findall(r"60% of the window or (\S+) tokens,\s+whichever comes first",
+                                    (ROOT / name).read_text(encoding="utf-8"))
+                self.assertEqual(stated, [figure] * places, "the default it states, once for each place")
 
 
 if __name__ == "__main__":
