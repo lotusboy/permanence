@@ -198,6 +198,8 @@ class TestsJob(unittest.TestCase):
     def test_nothing_in_the_job_lets_a_failed_or_skipped_run_count_as_passed(self):
         self.assertEqual(re.findall(r"^ *(?:- )?continue-on-error\s*:(?!\s*false\s*(?:#.*)?$).*", job(), re.M), [],
                          "GitHub would show a failed run as passed")
+        self.assertEqual(re.findall(r"^    ['\"]?needs['\"]?\s*:.*", job(), re.M), [],
+                         "GitHub skips this job when one that it needs fails; this test cannot judge what a pull request sees then")
         # `always()` and `!cancelled()` can only make a step run where it would not have
         safe = ("success()", "always()", "!cancelled()")
         ifs = [re.sub(r"^\$\{\{\s*|\s*\}\}$", "", v.strip("'\"")).strip()
