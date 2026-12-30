@@ -4,6 +4,8 @@ The commands are read from `.github/workflows/ci.yml` and run in a scratch tree;
 text, so an edit that does no harm does not fail here. The real suite is never run. A workflow in which these steps
 cannot be found fails, and so does a condition that this test cannot judge. Standard library only, so the few
 lines of YAML it needs are read by hand."""
+import fnmatch
+import json
 import os
 import pathlib
 import re
@@ -59,6 +61,42 @@ def steps():
     return out
 
 
+def not_listed(top):
+    """The test files of the tree `top` that stand in a folder below a test folder. The job and the `suite` gate name the
+    files of the two test folders themselves, and the runner takes no other. `unittest discover`, which the job used
+    before, went down into each folder that is a package; a file in a folder that is none ran nowhere."""
+    found = []
+    for folder in ("runtime/tests", ".team/tests"):
+        for d, _, names in os.walk(top / folder, followlinks=True):  # discover follows a link to a folder too
+            if pathlib.Path(d) != top / folder:
+                found += [str(pathlib.Path(d, n).relative_to(top)) for n in names if fnmatch.fnmatchcase(n, "test*.py")]
+    return sorted(found)
+
+
+class EveryTestFileIsListed(unittest.TestCase):
+    def test_no_test_file_stands_where_the_job_and_the_gate_do_not_look(self):
+        self.assertEqual(not_listed(ROOT), [], "these files run nowhere: move them up, into the test folder itself")
+
+    def test_the_gate_names_every_file_that_the_job_names(self):
+        gates = json.loads((ROOT / ".team" / "gates.json").read_text(encoding="utf-8"))["gates"]
+        words = next(g["command"] for g in gates if g["id"] == "suite").split()
+        for folder in ("runtime/tests", ".team/tests"):
+            self.assertIn(f"{folder}/test*.py", words)
+
+    def test_each_form_that_discover_would_have_run_is_found(self):
+        top = pathlib.Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, top, True)
+        for name in ("runtime/tests/test_a.py", "runtime/tests/helpers/__init__.py", "runtime/tests/helpers/tool.py",
+                     "runtime/tests/upgrade/__init__.py", "runtime/tests/upgrade/test_c.py",
+                     "runtime/tests/upgrade/deep/testd.py", ".team/tests/test_b.py", ".team/tests/plain/test_e.py",
+                     "elsewhere/test_f.py"):
+            (top / name).parent.mkdir(parents=True, exist_ok=True)
+            (top / name).write_text("")
+        (top / "runtime/tests/linked").symlink_to(top / "elsewhere")
+        self.assertEqual(not_listed(top), [".team/tests/plain/test_e.py", "runtime/tests/linked/test_f.py",
+                                           "runtime/tests/upgrade/deep/testd.py", "runtime/tests/upgrade/test_c.py"])
+
+
 class TestsJob(unittest.TestCase):
     def setUp(self):
         self.top = pathlib.Path(tempfile.mkdtemp()).resolve()
@@ -106,9 +144,9 @@ class TestsJob(unittest.TestCase):
 
     def test_every_file_of_both_folders_runs_in_both_runs_and_is_named(self):
         self.plant("runtime/tests/test_one.py")
-        self.plant("runtime/tests/test_two.py")
+        self.plant("runtime/tests/testtwo.py")
         self.plant(".team/tests/test_three.py")
-        self.assert_all_ran_twice(self.run_job(), ("test_test_one", "test_test_two", "test_test_three"))
+        self.assert_all_ran_twice(self.run_job(), ("test_test_one", "test_testtwo", "test_test_three"))
 
     def test_a_file_that_always_fails_makes_the_first_run_red_and_is_named(self):
         for bad in ("runtime/tests/test_bad.py", ".team/tests/test_bad.py"):

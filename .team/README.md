@@ -22,13 +22,13 @@ repository. They live in a separate folder beside the clone, on a local branch t
 To run the whole test suite the way the team does:
 
 ```bash
-bash .team/run-tests.sh runtime/tests/test_*.py .team/tests/test_*.py
+bash .team/run-tests.sh runtime/tests/test*.py .team/tests/test*.py
 ```
 
 To run the files side by side, say how many at a time:
 
 ```bash
-bash .team/run-tests.sh -j 4 runtime/tests/test_*.py .team/tests/test_*.py
+bash .team/run-tests.sh -j 4 runtime/tests/test*.py .team/tests/test*.py
 ```
 
 The largest file starts first. Each file's output is printed whole, once all have ended. The last line says how
