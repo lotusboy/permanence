@@ -14,7 +14,7 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
-## [Unreleased]
+## [1.17.30] — an install keeps your edited skills, and moves removed commands out of the way
 
 **Fixed: an install could lose your edit of a skill in Devin or Antigravity.** Permanence's commands are
 installed there as skills. Each install copied every `SKILL.md` to `SKILL.md.perma-bak` first, so the second
