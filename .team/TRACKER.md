@@ -692,3 +692,6 @@ decided: owner, 2026-12-30
 serves: a new reader, or the AI tool that reads these files as its instructions, is not misled. In scope: 12 wrong places in 7 files (3 in `docs/TOOLS.md`, 3 in `SPEC.md`, 2 in one design page, 1 each in 4 files). Out of scope: 0. Reach: every install gets the 7 files by an upgrade. Not in this work order, because their files bring an architect check with them: two messages of `runtime/session-start.sh` (a new stream "needs at least README/PROJECT/LOG", where `PROJECT.md` is enough; the missing `role-file.sh`, where running `update.sh` again does not bring it back) and steps 5 and 6 of `/perma-consolidate-review`, which use `$RUN` and do not set it. They go with the work order on the installer. Found already right when read again: S-18, S-23 and the eighth site of S-20.
 ground: "docs/TOOLS.md" "docs/UPGRADE.md" "design/cursor-binding.md" "design/project-team-on-other-harnesses.md" "SPEC.md" "QUICKSTART.md" "runtime/commands/perma-consolidate.md" ".team/tests/test_documents.py" "CHANGELOG.md" ".team/TRACKER.md"
 branch: fix/W23-true-documents
+route: normal (the door, 2026-12-30: 10 paths, 1 of them under the code roots)
+BASE: a288126
+record folder: runs/2026-12-30-W23-step1-review, in the records worktree
