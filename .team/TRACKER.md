@@ -668,3 +668,8 @@ branch: fix/W22-readme-for-newcomers
 route: normal (the door, 2026-12-30: 3 paths, none under the code roots)
 BASE: 0afc6e1
 record folder: runs/2026-12-30-W22-step1-review, in the records worktree
+result: built by: an engineer agent, 2026-12-30. The README says which AI tools work, what the others ask and what must be on the machine before the install commands. Words by `wc -w`: 3,196 before, 2,199 after (69%). Facts and where each one stands: facts.md in the record folder.
+result gates: unit: exit 0 on da8f2b5, 6 of 6 files. suite: not run by the engineer; the PM runs it before close. Links, anchors, install lines, drawing, licence: `drivers/check_readme.py`, exit 0. Markdown lint: 0 errors.
+result commits: da8f2b5 (README and changelog), and this entry.
+result found, not fixed: (a) `docs/TOOLS.md` lists 10 of the 12 commands (`/perma-find` and `/perma-dp-check` are missing) and ends with an empty "optional extras" table. (b) `design/cursor-binding.md` still says "built and shipped", but the binding was removed in v1.17.19. (c) `runtime/commands/perma-consolidate.md` and `SPEC.md` point to a history-rewrite policy in the README that BASE did not hold either. (d) `runtime/session-start.sh` says that the README asks for README/PROJECT/LOG in a new stream; it asks only for `PROJECT.md`.
+done: built, 2026-12-30; the review and the whole suite are still to come.
