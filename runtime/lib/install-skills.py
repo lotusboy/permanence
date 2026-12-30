@@ -8,8 +8,9 @@ What must hold, and where it comes from:
 1. An owner's text is kept, whichever step fails, but for one limit. An installed SKILL.md that no record vouches for, and that
    differs from the new text, is kept beside it BEFORE it is replaced; when it cannot be kept, it is not
    replaced (reviews S-4 and S-28). The limit: an edit saved in the moment between the read of a SKILL.md and
-   its replacement, well under a millisecond, is lost. The commands block of the Claude Code wire has the
-   same limit, between its copy and its replacement.
+   its replacement, well under a millisecond, is lost. The commands block of the Claude Code wire has a
+   limit of this kind too, between its copy and its replacement. That time is many times longer, some
+   milliseconds, because it starts other programs there.
 2. A backup never goes over a file that is there, nor through a link (S-4).
 3. The record is a plain copy of the text as installed, in skills-perma-installed/. It stands OUTSIDE the
    skills folder, where a tool would load it. Without it, each release that changes a command would leave a
@@ -23,7 +24,7 @@ What must hold, and where it comes from:
 7. The folder of a command that is no longer shipped is moved whole and nothing in it is deleted (S-12). It
    goes OUTSIDE the skills folder, for the reason in 3.
 8. One skill or folder that fails does not stop the others; the exit code is then 1."""
-import encodings.aliases, errno, itertools, json, os, re, shutil, stat, sys, tempfile, time
+import errno, itertools, json, locale, os, re, shutil, stat, sys, tempfile, time
 
 HARNESS, cmd_src, skills_dst = sys.argv[1], sys.argv[2], sys.argv[3]
 records = os.path.join(os.path.dirname(skills_dst), "skills-perma-installed")
@@ -191,14 +192,15 @@ def install(name, src_path):
     return True
 
 def markers(entry):
-    """The marker that names this skill, in every encoding a SKILL.md of ours can be in. It is written in the
-    encoding of the locale of that day, which need not be today's, nor the one of file names."""
+    """The marker that names this skill, in the encodings a SKILL.md of ours is most likely in. It is written
+    in that of the locale of that day, which need not be today's, nor the one of file names. The list is short on
+    purpose: in a rarer encoding one name's bytes can be another name's, and an owner's folder would be moved."""
     text = f"installed-from: {COMMANDS}{entry}.md "
     found = {os.fsencode(text)}
-    for codec in set(encodings.aliases.aliases.values()):
+    for codec in ("utf-8", "latin-1", locale.getpreferredencoding(False)):
         try:
             found.add(text.encode(codec))
-        except (LookupError, ValueError):   # not a text encoding, not on this system, or without these letters
+        except ValueError:   # it has not all of these letters
             pass
     return found
 
