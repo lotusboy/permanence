@@ -52,13 +52,16 @@ one() {  # one test file, with its own HOME, git config, temp folder and stub sc
 
 # --- side by side (-j N) ---
 # File i of the list has the folder $results/i: `out` is its output, `rc` its exit code, written last. No `rc`
-# means that it did not finish. A worker takes a file by making its folder, which only one worker can do.
+# means that it did not finish. A worker takes a file by making $results/i.taken with noclobber on: bash then opens it
+# with O_EXCL, so the kernel lets one worker make it and no other. `mkdir` will not do for this: that of Ubuntu 26.04
+# (uutils 0.8.0) can say yes to two callers at once.
 
 worker() {  # runs files, in the order of $order, until none is left to take
   local i
   trap - EXIT
   for i in $order; do
-    mkdir "$results/$i" 2>/dev/null || continue
+    (set -C; : > "$results/$i.taken") 2>/dev/null || continue
+    mkdir "$results/$i"
     one "${files[$i]}" "$results/$i/work" > "$results/$i/out" 2>&1 < /dev/null
     echo "$?" > "$results/$i/rc"
   done
