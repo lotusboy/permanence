@@ -70,7 +70,7 @@ every actionable item a **stable label** (`Mechanical 1`, `Verdict 3`,
 - **Needs a verdict** — the inference close-the-loop list (mode 2): each inference, its date, options confirm / revise / wrong / prune.
 - **Proposed supersessions** — mode 3: claim vs contradicting LOG entry, both quoted, with the competing versions named.
 - **Proposed moves** — modes 4-fold-up, 5, 6.
-- **History flags** — if any *committed* content looks like a genuine people-rule breach, name it as a candidate for the README's history-rewrite policy. **Never rewrite history** — surface only; that's a separate, the owner-authorised action.
+- **History flags** — if any *committed* content looks like a genuine people-rule breach, name it as a candidate for a history rewrite: committed text stays in the git history until the owner rewrites it. **Never rewrite history** — surface only; that's a separate, the owner-authorised action.
 
 If a section is empty, omit it. If the whole pass found nothing, say so plainly.
 
