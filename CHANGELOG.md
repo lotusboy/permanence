@@ -16,6 +16,18 @@ streams, never applied without your say-so (SPEC.md invariant 5).
 
 ## [Unreleased]
 
+**Changed: the reminder to compact comes earlier, at 250k tokens in place of 400k.** Claude Code now compacts
+a conversation by itself at about 367k tokens, on a current model with a 1M window and no size saved. The
+context meter's reminder came at 400k there, so it came too late. Now the default is 60% of the window or 250k
+tokens, whichever comes first. On a 200k model nothing changes: it is still 120k. A model that the meter does
+not know is now reminded at 250k too.
+
+A number in `runtime/.context-warn` still decides for a model that the meter knows, and `off` still silences
+the meter for every model. If you let Claude Code compact at 1M, you are now reminded earlier than before; to be
+reminded later, put a number there, such as 40 for 400k. If you have not saved a size, keep the number at 30 or
+lower on a 1M model. The meter speaks only when you send a prompt, so one turn can go past a number that is just
+under 367k, and Claude Code then compacts with no reminder.
+
 **Changed: GitHub's test check runs its test files side by side.** The check "Tests (ubuntu-latest)" ran the
 whole suite twice, one test after another, and every pull request and release waited 8 to 13 minutes for it. Now
 it runs one test file for each processor at the same time, the largest first. It still runs every test twice, the

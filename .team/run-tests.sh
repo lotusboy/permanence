@@ -36,7 +36,9 @@ one() {  # one test file, with its own HOME, git config, temp folder and stub sc
   w="${2:-}"
   [ -n "$w" ] || w="$(mktemp -d)"
   mkdir -p "$w/home" "$w/tmp" "$w/stubs"
-  printf '[user]\n\temail = ci@example.com\n\tname = CI\n[init]\n\tdefaultBranch = main\n' > "$w/home/.gitconfig"
+  # maintenance off: a commit starts it in the background, and a clone of that folder fails if a file goes away meanwhile
+  printf '[user]\n\temail = ci@example.com\n\tname = CI\n[init]\n\tdefaultBranch = main\n[maintenance]\n\tauto = false\n' \
+    > "$w/home/.gitconfig"
   for t in launchctl crontab schtasks; do
     printf '#!/bin/sh\necho "stub %s: refused (team test run)" >&2\nexit 1\n' "$t" > "$w/stubs/$t"
     chmod +x "$w/stubs/$t"

@@ -33,7 +33,7 @@ comment is its full reference.
 |---|---|
 | `session-start.sh` | Session-start hook: resolves the stream for the working folder and says what to load. |
 | `session-load.sh` | First-prompt hook: forces the read of the stream's files. |
-| `context-meter.sh` | Every-prompt hook: from 60% of the window or 400k tokens, whichever comes first (`runtime/.context-warn` changes it), or at a drift count of 5, says to write back and compact. |
+| `context-meter.sh` | Every-prompt hook: from 60% of the window or 250k tokens, whichever comes first (`runtime/.context-warn` changes it), or at a drift count of 5, says to write back and compact. |
 | `pre-compact.sh` | Compaction hook: logs each compaction, and gives the summary standing instructions (`runtime/.compact-instructions` replaces them). |
 | `resolve-stream.sh`, `resolve-path.sh` | Look up a folder's stream, or a stream's folder, in `_meta/REGISTRY.md`. |
 | `stale-loops.sh` | The brief's "Stale loops" section: open questions and board rows more than 14 days old or past their `by:` date, and LOG lines with a marker phrase. `stale-loops.sh <stream>` gives one line for one stream. `runtime/.stale-loops` changes the 14 days, or says `off`. |

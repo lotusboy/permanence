@@ -15,6 +15,15 @@ TEAM = pathlib.Path(__file__).resolve().parents[1]
 HEAD = "import os, pathlib, signal, sys, time, unittest\nLOG = pathlib.Path({log!r})\nME = {me!r}\n"
 TEST = "class T(unittest.TestCase):\n    def test_it(self):\n"
 LIMIT = 60  # seconds; a planted run takes about one
+GONE = 10  # seconds for a killed process to go: Linux lists it until its parent, or init, has cleared it
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
 
 
 class Planted(unittest.TestCase):
@@ -161,6 +170,21 @@ class SideBySide(Planted):
                 self.assertEqual(rc, 0, out)
                 self.assertEqual(self.ran(), {".team_tests_test_same.py"})
 
+    def test_a_commit_in_a_test_starts_no_maintenance_that_a_clone_could_meet(self):
+        body = ("import subprocess\nrepo, trace = os.environ['TMPDIR'] + '/repo', LOG / 'trace'\n"
+                "subprocess.run(['git', 'init', '-q', repo], check=True)\n"
+                "subprocess.run(['git', '-C', repo, 'commit', '-q', '--allow-empty', '-m', 'one'], check=True,\n"
+                "               env=dict(os.environ, GIT_TRACE2_EVENT=str(trace)))\n"
+                "self.assertIn('\"commit\"', trace.read_text())\nself.assertNotIn('\"maintenance\"', trace.read_text())")
+        a = self.plant("test_a.py", body)
+        for args in ((a,), ("-j", "2", a)):
+            with self.subTest(args=args):
+                shutil.rmtree(self.log)
+                self.log.mkdir()
+                # COUNT 0: a setting that the caller has in its environment does not stand in for the runner's own
+                rc, out = self.run_files(*args, env={"GIT_CONFIG_COUNT": "0"})
+                self.assertEqual(rc, 0, out)
+
     def test_side_by_side_no_test_reads_the_standard_input_of_the_runner(self):
         a = self.plant("test_a.py", "self.assertTrue(os.path.samestat(os.fstat(0), os.stat(os.devnull)))")
         rc, out = self.run_files("-j", "2", a, stdin=subprocess.PIPE)
@@ -264,9 +288,10 @@ class NothingFailsUnseen(Planted):
 class Stopped(Planted):
     def test_a_run_stopped_by_hand_is_red_and_leaves_nothing_behind(self):
         body = "(LOG / (ME + '.%d' % os.getpid())).touch()\ntime.sleep(120)"
-        files = [self.plant(f"test_{n}.py", body) for n in "abc"]
         for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
             with self.subTest(sig=sig.name):
+                self.setUp()  # a scratch tree of its own: a case that fails leaves nothing to the next one
+                files = [self.plant(f"test_{n}.py", body) for n in "abc"]
                 p = self.start("-j", "2", *files)
                 end = time.time() + LIMIT
                 while len(self.ran()) < 2 and p.poll() is None and time.time() < end:
@@ -278,12 +303,13 @@ class Stopped(Planted):
                 self.assertNotIn("failed: none", out)
                 pids = [int(name.rpartition(".")[2]) for name in self.ran()]
                 self.assertEqual(len(pids), 2, "a file started after the stop")
+                end = time.time() + GONE
                 for pid in pids:
+                    while alive(pid) and time.time() < end:
+                        time.sleep(0.02)
                     with self.assertRaises(ProcessLookupError, msg="a test still runs"):
                         os.kill(pid, 0)
                 self.assertEqual(list(self.tmp.iterdir()), [], "a temporary folder is left")
-                for f in self.log.iterdir():
-                    f.unlink()
 
     def test_a_signal_goes_only_to_a_worker_that_still_runs(self):
         # bash reads the file that BASH_ENV names first: it writes down each `kill` of the runner, then does it
@@ -299,13 +325,6 @@ class Stopped(Planted):
 
         def worker(me):
             return next((int(n.rpartition(".")[2]) for n in self.ran() if me in n), None)
-
-        def alive(pid):
-            try:
-                os.kill(pid, 0)
-            except ProcessLookupError:
-                return False
-            return True
         p = self.start("-j", "2", short, long, env=env)
         end = time.time() + LIMIT
         while not (worker("test_l") and worker("test_s") and not alive(worker("test_s"))) and time.time() < end:

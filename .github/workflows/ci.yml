@@ -10,6 +10,14 @@ on:
 permissions:
   contents: read
 
+# Git's automatic maintenance is off for every git call of every job. A commit or a fetch starts it in the background,
+# and a clone of such a folder failed in upgrade-path because a lock file of the maintenance was gone (2026-12-30).
+# install-matrix copies its checkout, .git and all. .team/run-tests.sh sets it for the tests itself, on any machine.
+env:
+  GIT_CONFIG_COUNT: 1
+  GIT_CONFIG_KEY_0: maintenance.auto
+  GIT_CONFIG_VALUE_0: "false"
+
 jobs:
   tag-release:
     name: Tag Release

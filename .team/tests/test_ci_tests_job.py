@@ -97,6 +97,25 @@ class EveryTestFileIsListed(unittest.TestCase):
                                            "runtime/tests/upgrade/deep/testd.py", "runtime/tests/upgrade/test_c.py"])
 
 
+class MaintenanceIsOff(unittest.TestCase):
+    def test_git_reads_the_setting_of_each_job_that_copies_or_clones_a_repository(self):
+        """Git ignores a setting whose name it does not know, in silence, so git itself is asked what the workflow's `env:` says."""
+        text = WORKFLOW.read_text(encoding="utf-8")
+        for name in ("upgrade-path", "install-matrix"):
+            with self.subTest(job=name), tempfile.TemporaryDirectory() as home:
+                m = re.search(rf"^  {name}:\n(.*?)(?=^  \S|\Z)", text, re.M | re.S)
+                self.assertTrue(m, "ci.yml has no such job")
+                head, _, rest = m.group(1).partition("    steps:\n")
+                env = {}
+                for block in (re.search(r"^env:\n((?:  .*\n)+)", text, re.M), re.search(r"^    env:\n((?:      .*\n)+)", head, re.M)):
+                    env.update(re.findall(r"""^ +(\w+): *["']?(.*?)["']? *$""", block.group(1), re.M) if block else ())
+                p = subprocess.run(["git", "config", "--type=bool", "maintenance.auto"], cwd=home, text=True,
+                                   env={"PATH": os.environ["PATH"], "HOME": home, "GIT_CONFIG_NOSYSTEM": "1", **env},
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                self.assertEqual((p.returncode, p.stdout), (0, "false\n"), f"the env: that reaches it: {env}")
+                self.assertNotIn("GIT_CONFIG", rest, "a step sets it again")
+
+
 class TestsJob(unittest.TestCase):
     def setUp(self):
         self.top = pathlib.Path(tempfile.mkdtemp()).resolve()
