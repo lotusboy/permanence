@@ -37,7 +37,7 @@ for _ in range(20):
 
 
 def job():
-    """The text of the `tests` job, without comment-only lines outside its commands."""
+    """The text of the `tests` job, comments and all."""
     m = re.search(r"^  tests:\n(.*?)(?=^  \S|\Z)", WORKFLOW.read_text(encoding="utf-8"), re.M | re.S)
     if not m:
         raise AssertionError("ci.yml has no `tests` job")

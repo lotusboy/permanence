@@ -32,4 +32,5 @@ bash .team/run-tests.sh -j 4 runtime/tests/test*.py .team/tests/test*.py
 ```
 
 The largest file starts first. Each file's output is printed whole, once all have ended. The last line says how
-many files ran and which failed. A test file's name must not stand in both test folders: the measure step refuses it.
+many files ran and which failed. When a file name stands in both test folders, the
+measure step refuses the two if they share a class and test name too.
