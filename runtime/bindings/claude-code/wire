@@ -61,6 +61,11 @@ for f in "$CMD_SRC"/*.md; do
      && ! { cat "$f"; printf '\n'; } | cmp -s - <(LC_ALL=C sed "\${\\|$mark|d;}" "$CMD_DST/$name"); then
     keep="$CMD_DST/$name.perma-bak"
     stamp=".$(date +%Y%m%d%H%M%S)"
+    # The mode that cp gives a file it makes: the copy's, less the umask. GNU's stat first, then macOS's.
+    # Worked out before the copy: an edit saved between the copy and the replacement is lost, so only a
+    # chmod runs there. With no valid mode none is set, and the backup stays readable by its owner only.
+    mode=$(stat -Lc %a "$CMD_DST/$name" 2>/dev/null || stat -Lf %Lp "$CMD_DST/$name" 2>/dev/null)
+    case "$mode" in ''|*[!0-7]*) mode="" ;; *) mode=$(printf %o $((8#$mode & ~8#$(umask)))) ;; esac
     # Take the name by making the file: with set -C that fails when the name is taken, also by another
     # install that runs now, and then the next name is tried. The file is ours alone from there on.
     until [ ! -e "$keep" ] && (set -C; umask 077; : > "$keep") 2>/dev/null; do
@@ -74,11 +79,8 @@ for f in "$CMD_SRC"/*.md; do
       WIRE_FAILED=1
       continue
     fi
-    # The mode that cp gives a file it makes: the copy's, less the umask. GNU's stat first, then macOS's.
-    # When it cannot be set, the backup stays readable by its owner only.
-    { mode=$(stat -Lc %a "$CMD_DST/$name" || stat -Lf %Lp "$CMD_DST/$name")
-      chmod "$(printf %o $((8#$mode & ~8#$(umask))))" "$keep"; } 2>/dev/null
-    echo "  command: $name — the installed copy differed from this version; it is kept in $(basename "$keep")"
+    [ -n "$mode" ] && chmod "$mode" "$keep" 2>/dev/null
+    echo "  command: $name — the installed copy differed from this version; it is kept in ${keep##*/}"
   fi
   if cp "$f" "$CMD_DST/$name"; then
     printf '\n%s\n' "$marker" >> "$CMD_DST/$name" && [ -n "$record" ] && ! [ "$record" -ef "$CMD_DST/$name" ] \
