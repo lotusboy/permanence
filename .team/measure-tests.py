@@ -78,7 +78,7 @@ def main(argv):
     if len(argv) < 2:
         sys.exit("measure-tests: give <out.json> and one or more test files")
     result, texts = {}, {}
-    for f in dict.fromkeys(argv[1:]):  # a file named twice is measured once
+    for f in {Path(f).resolve(): f for f in argv[1:]}.values():  # a file named twice is measured once
         found = measure(f, texts)
         shared = sorted(found.keys() & result.keys())
         if shared:  # two files of one name, in the two test folders: one result would hide the other
