@@ -20,7 +20,7 @@ This isn't a demo. It's the author's actual daily driver, running **14 concurren
 
 | Your tool | What you do yourself |
 |---|---|
-| **Claude Code**, **Antigravity**, **Devin CLI** | Nothing. Your project's notes load by themselves, and the `/perma-*` commands are there. |
+| **Claude Code**, **Antigravity**, **Devin CLI** | Nothing. Your project's notes load by themselves, and the `/perma-*` commands are there (Permanence's own, which you type to your AI tool, such as `/perma-help`). |
 | Tools that read the `AGENTS.md` standard: Codex, GitHub Copilot, Aider, Zed, Windsurf and more | Say *"good morning Permanence"* at the start of each session. |
 | Any other tool that can read your files and run commands, Cursor and Gemini CLI included | Paste a short prompt at the start of each session. |
 | A chat with no access to your files | It does not work there. |
@@ -29,12 +29,12 @@ In **Claude Desktop**, the Code tab is Claude Code. The Cowork tab needs permiss
 
 **What must be on your machine first:**
 
-- **macOS or Linux.** Windows is untested and has known gaps: read the platform notes in [QUICKSTART.md](./QUICKSTART.md) §1 before you try it.
+- **macOS or Linux.** On Windows only the installer is tested, and there are known gaps: read the platform notes in [QUICKSTART.md](./QUICKSTART.md) §1 before you try it.
 - **Your AI tool.** The installer connects the tools it finds. If you add one later, run the installer again (safe to repeat).
 - **`git` and `bash`.** Nothing works without them.
-- **`python3`.** The installer uses it to connect your AI tool. Without it, you must paste some settings in by hand, and parts of Permanence do not run.
+- **`python3`.** Install it first: the installer uses it to connect Claude Code, Antigravity and Devin. Without it, Claude Code needs some settings pasted in by hand, and parts of Permanence do not run. On Antigravity and Devin your notes do not load by themselves and the commands are missing, and pasting settings does not help.
 
-On a Mac, `xcode-select --install` gives you both `git` and `python3`.
+On a Mac, open the Terminal app and run `xcode-select --install`: it gives you both `git` and `python3`.
 
 ## Install it — about 10 minutes
 
@@ -54,15 +54,17 @@ cd ~/permanence && git checkout -q "$(git tag --list 'v*' --sort=-v:refname | he
 Three things worth saying plainly:
 
 - **Throwing away `.git` and re-initialising is deliberate, not a mistake.** Your Permanence fills up with your own private notes about real projects and real people. It becomes *your* repo with *your* history, not something you'd ever push back here.
-- **Nothing is backed up unless you make it happen.** Your notes live on this machine only. `runtime/make-backup.sh` makes an encrypted backup and checks that it restores, but it doesn't run by itself, and copying the result off this machine is up to you. If this machine is the only copy, losing the machine loses everything. Set-up is in QUICKSTART §2.
+- **Nothing is backed up unless you make it happen.** The only saved copy of your notes is on this machine. `runtime/make-backup.sh` makes an encrypted backup and checks that it restores, but it doesn't run by itself, and copying the result off this machine is up to you. Until you do that, losing the machine loses everything. Set-up is in QUICKSTART §2.
 - **You can still pull future improvements.** `/perma-upgrade` finds this repo through the file `runtime/.update-source`, not through the git remote you just removed.
 
 Then follow **[QUICKSTART.md](./QUICKSTART.md)** for the rest — mainly registering your first project, which is one sentence spoken to Claude.
 
-**Nothing here phones home.** It's plain markdown and local scripts. Two things reach the network, both of them yours:
+**Permanence itself doesn't phone home, but your AI tool usually sends what it reads to the company that runs it.** Permanence is plain markdown and local scripts. Two things in it reach the network, both of them yours:
 
 - the nightly tidy, which runs your own Claude through the `claude` command. The installer schedules it, but it does nothing until you give it a token (QUICKSTART §6);
 - `/perma-upgrade`, which fetches from this repo when you ask it to.
+
+**Your AI tool is the exception.** Unless its model runs on your own machine, what it reads from your notes, notes about people included, goes to the company that runs it. Check that your employer or client allows that.
 
 (If you ever push changes to this public repo yourself, the pre-push guard described below also asks it which commits it already has.)
 
@@ -123,7 +125,7 @@ The author has ADHD; this tool started as the externalisation of a compensation 
 
 The GitHub repo was called `object-permanence` for a few days around the rename; only the repo's name moved, and it moved back. Still on an old `~/brain` install? [docs/UPGRADE.md](docs/UPGRADE.md) says how to move it by hand.
 
-Companion project: [`axis-engineering`](https://github.com/lotusboy/axis-engineering) — the reasoning methodology this tool is built on, from the same author and the same neurodivergent cognitive profile.
+Companion project (optional, you do not need it to use Permanence): [`axis-engineering`](https://github.com/lotusboy/axis-engineering) — the reasoning methodology this tool is built on, from the same author and the same neurodivergent cognitive profile.
 
 ## Optional extras (off until you want them)
 
@@ -135,7 +137,7 @@ Companion project: [`axis-engineering`](https://github.com/lotusboy/axis-enginee
 | Path | What it is |
 |---|---|
 | `runtime/` | the machinery: the hooks, `install.sh`, the backup, and `commands/` (the `/perma-*` commands: help, brief, startup, shutdown, list, consolidate, consolidate-review, register, unregister, upgrade, find, dp-check). [docs/TOOLS.md](./docs/TOOLS.md) says what each script is for |
-| `.githooks/` | two guards that `install.sh` switches on in `~/permanence`. **Pre-commit** is the people-rule guard. **Pre-push** stops words you list as private from being pushed to the public template; the list is `~/permanence/_personal/private-words.txt`, and with no such file it does nothing ([docs/TOOLS.md](./docs/TOOLS.md) has its rules). In a separate clone of the template they run only after `git config core.hooksPath .githooks`, run once in that clone |
+| `.githooks/` | two guards that `install.sh` switches on in `~/permanence`. **Pre-commit** is the people-rule guard. **Pre-push** stops words you list as private from being pushed to the public template, and checks no other push; the list is `~/permanence/_personal/private-words.txt`, and with no such file it does nothing ([docs/TOOLS.md](./docs/TOOLS.md) has its rules). In a separate clone of the template they run only after `git config core.hooksPath .githooks`, run once in that clone |
 | `SPEC.md` | how the system works, whatever AI tool you use: the data, the rules, what a tool must do |
 | `docs/` | for one specific situation each: [`TOOLS.md`](./docs/TOOLS.md) (what the commands and scripts are for), [`UPGRADE.md`](./docs/UPGRADE.md) (upgrading), [`TOOL-SUPPORT.md`](./docs/TOOL-SUPPORT.md) (your AI tool) |
 | `templates/` | blank skeletons for a stream's files, named `*.template.md` so they're never mistaken for a real stream |
