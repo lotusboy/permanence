@@ -225,7 +225,7 @@ class NothingFailsUnseen(Planted):
             if d.is_dir():
                 d.chmod(0o700)
         self.assertNotEqual(rc, 0, out)
-        self.assertIn(f"failed: {a}", self.last(out))
+        self.assertIn(f"run-tests: 0 of 1 files ran; failed: {a} (did not finish)", out)
 
 
 class Stopped(Planted):
