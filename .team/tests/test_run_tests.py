@@ -95,6 +95,18 @@ class SideBySide(Planted):
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.last(out), "run-tests: 6 of 6 files ran; failed: none")
 
+    def test_each_file_runs_once_though_mkdir_says_yes_to_two_callers(self):
+        # as uutils 0.8.0, the `mkdir` of Ubuntu 26.04, can when two calls race; this one does so every time
+        (self.top / "bin").mkdir()
+        planted = self.top / "bin" / "mkdir"
+        planted.write_text(f'#!/bin/sh\n"{shutil.which("mkdir")}" "$@" 2>/dev/null && exit 0\n'
+                           'for last; do :; done\n[ -d "$last" ]\n')
+        planted.chmod(0o755)
+        files = [self.plant(f"test_{n}.py", ORDER + "\ntime.sleep(0.3)") for n in "abcdef"]
+        rc, out = self.run_files("-j", "4", *files, env={"PATH": f"{planted.parent}:{os.environ['PATH']}"})
+        self.assertEqual(sorted((self.log / "order").read_text().split()), [f.replace("/", "_") for f in files], out)
+        self.assertEqual(rc, 0, out)
+
     def test_without_the_option_one_file_at_a_time_in_the_order_given(self):
         files = [self.plant(f"test_{n}.py", COUNT.format(n=1) + "\n" + ORDER.replace("LOG /", "LOG.parent /"), pad=pad)
                  for n, pad in (("a", 10), ("b", 9000), ("c", 100))]
