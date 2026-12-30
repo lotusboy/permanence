@@ -90,8 +90,9 @@ Commit or stash anything uncommitted in `~/brain` first. Then:
 ## What an upgrade touches, and what stops it
 
 An upgrade refreshes the machinery only: `runtime/`, `.githooks/`, `templates/`, `docs/`, `design/`,
-and `SPEC.md`, `README.md`, `QUICKSTART.md`, `CHANGELOG.md`. It never touches a stream or `_personal/`, and in `_meta/`
-it writes only the version it has reached (`_meta/VERSION`) and, while it holds a file back, a note of
+and `SPEC.md`, `README.md`, `QUICKSTART.md`, `CHANGELOG.md`. It never touches `_personal/`, and it never touches
+a stream, with one exception: a stream folder that has the name of a machinery path (`docs` or `design`, say)
+is treated as machinery too, so give such a stream another name. In `_meta/` it writes only the version it has reached (`_meta/VERSION`) and, while it holds a file back, a note of
 what it delivered (`_meta/UPGRADE-HELD`, above). (`docs/` joined that list in v1.7.1. An install with no `docs/` folder at all receives
 the whole folder on its next upgrade.)
 
