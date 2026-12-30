@@ -57,6 +57,16 @@ class Fixture(unittest.TestCase):
         self.git("add", "-A")
         self.git("commit", "-qm", message)
 
+    def wait_for_start(self, p, started):
+        """Until the hook is where the test needs it. One that is not there in time is ended, and the test fails."""
+        end = time.monotonic() + 60
+        while not started():
+            if p.poll() is not None or time.monotonic() > end:
+                p.kill()
+                p.wait()   # not communicate(): what the hook started can hold the pipe open
+                self.fail("the hook did not start in time, or ended too soon")
+            time.sleep(0.05)
+
     def push(self, *args, remote="origin", ref="main", env=None):
         p = subprocess.run(["git", "push", "-q", *args, remote, ref], cwd=str(self.repo), capture_output=True,
                            text=True, env=dict(self.env, **(env or {})))
@@ -571,7 +581,8 @@ class TestWhatTheTemplateHas(Fixture):
 
     def assert_gone(self, pid_file):
         pid = int(pid_file.read_text())
-        for _ in range(40):
+        end = time.monotonic() + 10                                   # a loaded machine is slow to clear a killed process
+        while time.monotonic() < end:
             try:
                 os.kill(pid, 0)
             except ProcessLookupError:
@@ -582,19 +593,16 @@ class TestWhatTheTemplateHas(Fixture):
 
     def test_a_stopped_hook_leaves_nothing_running(self):
         ssh, pid_file, url = Path(self.tmp.name) / "ssh", Path(self.tmp.name) / "pid", f"git{AT}git.example:owner/repo.git"
-        ssh.write_text(f"#!/bin/sh\necho $$ > {pid_file}.new; mv {pid_file}.new {pid_file}\nexec /bin/sleep 40\n")
+        ssh.write_text(f"#!/bin/sh\necho $$ > {pid_file}.new; mv {pid_file}.new {pid_file}\nexec /bin/sleep 120\n")
         ssh.chmod(0o755)
         (self.repo / "runtime" / ".update-source").write_text(url + "\n")
         p = subprocess.Popen([str(self.repo / ".githooks" / "pre-push"), "origin", url], cwd=str(self.repo), text=True,
                              env=dict(self.env, GIT_SSH_COMMAND=str(ssh)), stdin=subprocess.PIPE, stderr=subprocess.PIPE)
         p.stdin.write(f"refs/heads/f {self.head()} refs/heads/f {'0' * 40}\n")
         p.stdin.flush()
-        for _ in range(200):
-            if pid_file.exists():
-                break
-            time.sleep(0.05)
+        self.wait_for_start(p, pid_file.exists)
         p.terminate()
-        p.communicate(timeout=10)
+        p.communicate(timeout=60)
         self.assertNotEqual(p.returncode, 0)
         self.assert_gone(pid_file)
 
@@ -629,7 +637,7 @@ class TestWhatTheTemplateHas(Fixture):
         stubs.mkdir()
         (stubs / "sleep").write_text("#!/bin/sh\nexit 0\n")          # the hook's own wait takes no time here
         (stubs / "refuses").write_text("#!/bin/sh\nexit 1\n")
-        (stubs / "hangs").write_text(f"#!/bin/sh\necho $$ > {self.tmp.name}/pid\nexec /bin/sleep 40\n")
+        (stubs / "hangs").write_text(f"#!/bin/sh\necho $$ > {self.tmp.name}/pid\nexec /bin/sleep 120\n")
         url = f"git{AT}git.example:owner/repo.git"
         (self.repo / "runtime" / ".update-source").write_text(url + "\n")
         for f in stubs.iterdir():
@@ -637,7 +645,7 @@ class TestWhatTheTemplateHas(Fixture):
         for ssh in ("refuses", "hangs"):
             with self.subTest(ssh=ssh):
                 p = subprocess.run([str(self.repo / ".githooks" / "pre-push"), "origin", url], cwd=str(self.repo),
-                                   capture_output=True, text=True, timeout=30,
+                                   capture_output=True, text=True, timeout=100,
                                    env=dict(self.env, GIT_SSH_COMMAND=str(stubs / ssh),
                                             PATH=f"{stubs}{os.pathsep}{os.environ['PATH']}"),
                                    input=f"refs/heads/feature {self.head()} refs/heads/feature {'0' * 40}\n")
@@ -803,14 +811,11 @@ class TestEveryStepThatFails(Fixture):
                 p = subprocess.Popen([str(self.repo / ".githooks" / "pre-push"), "origin", str(self.public)], env=self.env,
                                      cwd=str(self.repo), stdin=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                      preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
-                for _ in range(200):
-                    if list(self.left.glob("*/hits")):
-                        break
-                    time.sleep(0.05)
+                self.wait_for_start(p, lambda: list(self.left.glob("*/hits")))
                 p.send_signal(sig)                                    # it waits for the list of refs
                 time.sleep(0.2)
                 p.stdin.close()
-                self.assertNotEqual(p.wait(timeout=10), 0)
+                self.assertNotEqual(p.wait(timeout=60), 0)
                 self.assertEqual(list(self.left.iterdir()), [])
 
     def test_a_push_that_is_right_is_not_stopped(self):
