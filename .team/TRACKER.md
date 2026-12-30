@@ -629,3 +629,6 @@ decided: owner, 2026-12-30
 serves: a red check means something again, so the owner does not have to ask why. In scope: 2 chance failures, in 2 of the 8 required checks. Reach: every pull request and every run on `main`.
 ground: ".team/tests/test_run_tests.py" ".team/run-tests.sh" ".github/workflows/ci.yml" "CHANGELOG.md" ".team/TRACKER.md"
 branch: fix/W20-earlier-reminder
+route: normal (the door, 2026-12-30: 5 files, and a serious review finding of W19 on `ci.yml`)
+BASE: 81e7a3d
+record folder: runs/2026-12-30-W21-step1-review, in the records worktree
