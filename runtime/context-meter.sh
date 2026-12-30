@@ -10,10 +10,15 @@
 # registered workspace (it exits early otherwise). The meter must run on every prompt, in every
 # workspace. Kept apart, each one stays simple and a fault in one cannot silence the other.
 #
-# Threshold: by default 60% of the window or 400k tokens, whichever comes first (a 200k model: 120k; a 1M
-# model: 400k). It never comes later as the window shrinks, nor earlier as it grows. runtime/.context-warn
+# Threshold: by default 60% of the window or 250k tokens, whichever comes first (a 200k model: 120k; a 1M
+# model: 250k). It never comes later as the window shrinks, nor earlier as it grows. runtime/.context-warn
 # (one line: a whole number 1-100, the percent) replaces it with that percent of the window; "off" switches
 # the meter off, drift line included. Any other value is ignored and the default is used.
+#
+# Why 250k (CEILING in the Python below): the line must come while there is still room to write back, before
+# Claude Code compacts by itself. With no size saved, a current model with a 1M window is on "auto", which is
+# 400K and compacts at about 367K tokens (https://code.claude.com/docs/en/model-config, "Compaction near 400K
+# on a 1M model", read 2026-12-30). Anthropic may change that figure: when it does, look at this one again.
 #
 # Drift (v1.14.0): the drift count is the agent's own (CLAUDE.md's rule), so no hook can count it. The
 # rule asks the agent to write the marker "[drift N]" on a line of its own each time the count rises, and
@@ -36,7 +41,7 @@
 # first that names it decides, with or without [1m]. If none does, a count above 200k means 1M, and at or
 # below it the line says "of 200k, or 1M if you chose [1m]".
 # CLAUDE_CODE_DISABLE_1M_CONTEXT=1 means every model runs at 200k, as Claude Code itself does.
-# A model not in the table is warned at 400k tokens, the default's ceiling, and the line says its window
+# A model not in the table is warned at 250k tokens, the default's ceiling, and the line says its window
 # is not known (review 2026-12-04, S-32: it used to print nothing, so a new model ended the warning with
 # no sign). A count above a known window prints nothing.
 #
@@ -63,6 +68,7 @@ import json, os, re, sys
 
 CHUNK, LIMIT = 1 << 20, 8 << 20   # read backwards 1 MB at a time, 8 MB at most
 M, K200 = 1000000, 200000
+CEILING = 250000   # the default never speaks later than this; the header says why
 NATIVE_1M = ("claude-fable-", "claude-mythos-", "claude-opus-5", "claude-sonnet-5",
              "claude-haiku-5-5", "claude-opus-4-8", "claude-opus-4-7")
 ONE_M_ONLY_WITH_SUFFIX = ("claude-opus-4-6", "claude-sonnet-4-6")
@@ -297,9 +303,9 @@ def context_line(found, threshold, hook):
     files = settings_files(hook.get("cwd") if isinstance(hook.get("cwd"), str) else "")
     sized = window_for(model, used, files)
     if not sized:
-        if used >= 400000:
+        if used >= CEILING:
             print(f"[perma] context {used // 1000}k tokens used ({model}: this meter does not know its window, "
-                  "so it warns from 400k): at the next natural break, write back to the stream, if this "
+                  f"so it warns from {CEILING // 1000}k): at the next natural break, write back to the stream, if this "
                   "workspace has one, then ask the owner to /compact.")
         return
     window, label = sized
@@ -309,7 +315,7 @@ def context_line(found, threshold, hook):
     if used > window:
         return
     if threshold is None:
-        if used < min(window * 60 // 100, 400000):   # 60% of the window, at most 400k
+        if used < min(window * 60 // 100, CEILING):   # 60% of the window, at most CEILING
             return
     elif used * 100 < threshold * window:
         return
