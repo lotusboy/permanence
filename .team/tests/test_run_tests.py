@@ -35,7 +35,7 @@ class Planted(unittest.TestCase):
         (self.top / path).write_text(text, encoding="utf-8")
         return path
 
-    def start(self, *args, stdin=subprocess.DEVNULL):
+    def start(self, *args, stdin=subprocess.DEVNULL, env=None):
         """The runner, in a session of its own, so that a planted kill can never reach this test's own run. The signals
         are set back, because bash cannot trap one that its caller ignored (`nohup`: HUP; a script's `&`: INT, QUIT)."""
         def signals_back():
@@ -44,7 +44,7 @@ class Planted(unittest.TestCase):
         return subprocess.Popen(["bash", ".team/run-tests.sh", *args], cwd=self.top, stdin=stdin,
                                 preexec_fn=signals_back,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True,
-                                env={**os.environ, "TMPDIR": str(self.tmp)})
+                                env={**os.environ, "TMPDIR": str(self.tmp), **(env or {})})
 
     def run_files(self, *args, **more):
         p = self.start(*args, **more)
@@ -272,6 +272,36 @@ class Stopped(Planted):
                 self.assertEqual(list(self.tmp.iterdir()), [], "a temporary folder is left")
                 for f in self.log.iterdir():
                     f.unlink()
+
+    def test_a_signal_goes_only_to_a_worker_that_still_runs(self):
+        # bash reads the file that BASH_ENV names first: it writes down each `kill` of the runner, then does it
+        (self.top / "note").write_text(f'kill() {{ echo "$*" >> "{self.top}/kills"; builtin kill "$@"; }}\n')
+        env, kills = {"BASH_ENV": str(self.top / "note")}, self.top / "kills"
+        group = "(LOG / (ME + '.%d' % os.getpgrp())).touch()\n"
+        short, long = self.plant("test_s.py", group), self.plant("test_l.py", group + "time.sleep(120)")
+        rc, out = self.run_files("-j", "2", short, env=env)
+        self.assertEqual(rc, 0, out)
+        self.assertFalse(kills.exists(), "a normal end sent a signal")
+        for f in self.log.iterdir():
+            f.unlink()
+
+        def worker(me):
+            return next((int(n.rpartition(".")[2]) for n in self.ran() if me in n), None)
+
+        def alive(pid):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return False
+            return True
+        p = self.start("-j", "2", short, long, env=env)
+        end = time.time() + LIMIT
+        while not (worker("test_l") and worker("test_s") and not alive(worker("test_s"))) and time.time() < end:
+            time.sleep(0.02)
+        p.send_signal(signal.SIGTERM)
+        out, _ = p.communicate(timeout=LIMIT)
+        self.assertEqual(p.returncode, 143, out)
+        self.assertEqual(kills.read_text(), f"-KILL -- -{worker('test_l')}\n")
 
     def test_a_test_gets_the_same_signals_as_without_the_option(self):
         a = self.plant("test_a.py", "self.assertIs(signal.getsignal(signal.SIGINT), signal.default_int_handler)")

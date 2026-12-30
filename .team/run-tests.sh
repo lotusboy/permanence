@@ -14,7 +14,7 @@
 # given, and the last line says how many files ran and which failed.
 set -uo pipefail
 top="$(cd "$(dirname "$0")/.." && pwd)"
-jobs="" results="" workers=""
+jobs="" results=""
 if [ "${1:-}" = "-j" ]; then
   jobs="${2:-}"
   case "$jobs" in ''|0*|*[!0-9]*|?????*) echo "run-tests: -j needs a number from 1 to 9999, not '$jobs'" >&2; exit 2 ;; esac
@@ -64,9 +64,10 @@ worker() {  # runs files, in the order of $order, until none is left to take
   done
 }
 
-stop() {  # ends every worker, with all that it started, and removes the results
+stop() {  # ends every worker that still runs, with all that it started, and removes the results
   local p
-  for p in $workers $(jobs -p); do kill -KILL -- "-$p" 2>/dev/null; done
+  # only what bash knows as running or stopped: the number of a worker that ended can be another program's by now
+  for p in $(jobs -pr) $(jobs -ps); do kill -KILL -- "-$p" 2>/dev/null; done
   wait 2>/dev/null
   # a process that was just killed can still be in the folder
   rm -rf "${results:?}" 2>/dev/null || { sleep 1; rm -rf "${results:?}"; }
@@ -92,7 +93,6 @@ side_by_side() {
   for ((n = 0; n < jobs && n < $#; n++)); do
     set -m   # a process group for each worker, so that `stop` reaches all that it started
     worker &
-    workers="$workers $!"
     set +m
   done
   wait
