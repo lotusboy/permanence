@@ -574,3 +574,6 @@ serves: the owner waits less for each pull request and each release. In scope: 1
 ground: ".github/workflows/ci.yml" ".team/run-tests.sh" ".team/tests" ".team/gates.json" ".team/binding.json" ".team/README.md" ".team/measure-tests.py" "CHANGELOG.md" ".team/TRACKER.md"
 branch: fix/W19-side-by-side-tests
 route: look-around (the door, 2026-12-30: W6, the last work order on `ci.yml` and its test, needed two fix rounds). The architect's check came before the build, restructure mode, 2026-12-30: architect-report.md in the record folder. It recommends option A, the smallest change that meets the need, which this item now describes; the five lines it found wrong are corrected here (an order for the files; no move of the old test; what the runner can count; names in the log; more than one run as proof). Simulated for the 4 processors of GitHub's runner, with the time of each file measured alone on a Mac: 189 to 322 seconds for the two runs with the largest file first, 272 to 464 in the order of the names. Running mode fast: no sealed prediction.
+BASE: 691eeed
+record folder: runs/2026-12-30-W19-step1-review, in the records worktree
+go: the owner approved this item as it stands (the architect's option A), 2026-12-30, with the build and its review.
