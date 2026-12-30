@@ -619,6 +619,7 @@ result fix round 1: built by: an engineer agent, 2026-12-30, for findings F1, F2
 result fix round 1 gates: unit: exit 0, 6 files, 61 tests. suite: not run by the engineer. Planted faults: the reviewer's M10, M11 and M12, and the old figure in each of the 7 places on its own (M17, H1), each make a test fail; so does each place with its sentence gone, and the constant moved alone. `git status` clean after.
 result fix round 1 commits: 2e93c5d (F1 and F3), 640ef01 (F2), and this entry.
 result fix round 1 found, not fixed: F4 (one turn that grows by about 117,000 tokens can reach the compaction with no reminder, because the meter runs only when a prompt is sent), F5 (three texts say that a number replaces the default, and not that an unknown model ignores it), F6 (for an unknown model a saved auto-compact window is not read, so the reminder can come after the compaction).
+result re-check of fix round 1: F1, F2 and F3 closed. Two new findings (P3), not fixed: F7 (the test of the stated default holds one exact sentence, so whoever rewords it changes the test's pattern in the same commit; an install whose owner replaced one of those files and runs the tests sees it red, as with released tests before it), F8 (the mutation routes in `.team/binding.json` do not name `test_context_meter.py` for `runtime/perma-help.sh`, and the documents have no route).
 
 ## W21: GitHub's checks do not go red by chance
 
