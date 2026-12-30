@@ -24,8 +24,9 @@ not know is now reminded at 250k too.
 
 A number in `runtime/.context-warn` still decides for a model that the meter knows, and `off` still silences
 the meter for every model. If you let Claude Code compact at 1M, you are now reminded earlier than before; to be
-reminded later, put a number there, such as 40 for 400k. If you have not saved a size, keep the number at 36 or
-lower on a 1M model: a higher one comes after Claude Code's own compaction.
+reminded later, put a number there, such as 40 for 400k. If you have not saved a size, keep the number at 30 or
+lower on a 1M model. The meter speaks only when you send a prompt, so one turn can go past a number that is just
+under 367k, and Claude Code then compacts with no reminder.
 
 **Changed: GitHub's test check runs its test files side by side.** The check "Tests (ubuntu-latest)" ran the
 whole suite twice, one test after another, and every pull request and release waited 8 to 13 minutes for it. Now
