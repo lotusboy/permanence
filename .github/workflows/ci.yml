@@ -457,15 +457,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0   # the upgrade tests build installs from real release tags
-      - name: Run runtime/tests with the standard library's own runner
+      # Both runs go through .team/run-tests.sh: each file with its own home folder and git identity, one file
+      # for each processor at a time. The last line of each run says how many files ran and which failed.
+      - name: Run every test file, side by side
         shell: bash
         run: |
           set -e
-          # Several tests commit in scratch repos; a fresh runner has no git identity.
-          git config --global user.email "ci@example.com"
-          git config --global user.name "CI"
-          python3 -m unittest discover -s runtime/tests
-      - name: Run runtime/tests inside a copy with no example/ (a real install, as owners are told to delete it)
+          bash .team/run-tests.sh -j "$(getconf _NPROCESSORS_ONLN)" -v runtime/tests/test*.py .team/tests/test*.py
+      - name: Run them again inside a copy with no example/ (a real install, as owners are told to delete it)
         shell: bash
         run: |
           set -e
@@ -474,7 +473,8 @@ jobs:
           COPY="$RUNNER_TEMP/no-example"
           cp -R . "$COPY"
           rm -rf "$COPY/example"
-          cd "$COPY" && python3 -m unittest discover -s runtime/tests
+          cd "$COPY"
+          bash .team/run-tests.sh -j "$(getconf _NPROCESSORS_ONLN)" -v runtime/tests/test*.py .team/tests/test*.py
 
   lint:
     runs-on: ubuntu-latest
