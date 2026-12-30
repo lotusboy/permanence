@@ -16,6 +16,14 @@ streams, never applied without your say-so (SPEC.md invariant 5).
 
 ## [Unreleased]
 
+**Changed: the README is shorter, and says first what a new reader needs.** Before the install commands it now
+says which AI tools Permanence works with, what you do yourself on the others, and what must be on your machine.
+Wrong and outdated lines are corrected, and detail that other documents hold is now a link to them.
+
+It also says plainly what it left out before: Permanence itself does not phone home, but unless your AI tool's model
+runs on your own machine, what the tool reads from your notes, notes about people included, goes to the company that
+runs it. That was always so; nothing in how Permanence works has changed. Check that your employer or client allows it.
+
 **Changed: the reminder to compact comes earlier, at 250k tokens in place of 400k.** Claude Code now compacts
 a conversation by itself at about 367k tokens, on a current model with a 1M window and no size saved. The
 context meter's reminder came at 400k there, so it came too late. Now the default is 60% of the window or 250k
