@@ -123,6 +123,32 @@ exec {{real}} "$@"
         self.assertEqual((self.cmds / f"{NAME}.perma-bak").read_text(), edited, "the owner's edit was lost")
         self.assert_new_version_installed()
 
+    def test_a_backup_can_be_read_when_the_copys_mode_cannot(self):
+        for output in ("", "  File: x\n0644 no mode\n"):   # GNU's stat -f prints text of this kind
+            with self.subTest(output):
+                self.fresh()
+                edited = self.edit()
+                self.stub("stat", f"printf '{output}'; exit 1\n")
+                self.wire()
+                backup = self.cmds / f"{NAME}.perma-bak"
+                self.assertEqual(backup.stat().st_mode & 0o777, 0o600)
+                self.assertEqual(backup.read_text(), edited)
+
+    def test_only_chmod_runs_between_the_backup_and_the_replacement(self):
+        # W18's re-check, F15: an edit saved in that time is lost, so nothing slow may stand there.
+        self.fresh()
+        self.edit()
+        log = Path(self.tmp.name) / "tools"
+        for tool in ("cp", "chmod", "stat", "basename", "date", "find", "cat", "sed", "rm", "mkdir"):
+            self.stub(tool, f"""for last; do :; done
+echo "{tool} ${{last##*/}}" >> "{log}"
+exec {{real}} "$@"
+""")
+        self.wire()
+        ran = log.read_text().splitlines()
+        kept = ran.index(f"cp {NAME}.perma-bak")
+        self.assertEqual(ran[kept + 1:ran.index(f"cp {NAME}", kept)], [f"chmod {NAME}.perma-bak"])
+
     def test_a_failed_backup_never_takes_away_the_one_another_install_just_made(self):
         self.fresh()
         edited = self.edit()

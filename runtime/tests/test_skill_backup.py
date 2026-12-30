@@ -483,7 +483,9 @@ class Skills:
                 self.assertEqual(len(self.lines(out)), 1, out)
                 self.assertIn("left in place", self.lines(out)[0])
                 self.assertIn(f"move {self.one.parent} by hand", self.lines(out)[0])
-                self.assertIn(str(self.gone), self.lines(out)[0].split("by hand")[1])
+                advice = self.lines(out)[0].split("by hand")[1]
+                self.assertIn(f"outside {self.skills}", advice)
+                self.assertNotIn(str(self.gone), advice)   # a file may have that name
                 self.assertNotIn("translate", out)   # every command was translated
                 self.assertFalse(self.gone.is_dir(), "an empty folder was left behind")
                 self.assert_installed("perma-two", "perma-zed")
@@ -506,15 +508,22 @@ class Skills:
         (self.skills / folder / "SKILL.md").write_bytes(
             f"x\n<!-- installed-from: ~/permanence/runtime/commands/{named}.md -->\n".encode(encoding))
 
-    def test_a_removed_command_is_found_in_whatever_encoding_its_marker_was_written(self):
-        for encoding in ("utf-8", "iso8859-1", "cp1252", "cp850", "mac_roman"):
-            with self.subTest(encoding):
-                self.fresh()
-                self.cafe("caf\u00e9", "caf\u00e9", encoding)
-                self.cafe("caf\u00e8", "caf\u00e9", encoding)   # a copy under another name is the owner's
-                self.wire()
-                self.assertEqual([p.name for p in self.removed()], ["caf\u00e9"])
-                self.assertTrue((self.skills / "caf\u00e8" / "SKILL.md").exists())
+    def test_a_removed_command_is_found_by_a_marker_in_utf_8_or_latin_1_only(self):
+        for encoding, found in (("utf-8", True), ("iso8859-1", True), ("cp1252", True),
+                                ("cp850", False), ("mac_roman", False)):
+            # A copy under another name is the owner's. The last letter of the second is, in Mac Roman, the byte
+            # that the marker's has in Latin-1; that of the third is so in ISO8859-7.
+            for owners in ("caf\u00e8", "caf\u00c8", "caf\u03b9"):
+                with self.subTest(encoding, owners=owners):
+                    self.fresh()
+                    for folder in ("caf\u00e9", owners):
+                        self.cafe(folder, "caf\u00e9", encoding)
+                    ours = self.skills / "caf\u00e9" / "SKILL.md"
+                    text = ours.read_bytes()
+                    self.wire()
+                    self.assertEqual([p.name for p in self.removed()], ["caf\u00e9"] if found else [])
+                    self.assertEqual((self.skills / owners / "SKILL.md").read_bytes(), text)
+                    self.assertEqual(ours.exists(), not found)
 
     def test_a_removed_command_is_found_in_a_locale_that_is_not_utf_8(self):
         latin = "en_US.ISO8859-1"
