@@ -60,7 +60,7 @@ comment is its full reference.
 
 | Hook | What it is for |
 |---|---|
-| `pre-commit` | The people-rule guard: checks the lines you are about to commit in Markdown files, and stops the commit when one looks like a breach. In `~/permanence` that covers your notes. In a working clone of the template it checks the template's own Markdown in the same way. It passes over the `README.md` at the root and the `.githooks/` folder. |
+| `pre-commit` | The people-rule guard: checks the lines you are about to commit in Markdown files, and stops the commit when one looks like a breach. In `~/permanence` that covers your notes. In a working clone of the template, once switched on there (see below), it checks the template's own Markdown in the same way. It passes over the `README.md` at the root and the `.githooks/` folder. |
 | `pre-push` | Stops a push to the public template when a commit it would add contains a word from your private list, `~/permanence/_personal/private-words.txt`. The template is the owner and the repository named in `runtime/.update-source`, however the rest of the address is written. A push to anywhere else goes on unchecked, and one line says so. For a new branch or tag it asks the template which commits it has, and checks the others. A list that is there but cannot be read stops a push to the template. With no list, or none with a pattern in it, it does nothing and says nothing. |
 
 `install.sh` switches both hooks on in `~/permanence`, by setting `core.hooksPath` there. It does not set it in a

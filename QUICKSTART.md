@@ -44,8 +44,8 @@ remote you just removed.
 
 > **Platform notes.** Works on macOS and Linux with no changes. On Linux the nightly consolidation starts
 > at its scheduled time without the macOS "is someone using the machine" check. **On Windows only
-> the installer is tested**, and two known gaps remain (a Windows-style working folder may not resolve to its stream, and the scheduled
-> task's command may be quoted wrongly), recorded in the 2026-12-04 review (S-20, S-30). If you try it,
+> the installer is tested**, and two known gaps remain (a Windows-style working folder may not resolve
+> to its stream, and the scheduled task's command may be quoted wrongly), recorded in the 2026-12-04 review (S-20, S-30). If you try it,
 > use Claude Code with **Git for Windows** installed (it bundles Git Bash, which Claude Code uses to run
 > these scripts), so `~/permanence` resolves under Git Bash the same way it does on macOS/Linux.
 > If your Windows profile is redirected into a OneDrive-synced folder, consider moving `~/permanence`
