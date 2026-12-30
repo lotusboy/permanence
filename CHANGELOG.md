@@ -27,7 +27,7 @@ each skill as installed stands in `skills-perma-installed/`, beside the tool's `
 A folder with an old backup in it stayed. A `SKILL.md` was deleted, also when you had edited it. Now the
 whole folder is moved to `skills-perma-removed/`, beside the `skills/` folder, and one line says where. Nothing
 in it is deleted. A folder that is a symbolic link stays, and one line says so. When a folder cannot be moved, it
-stays as it is, the install reports a failure, and the line says where you can move it by hand. See the migration
+stays as it is, the install reports a failure, and the line says what you can do by hand. See the migration
 note below.
 
 Both tools now run one shared step, `runtime/lib/install-skills.py`. When that file is missing, the install
