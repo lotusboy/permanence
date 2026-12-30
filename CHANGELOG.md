@@ -14,7 +14,7 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
-## [Unreleased]
+## [1.17.31] — the reminder to compact comes earlier, and the README says first what a new reader needs
 
 **Changed: the README is shorter, and says first what a new reader needs.** Before the install commands it now
 says which AI tools Permanence works with, what you do yourself on the others, and what must be on your machine.
