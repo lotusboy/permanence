@@ -21,6 +21,8 @@ switched on. This page is the fixed reference.
 | `/perma-consolidate-review` | core | Periodic tidy, part two: you decide each proposal, then the accepted ones are applied. |
 | `/perma-upgrade` | core | Upgrades the machinery to the latest release; shows the plan first. |
 | `/perma-help` | core | Lists the installed commands and what is switched on. |
+| `/perma-find` | core | Finds where a person (or any sensitive string) appears in Permanence: every file git lists (ignored files too), every file and folder name, each nested repository and, with `--history`, git history. Read-only. |
+| `/perma-dp-check` | core | Data-protection check of this machine's Permanence: disk encryption, cloud-synced folders, folder permissions, remotes, links out, encrypted backups, each stream's data-protection record, and whether `git filter-repo` is installed. Read-only. |
 
 ## Scripts in `runtime/`
 
@@ -58,7 +60,7 @@ comment is its full reference.
 
 | Hook | What it is for |
 |---|---|
-| `pre-commit` | The people-rule guard: checks what you are about to commit in your notes. |
+| `pre-commit` | The people-rule guard: checks the lines you are about to commit in Markdown files, and stops the commit when one looks like a breach. In `~/permanence` that covers your notes. In a working clone of the template, once switched on there (see below), it checks the template's own Markdown in the same way. It passes over the `README.md` at the root and the `.githooks/` folder. |
 | `pre-push` | Stops a push to the public template when a commit it would add contains a word from your private list, `~/permanence/_personal/private-words.txt`. The template is the owner and the repository named in `runtime/.update-source`, however the rest of the address is written. A push to anywhere else goes on unchecked, and one line says so. For a new branch or tag it asks the template which commits it has, and checks the others. A list that is there but cannot be read stops a push to the template. With no list, or none with a pattern in it, it does nothing and says nothing. |
 
 `install.sh` switches both hooks on in `~/permanence`, by setting `core.hooksPath` there. It does not set it in a
@@ -66,9 +68,6 @@ separate working clone of the template (the one you push to the public template 
 only after `git config core.hooksPath .githooks`, run once in that clone.
 
 ### Core: optional extras
-
-| Script | What it is for |
-|---|---|
 
 `runtime/roles/` holds the role an owner can give the main session (`pm.md`). Permanence ships no
 agents and no skills since v1.12.0: they moved to bakehouse with the team.

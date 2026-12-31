@@ -1,12 +1,14 @@
 # Can the project team run on Antigravity, Devin and Cursor?
 
 **Status:** findings, 2026-10-11. The Antigravity part was built from them the same day and shipped
-in v1.8.0 (`docs/PROJECT-TEAM.md`, "On Antigravity"). Cursor and Devin are still findings only.
+in v1.8.0. Cursor and Devin stayed findings only. **The project team left Permanence in v1.12.0**: it
+moved to [bakehouse](https://github.com/lotusboy/bakehouse), a plugin for Claude Code. So the team's
+files that this page names, such as `runtime/agent-roles.py`, are no longer here. The findings below
+stand as they were written.
 
 ## The question
 
-The project team (see [docs/PROJECT-TEAM.md](../docs/PROJECT-TEAM.md)) needs three things from a
-harness:
+The project team needs three things from a harness:
 
 1. **Subagents.** The harness can launch a second agent with its own task.
 2. **A hook before the launch that can rewrite it.** `runtime/agent-roles.py` uses this to turn

@@ -1,6 +1,11 @@
 # Design — a Cursor binding for Permanence
 
-> Status: **built and shipped, five of five.** `runtime/bindings/cursor/` implements passive
+> Status: **built, then removed in v1.17.19**, because nobody used it. `runtime/bindings/cursor/` is
+> no longer here, and Cursor falls under the manual pointer ([TOOL-SUPPORT.md](../docs/TOOL-SUPPORT.md)).
+> This page is kept for what was learned. The rest of it, from here on, describes the binding as it
+> was when it shipped.
+>
+> Five of five: `runtime/bindings/cursor/` implemented passive
 > orientation + the forcing read (one `sessionStart` hook, per §2), command invocation (Skills),
 > and the standing instruction (a `stop` hook, per §3.3.1) — all live-fire tested end-to-end
 > against the real installed product, including a real `/perma-help` invocation that executed its

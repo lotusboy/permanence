@@ -14,6 +14,24 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [Unreleased]
+
+**Fixed: the documents say what is there.** `docs/TOOLS.md` now lists all 12 commands (`/perma-find` and
+`/perma-dp-check` were missing), and says what the pre-commit guard checks. `SPEC.md` names the pre-push guard too.
+`QUICKSTART.md` says that on Windows only the installer is tested. Pointers to texts that are not here are gone, one of
+them in `/perma-consolidate`, which still only names a candidate and never rewrites history. The design pages on
+Cursor and on the project team say that both were removed.
+
+`docs/UPGRADE.md` now states two things that it left out. An upgrade treats everything under the top-level folders
+`runtime/`, `templates/`, `docs/` and `design/` as machinery, a stream there included. And it runs the installer again,
+which also writes outside `~/permanence` (`~/.claude`, for one).
+
+**Migration notes.**
+
+1. **A stream in `runtime/`, `templates/`, `docs/` or `design/`** (`design/website`, say; `home/docs` is not one): move
+   your own files to a folder with another name, leave the template's pages where they are, change the stream's row in
+   `_meta/REGISTRY.md`, and commit. If no stream of yours is there, there is nothing to do.
+
 ## [1.17.31] — the reminder to compact comes earlier, and the README says first what a new reader needs
 
 **Changed: the README is shorter, and says first what a new reader needs.** Before the install commands it now
