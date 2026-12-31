@@ -89,18 +89,22 @@ Commit or stash anything uncommitted in `~/brain` first. Then:
 
 ## What an upgrade touches, and what stops it
 
-An upgrade refreshes the machinery only: `runtime/`, `.githooks/`, `templates/`, `docs/`, `design/`,
-and `SPEC.md`, `README.md`, `QUICKSTART.md`, `CHANGELOG.md`. It never touches `_personal/`, and it
-never touches a stream, with one exception: a stream folder that has the name of a machinery path
-(`docs` or `design`, say) is treated as machinery too, so give such a stream another name. In `_meta/`
+An upgrade refreshes the machinery: `runtime/`, `.githooks/`, `templates/`, `docs/`, `design/`,
+and `SPEC.md`, `README.md`, `QUICKSTART.md`, `CHANGELOG.md`. It never touches `_personal/`. In `_meta/`
 it writes only the version it has reached (`_meta/VERSION`) and, while it holds a file back, a note of
 what it delivered (`_meta/UPGRADE-HELD`, above). (`docs/` joined that list in v1.7.1. An install with no `docs/` folder at all receives
 the whole folder on its next upgrade.)
 
+**It never touches a stream, with one exception.** Everything under the top-level folders `runtime/`,
+`templates/`, `docs/` and `design/` is treated as machinery, a stream such as `design/website` included.
+A stream such as `home/docs` is not. If you have a stream in one of those four folders, move your own files to a
+folder with another name, leave the template's pages where they are, change the stream's row in
+`_meta/REGISTRY.md`, and commit.
+
 Two things stop `--apply` before it changes anything. Each prints one plain line saying which:
 
 - **An uncommitted change to a machinery file.** Commit or stash it, then run the upgrade again. An
-  open edit in one of your streams does not stop it: a working board or a log in mid-edit is the
+  open edit in a stream outside those four folders does not stop it: a working board or a log in mid-edit is the
   normal state of a Permanence in use.
 - **Anything staged** (`git add` done, not yet committed), anywhere. The upgrade makes its own
   commit, which would otherwise include your staged files.
