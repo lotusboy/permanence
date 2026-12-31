@@ -19,9 +19,12 @@ streams, never applied without your say-so (SPEC.md invariant 5).
 **Fixed: two installs at the same moment do no harm.** When two sessions installed or upgraded at once, a
 `CLAUDE.md` (or `AGENTS.md`, `GEMINI.md`) could lose your text, get two Permanence blocks, or grow until the disk was
 full, and a tool could read a half-written settings file. Now a second install says that it waits, waits for the first
-for up to 5 minutes, and then stops with a line that says what to do. An install that was killed blocks nobody. These
+for up to 90 seconds, and then stops with a line that says what to do. An install that was killed blocks nobody. These
 files and the three settings files are put in place whole, through a link too. There is one new file in your home
-folder, `~/.perma-install.lock`: it is empty, and it stays there. There is nothing for you to do.
+folder, `~/.perma-install.lock`: it is empty, and it stays there. An installer of an older release that runs at the
+same moment can still leave two blocks in such a file; your text is kept, and each later install then prints a WARN
+that names the file. Only in that case is there something for you to do: delete one of the two blocks, then run
+`install.sh` again.
 
 **Fixed: the documents say what is there.** `docs/TOOLS.md` now lists all 12 commands (`/perma-find` and
 `/perma-dp-check` were missing), and says what the pre-commit guard checks. `SPEC.md` names the pre-push guard too.
