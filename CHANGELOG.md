@@ -23,8 +23,9 @@ for up to 90 seconds, and then stops with a line that says what to do. An instal
 files and the three settings files are put in place whole, through a link too. There is one new file in your home
 folder, `~/.perma-install.lock`: it is empty, and it stays there. An installer of an older release that runs at the
 same moment can still leave two blocks in such a file; your text is kept, and each later install then prints a WARN
-that names the file. Only in that case is there something for you to do: delete one of the two blocks, then run
-`install.sh` again.
+that names the file. Then delete one of the two blocks and run `install.sh` again. If you gave a settings file an
+ACL or extended attributes, set them again after an install that changed the file. Otherwise there is nothing for you
+to do.
 
 **Fixed: the documents say what is there.** `docs/TOOLS.md` now lists all 12 commands (`/perma-find` and
 `/perma-dp-check` were missing), and says what the pre-commit guard checks. `SPEC.md` names the pre-push guard too.
