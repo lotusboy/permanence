@@ -248,9 +248,15 @@ fi
 # (add only if absent; preserve everything else; back up before writing).
 SETTINGS="$HOME/.claude/settings.json"
 if command -v python3 >/dev/null 2>&1; then
-  if ! python3 - "$SETTINGS" "$PERMA" <<'PY'
+  if [ ! -f "$PERMA/runtime/lib/safe_write.py" ]; then
+    echo "  settings.json: FAILED — $PERMA/runtime/lib/safe_write.py is missing; settings.json was not touched. Get the file back (git -C \"$PERMA\" checkout HEAD -- runtime/lib/safe_write.py), then re-run install.sh."
+    WIRE_FAILED=1
+  elif ! python3 - "$SETTINGS" "$PERMA" "$PERMA/runtime/lib" <<'PY'
 import json, sys, os, shutil, shlex
-path, perma = sys.argv[1], sys.argv[2]
+path, perma, lib = sys.argv[1], sys.argv[2], sys.argv[3]
+sys.dont_write_bytecode = True   # leave no __pycache__ in runtime/lib/
+sys.path.insert(0, lib)
+from safe_write import put
 os.makedirs(os.path.dirname(path), exist_ok=True)
 data = {}
 if os.path.exists(path):
@@ -354,7 +360,7 @@ except (AttributeError, TypeError):
     sys.exit(1)
 if changed:
     if os.path.exists(path): shutil.copy(path, path + ".perma-bak")
-    json.dump(data, open(path, "w"), indent=2)
+    put(path, json.dumps(data, indent=2))
     print("  settings.json: SessionStart + session-load (auto context) + context-meter + pre-compact hooks"
           " + ~/permanence permission merged in"
           + (", earlier team hooks removed" if removed_hooks else "") + " (backup: settings.json.perma-bak)")
