@@ -14,7 +14,7 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
-## [Unreleased]
+## [1.17.32] — two installs at once do no harm, and the documents say what is there
 
 **Fixed: two installs at the same moment do no harm.** When two sessions installed or upgraded at once, a
 `CLAUDE.md` (or `AGENTS.md`, `GEMINI.md`) could lose your text, get two Permanence blocks, or grow until the disk was
