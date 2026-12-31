@@ -6,7 +6,8 @@ moment found a part, and an install that was stopped there left it cut short. St
 
 The text goes into a private copy beside the file, and one rename puts that in place. Through a link the file
 that it points to is replaced, so the link stays a link. The file keeps its mode and its owner. A rename gives
-the name a new file, so another hard link to the old one keeps the old text. An install that is killed can leave
+the name a new file, so it does not keep an ACL or extended attributes that you gave it (set them again after an
+install that changed the file), and another hard link to the old one keeps the old text. An install that is killed can leave
 a private copy behind, <file>.tmp.<number>: no later install reads it or trips over it, and it can be deleted."""
 import os
 import shutil
