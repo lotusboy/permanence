@@ -21,8 +21,8 @@
 #
 # What --apply can change, besides that:
 #   - the machinery paths: runtime/, .githooks/, templates/, docs/, design/, SPEC.md, README.md,
-#     QUICKSTART.md and CHANGELOG.md. A stream folder with one of these names (docs or design, say)
-#     is treated as machinery too, so give a stream another name;
+#     QUICKSTART.md and CHANGELOG.md. A stream in one of these folders (docs or design/website, say)
+#     is treated as machinery too, so keep a stream in another folder;
 #   - _meta/VERSION and _meta/UPGRADE-HELD (see below);
 #   - .gitignore, where install.sh adds the lines the machinery needs;
 #   - what runtime/install.sh sets up: --apply runs it, and it wires the hooks, the commands and the

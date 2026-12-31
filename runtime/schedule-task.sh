@@ -5,9 +5,8 @@
 #   Linux (or WSL)   → cron
 #   Windows (native, via Git Bash) → schtasks.exe
 #
-# NOTE: the Linux and Windows backends were written carefully but could not be run-tested on
-# this machine (macOS) — review the crontab/schtasks syntax before relying on them, and report
-# back anything that needs fixing on those platforms.
+# NOTE: CI (install-matrix in .github/workflows/ci.yml) checks on all three systems that the job is
+# there after an install, and gone after unschedule_task. It does not wait for the job to start.
 #
 # Usage:
 #   schedule_task LABEL COMMAND SPEC

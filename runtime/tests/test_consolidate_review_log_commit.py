@@ -1,20 +1,26 @@
 """/perma-consolidate-review, followed as its command file writes it. Each test takes its commands from
-the file. Three cases.
+the file. Four cases.
 (1) Phase 4 step 1 writes the run id into the lock file. It used "$RUN" one step before RUN=<run-id> was
 set, so the lock's second line held no run id (review of 2026-12-24, S-26). The test runs the step's own
 command in a new shell with a scratch HOME and reads the lock.
 (2) Phase 4 step 2 sets, in its own command, each shell variable it uses, so it works in a shell that kept
-nothing from step 1. It is read, not run: it makes a worktree under the system temp folder.
+nothing from step 1. Here it is read; (4) runs it.
 (3) Phase 5 step 1 commits its LOG.md entry on main, and only that file. It said
 "Commit this on the working branch", but by then the audit branch is merged and deleted, and it gave no
 paths: a commit with no paths takes anything another session staged after the merge. Now the step names
 main and gives the stage and commit commands for LOG.md alone. This runs those commands exactly as the
-command file writes them, in a scratch repo. Standard library only."""
+command file writes them, in a scratch repo.
+(4) Phase 4 steps 5 and 6 used $RUN, which a new shell does not have, and two commands that named no repository:
+nothing was merged or cleaned up, and an abort missed the merge (W25). Steps 1, 2, 5 and 6 are run whole, each
+command in a new shell and from another project's folder, for a merge that works and one with a conflict.
+Standard library only."""
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
+import uuid
 from pathlib import Path
 
 CMD = Path(__file__).resolve().parents[2] / "runtime" / "commands" / "perma-consolidate-review.md"
@@ -85,6 +91,61 @@ class ConsolidateReviewLogCommit(unittest.TestCase):
     def test_phase_4_step_2_sets_each_variable_before_it_uses_it(self):
         cmd = phase_4_command(2, "worktree add")
         self.assertEqual(used_before_set(cmd), [], cmd)
+
+    def review(self, conflict):
+        """Phase 4 with one edit. Returns what the owner has afterwards."""
+        with tempfile.TemporaryDirectory() as tmp:
+            home, run = Path(os.path.realpath(tmp)), f"test-{uuid.uuid4().hex}"
+            repo, other = home / "permanence", home / "project"
+            for d in (repo, other):
+                git(home, "init", "-q", "-b", "main", str(d))
+                git(d, "config", "user.name", "t")
+                git(d, "config", "user.email", "t@t")
+                (d / "a.md").write_text("one\n")
+                git(d, "add", "-A")
+                git(d, "commit", "-q", "-m", "init")
+            worktree = Path(f"/tmp/perma-consolidate-{run}")   # the command file names /tmp; the run id is this test's alone
+            self.addCleanup(shutil.rmtree, worktree, ignore_errors=True)
+
+            def step(number, holding, rc=0):
+                cmd = phase_4_command(number, holding).replace("<run-id>", run).replace("<one-line tally>", "1 edit")
+                p = subprocess.run(["bash", "-c", cmd], cwd=other, capture_output=True, text=True, timeout=30,
+                                   env={"HOME": str(home), "PATH": os.environ["PATH"]})
+                self.assertEqual(p.returncode, rc, f"{cmd}\n{p.stdout}{p.stderr}")
+
+            step(1, ".perma-lock")
+            step(2, "worktree add")
+            (worktree / "a.md").write_text("reviewed\n")
+            git(worktree, "commit", "-q", "-a", "-m", "edit")
+            if conflict:
+                (repo / "a.md").write_text("the owner's\n")
+                git(repo, "commit", "-q", "-a", "-m", "meanwhile")
+            (repo / "mine.md").write_text("not committed\n")
+            step(5, "merge --no-ff", rc=1 if conflict else 0)
+            if conflict:
+                self.assertTrue((repo / ".git/MERGE_HEAD").exists(), "there was no conflict")
+                step(5, "--abort")
+            step(6, "worktree remove")
+            if not conflict:
+                step(6, "branch -d")
+            step(6, ".perma-lock")
+            self.assertFalse((repo / ".git/MERGE_HEAD").exists(), "a merge is still open")
+            self.assertFalse(worktree.exists(), "the worktree is still there")
+            self.assertEqual(git(repo, "worktree", "list").count("\n"), 1)
+            self.assertFalse((repo / ".perma-lock").exists(), "the lock is still there")
+            self.assertEqual(git(repo, "status", "--porcelain"), "?? mine.md\n")
+            self.assertEqual((repo / "mine.md").read_text(), "not committed\n")
+            return (repo / "a.md").read_text(), git(repo, "log", "-1", "--format=%s"), \
+                git(repo, "branch", "--format=%(refname:short)").split(), run
+
+    def test_phase_4_steps_5_and_6_merge_and_clean_up(self):
+        text, last, branches, run = self.review(conflict=False)
+        self.assertEqual((text, last, branches), ("reviewed\n", f"Consolidation {run}: 1 edit\n", ["main"]))
+
+    def test_phase_4_steps_5_and_6_after_a_conflict_leave_the_owners_files_and_the_audit_branch(self):
+        text, last, branches, run = self.review(conflict=True)
+        self.assertEqual((text, last, branches),
+                         ("the owner's\n", "meanwhile\n", [f"consolidate-applied/{run}", "main"]))
 
     def test_phase_4_step_4_waits_for_tracked_files_only(self):
         """A per-install settings file that is not committed made the review wait (review 2026-12-24, S-19).
