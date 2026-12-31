@@ -76,6 +76,7 @@ _perma_block_drop() {  # _perma_block_drop <private file>
 # backup, and 2 when the one that is there is write-protected and stays.
 _perma_block_backup() {  # _perma_block_backup <target-file>
   local bak="$1.perma-bak" to new
+  [ -d "$bak" ] && bak="$bak/${1##*/}"   # a folder there: one copy inside it, under the file's own name
   if [ -f "$bak" ]; then
     [ -w "$bak" ] || { cp "$was" "$bak" && return 0; return 2; }
     to="$(_perma_block_real "$bak")"
