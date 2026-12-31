@@ -186,7 +186,7 @@ class WholeFiles(Scratch):
         (self.root / "dot").mkdir()
         real = self.root / "dot/real.md"
         real.write_text(OLD)
-        real.chmod(0o600)
+        real.chmod(0o640)
         (self.root / "dot/chain.md").symlink_to("real.md")
         (self.home / "CLAUDE.md").symlink_to("../dot/chain.md")
         with open(real) as reader:
@@ -194,7 +194,7 @@ class WholeFiles(Scratch):
             self.assertEqual(reader.read(), OLD)
         self.assertEqual(real.read_text(), BLOCK + "\nmy own text\n")
         self.assertEqual(os.readlink(self.home / "CLAUDE.md"), "../dot/chain.md")
-        self.assertEqual(stat.S_IMODE(real.stat().st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(real.stat().st_mode), 0o640)
         self.assertEqual(sorted(os.listdir(self.root / "dot")), ["chain.md", "real.md"])
 
     def wire(self, binding):
@@ -208,7 +208,7 @@ class WholeFiles(Scratch):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 old = json.dumps({"mine": list(range(400))})
                 real.write_text(old)
-                real.chmod(0o600)
+                real.chmod(0o640)
                 path.symlink_to(real)
                 with open(real) as reader:
                     rc, said = self.wire(binding)
@@ -216,7 +216,7 @@ class WholeFiles(Scratch):
                 self.assertEqual(rc, 0, said)
                 self.assertEqual(json.loads(real.read_text())["mine"], list(range(400)))
                 self.assertTrue(path.is_symlink())
-                self.assertEqual(stat.S_IMODE(real.stat().st_mode), 0o600)
+                self.assertEqual(stat.S_IMODE(real.stat().st_mode), 0o640)
                 self.assertEqual([f for f in os.listdir(self.root) if ".tmp." in f], [])
 
     def test_a_wire_without_the_shared_helper_fails_and_leaves_the_settings_file(self):
