@@ -707,3 +707,4 @@ result fix round 1 gates: unit: exit 0 on 5417bf1, 6 of 6 files, 59 tests; the m
 result fix round 1 commits: 5761a13 (F2, F3), 9b08c97 (F5), 9cad4a2 (F6), f4d4f05 and 182b714 (F4), 5417bf1 (F1), and this entry.
 result fix round 1 found, not fixed: `docs/UPGRADE.md`, "If something goes wrong", says that `git revert` undoes an upgrade like any other commit; it does not undo what the installer wrote outside the folder. Read, not run.
 result re-check of fix round 1: F1 to F6 closed; the way to move a stream was followed in a scratch repository, with no upgrade and no installer, and the stream loads after it. One new finding (P3), older, not fixed: R1, the `git revert` sentence above (`docs/UPGRADE.md`, "If something goes wrong"); the words to add are in findings-fix1.md.
+pull request: https://github.com/lotusboy/permanence/pull/112
