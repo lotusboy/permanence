@@ -357,6 +357,60 @@ class WholeFiles(Scratch):
         self.assertEqual(os.listdir(bak), ["CLAUDE.md"])
         self.assertEqual((bak / "CLAUDE.md").read_text(), dst.read_text())
 
+    def test_a_folder_in_the_folder_at_the_backups_name_gets_no_copy(self):
+        for text in (OLD, "my own text\n"):
+            with self.subTest(text[:5]):
+                dst, _, bak = self.paths(text=text)
+                (bak / "CLAUDE.md").mkdir(parents=True, exist_ok=True)
+                for _ in range(2):
+                    self.assertIn("could not be backed up", self.merge(1))
+                self.assertEqual([p.name for p in bak.rglob("*")], ["CLAUDE.md"])
+                self.assertEqual(dst.read_text(), text)
+
+    def test_a_link_to_a_folder_in_the_folder_at_the_backups_name_gets_no_copy(self):
+        for text in (OLD, "my own text\n"):
+            with self.subTest(text[:5]):
+                dst, _, bak = self.paths(text=text)
+                other = self.root / "dot/other"
+                if not bak.exists():
+                    other.mkdir()
+                    bak.mkdir()
+                    (bak / "CLAUDE.md").symlink_to(other)
+                for _ in range(2):
+                    said = self.merge(1)
+                    self.assertIn("could not be backed up", said)
+                    self.assertIn(f"{bak} (a folder there can be in the way)", said)
+                self.assertEqual((os.listdir(other), dst.read_text()), ([], text))
+
+    def test_where_cp_cannot_keep_a_mode_the_new_backup_is_private_before_the_text_is_in_it(self):
+        _, _, bak = self.paths()
+        bak.write_text("a good backup\n")
+        bak.chmod(0o600)
+        log = self.root / "log"
+        self.tool("cp", before=f'case "$1 $last" in "-p {bak}.tmp."*) chmod 644 "$last"; exit 1 ;; '
+                               f'*" {bak}.tmp."*) ls -ld "$last" | cut -c1-10 > "{log}" ;; esac')
+        self.merge()
+        self.assertEqual((log.read_text(), bak.read_text()), ("-rw-------\n", OLD))
+
+    def test_where_cp_cannot_keep_a_mode_each_merge_still_makes_a_whole_and_private_backup(self):
+        dst, _, bak = self.paths()
+        for name, fails in (("always, at once", '[ "$1" != -p ] || exit 1'),
+                            ("late, with a copy of the backup that others can read",
+                             f'[ "$1 $2" != "-p {bak}" ] || {{ {shutil.which("cp")} "$2" "$3"; chmod 644 "$3"; exit 1; }}')):
+            with self.subTest(name):
+                bak.unlink(missing_ok=True)
+                self.paths()   # the merge gives a plain file a new file's mode; back to 0600
+                self.tool("cp", before=fails)
+                for n in range(3):
+                    before = OLD + f"line {n}\n"
+                    dst.write_text(before)
+                    self.merge()
+                    self.assertEqual(dst.read_text(), BLOCK + f"\nmy own text\nline {n}\n")
+                    self.assertEqual((bak.read_text(), stat.S_IMODE(bak.stat().st_mode)), (before, 0o600))
+                dst.write_text(OLD + "x" * (1 << 20))   # over the file limit, which stands in for a full disk
+                self.assertIn("could not be backed up", self.merge(1))
+                self.assertEqual(bak.read_text(), before)
+
     def test_a_backup_that_cannot_be_made_stops_a_first_merge(self):
         dst, _, bak = self.paths(text="my own text\n")
         bak.symlink_to(self.root / "gone/backup")
@@ -386,6 +440,86 @@ class WholeFiles(Scratch):
         self.tool("cp", before='case "$1 $2" in "-p "*.tmp.*) exit 1 ;; esac')
         self.merge()
         self.assertEqual((real.read_text(), stat.S_IMODE(real.stat().st_mode)), (BLOCK + "\nmy own text\n", 0o640))
+
+    # W25: checks that no test saw. Each of these looks at what the owner has afterwards.
+
+    def test_a_link_to_a_name_with_a_line_break_at_its_end_does_not_touch_the_file_without_it(self):
+        dst, _, _ = self.paths()
+        dst.unlink()
+        other, linked = self.root / "dot/real.md", self.root / "dot/real.md\n"   # $(...) takes the line break off
+        other.write_text("another file\n")
+        linked.write_text(OLD)
+        dst.symlink_to(linked)
+        self.merge()
+        self.assertEqual((other.read_text(), linked.read_text()), ("another file\n", BLOCK + "\nmy own text\n"))
+
+    def test_a_file_that_another_program_never_leaves_alone_is_left_to_it_after_ten_tries(self):
+        dst, _, _ = self.paths()
+        self.tool("cp", after=f'case "$last" in *.tmp.*) echo "a late line" >> "{dst}" ;; esac')
+        self.assertIn("was changed by another program each time", self.merge(1))
+        self.assertEqual(dst.read_text(), OLD + "a late line\n" * 10)
+
+    def test_a_backup_that_is_a_link_stays_one(self):
+        _, _, bak = self.paths()
+        kept = self.root / "dot/backup.md"
+        kept.write_text("a good backup\n")
+        bak.symlink_to(kept)
+        self.merge()
+        self.assertEqual((bak.is_symlink(), kept.read_text()), (True, OLD))
+
+    @NOT_ROOT
+    def test_behind_a_link_into_a_folder_that_cannot_be_written_the_block_and_a_late_line_arrive(self):
+        dst, real, _ = self.paths(link=True)
+        self.tool("awk", after=f'[ -e "{self.root}/late" ] || {{ : > "{self.root}/late"; echo "a late line" >> "{dst}"; }}')
+        real.parent.chmod(0o555)
+        self.addCleanup(real.parent.chmod, 0o755)
+        self.merge()
+        self.assertEqual((real.read_text(), dst.is_symlink()), (BLOCK + "\nmy own text\na late line\n", True))
+
+    def test_where_cp_cannot_keep_the_files_mode_what_another_program_writes_is_still_kept(self):
+        dst, _, _ = self.paths()
+        self.tool("cp", before=f'[ "$1 $2" != "-p {dst}" ] || exit 1')
+        self.tool("awk", after=f'[ -e "{self.root}/late" ] || {{ : > "{self.root}/late"; echo "a late line" >> "{dst}"; }}')
+        self.merge()
+        self.assertEqual(dst.read_text(), BLOCK + "\nmy own text\na late line\n")
+
+    def test_a_link_to_a_folder_stays_and_the_folder_gets_nothing(self):
+        dst, folder = self.home / "CLAUDE.md", self.root / "dot/folder"
+        folder.mkdir(parents=True)
+        dst.symlink_to(folder)
+        self.assertIn("is a link, and the file it points to could not be written", self.merge(1))
+        self.assertEqual((dst.is_symlink(), os.listdir(folder)), (True, []))
+
+    def test_a_private_name_that_is_taken_is_passed_over_and_its_file_kept(self):
+        dst, _, _ = self.paths()
+        block = self.root / "block.md"
+        block.write_text(BLOCK)
+        p = self.start("bash", "-c", 'for n in "" .1; do echo taken > "$1.tmp.$$$n"; done; . "$0" && _perma_block_merge "$1" "$2"',
+                       RUNTIME / "lib/block-merge.sh", dst, block)
+        self.assertEqual(p.wait(30), 0, self.said(p))
+        self.assertEqual(dst.read_text(), BLOCK + "\nmy own text\n")
+        taken = [f"CLAUDE.md.tmp.{p.pid}", f"CLAUDE.md.tmp.{p.pid}.1"]
+        self.assertEqual(sorted(os.listdir(self.home)), sorted(["CLAUDE.md", "CLAUDE.md.perma-bak"] + taken))
+        self.assertEqual([(self.home / name).read_text() for name in taken], ["taken\n"] * 2)
+
+    def test_the_settings_helper_passes_over_a_private_name_that_is_taken(self):
+        f = self.root / "set/f.json"
+        f.parent.mkdir()
+        f.write_text("old")
+        taken = "for n in (0, 1): open(f'{sys.argv[2]}.tmp.{os.getpid()}.{n}', 'w').write('taken')"
+        with open(f) as reader:   # a reader has the whole old text only when the new one came by a rename
+            self.assertEqual(self.put(f, "'new'", taken), (0, ""))
+            self.assertEqual((reader.read(), f.read_text()), ("old", "new"))
+        self.assertEqual(sorted(p.read_text() for p in f.parent.iterdir()), ["new", "taken", "taken"])
+
+    def test_a_settings_file_whose_owner_cannot_be_kept_is_written_in_place(self):
+        f = self.root / "set/f.json"
+        f.parent.mkdir()
+        f.write_text("old")
+        file = f.stat().st_ino   # the same file afterwards, so its owner is the same
+        no = "def no(*a): raise PermissionError('refused')\nos.chown = no"
+        self.assertEqual(self.put(f, "'new'", no), (0, ""))
+        self.assertEqual((f.read_text(), f.stat().st_ino, os.listdir(f.parent)), ("new", file, ["f.json"]))
 
     def put(self, path, text, setup=""):
         code = f"import os, sys\nsys.path.insert(0, sys.argv[1])\nimport safe_write\nos.umask(0o022)\n{setup}\n" \

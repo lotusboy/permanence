@@ -24,7 +24,7 @@ print(d.get("cwd") or "", end=".")
 CWD="${CWD%.}"   # the "." kept a line break at the end of the name, which $(...) takes off
 [ -n "$CWD" ] || CWD="$(pwd -P)"   # no JSON / no python3 — fall back to the old physical-path behavior
 
-# --- consolidation lock check (writer-side guard, hardening item 4) ---
+# --- consolidation lock check (writer-side guard) ---
 LOCK="$PERMA/.perma-lock"
 if [ -f "$LOCK" ]; then
   NOW=$(date +%s)
@@ -80,7 +80,7 @@ if [ -z "$BEST_STREAM" ]; then
       exit 0
       ;;
   esac
-  echo "[perma] This workspace ($CWD) is NOT registered in ~/permanence/_meta/REGISTRY.md. Perma-meta remains available (/perma-brief). If this looks like real project work, offer the owner ONCE to register it (one row: path -> stream; new stream folders need at least README/PROJECT/LOG per ~/permanence/README.md). Do not load any customer stream content unprompted."
+  echo "[perma] This workspace ($CWD) is NOT registered in ~/permanence/_meta/REGISTRY.md. Perma-meta remains available (/perma-brief). If this looks like real project work, offer the owner ONCE to register it (one row: path -> stream; a stream folder needs a PROJECT.md, per ~/permanence/README.md). Do not load any customer stream content unprompted."
   exit 0
 fi
 
@@ -94,7 +94,7 @@ if ! . "$PERMA/runtime/lib/role-file.sh" 2>/dev/null; then
   # file, and leaves alone one the owner changed or removed. Say so, not lose the role silently.
   _perma_role_file() { :; }
   if grep -qv -e '^[[:space:]]*$' -e '^[[:space:]]*none[[:space:]]*$' "$PERMA/runtime/.role" 2>/dev/null || [ -n "${PERMA_ROLE:-}" ]; then
-    echo "[perma] runtime/lib/role-file.sh is missing, so the role in runtime/.role was not loaded. Tell the owner once: re-run ~/permanence/runtime/update.sh, or restore the file with git."
+    echo "[perma] runtime/lib/role-file.sh is missing, so the role in runtime/.role was not loaded. Tell the owner once: restore the file with git."
   fi
 fi
 role_lines() {  # role_lines <dir-whose-WIP.md-to-mention>

@@ -72,16 +72,19 @@ _perma_block_drop() {  # _perma_block_drop <private file>
 }
 
 # Copy $was to <target>.perma-bak. A backup that is there is replaced by one rename, once the new one is whole: a
-# full disk must not leave a part of it. It keeps its mode, as with a plain cp. Returns 1 when there is no new
-# backup, and 2 when the one that is there is write-protected and stays.
+# full disk must not leave a part of it. It keeps its mode, as with a plain cp; where that cannot be copied, only you
+# can read the new one. Returns 1 when there is no new backup, and 2 when the one that is there is write-protected
+# and stays.
 _perma_block_backup() {  # _perma_block_backup <target-file>
   local bak="$1.perma-bak" to new
   [ -d "$bak" ] && bak="$bak/${1##*/}"   # a folder there: one copy inside it, under the file's own name
+  [ -d "$bak" ] && return 1              # a folder in that folder too: no place for a backup (W25)
   if [ -f "$bak" ]; then
     [ -w "$bak" ] || { cp "$was" "$bak" && return 0; return 2; }
     to="$(_perma_block_real "$bak")"
     if new="$(_perma_block_private "$to" 077)"; then
-      if ! { cp -p "$bak" "$new" && cp "$was" "$new"; } 2>/dev/null; then _perma_block_drop "$new"; return 1; fi
+      cp -p "$bak" "$new" 2>/dev/null || chmod 600 "$new" 2>/dev/null   # for the mode only (W25)
+      if ! cp "$was" "$new" 2>/dev/null; then _perma_block_drop "$new"; return 1; fi
       [ ! -L "$to" ] && mv -f "$new" "$to" 2>/dev/null && return 0
       _perma_block_drop "$new"   # no rename here: written in place below, and there is room for it
     fi
@@ -182,7 +185,7 @@ _perma_block_try() {  # _perma_block_try <target-file> <block-source-file>
     fi
     _perma_block_backup "$dst"
     if [ $? -eq 1 ]; then
-      echo "  WARN — $dst exists but could not be backed up before merging into it. Left COMPLETELY UNTOUCHED. Investigate the permission/read issue, then re-run install.sh."
+      echo "  WARN — $dst exists but could not be backed up before merging into it. Left COMPLETELY UNTOUCHED. Investigate the permission/read issue, or what stands at $dst.perma-bak (a folder there can be in the way), then re-run install.sh."
       return 1
     fi
     # The block's path reaches awk through the environment, not `-v`: awk reads backslashes in a
@@ -205,7 +208,7 @@ _perma_block_try() {  # _perma_block_try <target-file> <block-source-file>
     if [ -n "$was" ]; then
       _perma_block_moved "$dst" && return 3
       if ! _perma_block_backup "$dst" 2>/dev/null; then
-        echo "  WARN — $dst exists but could not be backed up before merging into it. Left COMPLETELY UNTOUCHED. Investigate the permission/read issue, then re-run install.sh."
+        echo "  WARN — $dst exists but could not be backed up before merging into it. Left COMPLETELY UNTOUCHED. Investigate the permission/read issue, or what stands at $dst.perma-bak (a folder there can be in the way), then re-run install.sh."
         return 1
       fi
       if ! _perma_block_new "$dst" || ! { cat "$src"; echo; cat "$was"; } > "$my" 2>/dev/null; then

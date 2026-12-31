@@ -127,5 +127,5 @@ the older script it already has, which wants a fully clean tree, streams include
 ## If something goes wrong
 
 Every apply lands as a normal git commit in your own `~/permanence` history — `git log` shows exactly what
-changed, and `git revert` undoes it like any other commit. Nothing here is a special, harder-to-undo kind
-of change.
+changed in that folder, and `git revert` undoes that. It does not undo what the installer set up outside it: the
+commands, the hooks and the nightly job (above).

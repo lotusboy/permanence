@@ -77,6 +77,20 @@ class InstallMatrixLegs(unittest.TestCase):
         self.assertEqual(legs, "[ubuntu-latest, macos-latest, windows-latest]",
                          "the first list in the `os` line, the one for a push, is not the three legs")
 
+    def test_no_check_is_written_so_that_it_cannot_fail(self):
+        """Bash with set -e goes on after `! check`, and after `check && echo OK` when more commands follow (W25)."""
+        found = []
+        for step in re.split(r"^      - ", self.text, flags=re.M):
+            lines = [line for line in step.splitlines() if line.startswith(" " * 10)]   # the commands of its run block
+            for i, line in enumerate(lines):
+                rest = "\n".join(lines[i + 1:])
+                if line.endswith(";;"):   # one arm of a case: what follows is what stands after esac
+                    rest = re.split(r"^ *esac\b.*", rest, maxsplit=1, flags=re.M)[-1]
+                heard = re.match(r" *(if|elif|while|until) ", line) or "||" in line
+                if re.match(r" *(\S+\) *)?! ", line) or ("&& echo " in line and rest.strip() and not heard):
+                    found.append(line.strip())
+        self.assertEqual(found, [], "a check that cannot fail its step: write `check || { echo \"FAILED: ...\"; exit 1; }`")
+
     def test_the_release_tag_still_needs_the_install_matrix_job(self):
         tag = self.found(r"^  tag-release:\n.*?(?=^  \S|\Z)", self.text)
         self.pinned(TAG_WAITS, self.found(r"^    needs:.*?(?=^    runs-on:)", tag),

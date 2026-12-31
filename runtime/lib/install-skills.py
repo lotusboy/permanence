@@ -200,7 +200,7 @@ def markers(entry):
     for codec in ("utf-8", "latin-1", locale.getpreferredencoding(False)):
         try:
             found.add(text.encode(codec))
-        except ValueError:   # it has not all of these letters
+        except (LookupError, ValueError):   # Python does not know it, or it has not all of these letters
             pass
     return found
 

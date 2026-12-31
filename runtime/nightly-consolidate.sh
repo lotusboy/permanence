@@ -1,6 +1,6 @@
 #!/bin/bash
-# Nightly read-only /perma-consolidate (hardening item 3), run by launchd
-# (the launchd plist install.sh generates — installed by install.sh).
+# Nightly read-only /perma-consolidate, run by the daily job that install.sh sets up
+# (launchd, cron or schtasks: see schedule-task.sh).
 # Generation is pure analysis: it writes only a report under ~/permanence/.consolidation/ (gitignored).
 # The scoped --allowedTools list below is the "scoped permission profile" — the run is
 # unattended, so it gets read access + report-write + the commit timeline, and nothing else.

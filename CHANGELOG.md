@@ -14,6 +14,22 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
+## [Unreleased]
+
+**Fixed: each command of `/perma-consolidate-review` reaches your Permanence.** When the review's merge met a conflict,
+the command that takes it back named no folder. Run from a project's folder, it missed your Permanence, and the
+half-made merge stayed open there. The commands that merge and clean up also used a run id that a new shell does not
+have. Now each names the folder, the run and the branch itself, so a conflict leaves your files as they were.
+
+**Fixed: two rare cases in the installer.** (1) On a disk where `cp -p` fails, because a file's mode cannot be copied,
+v1.17.32 refused to refresh the Permanence block in your `CLAUDE.md` (or `AGENTS.md`, `GEMINI.md`) once a backup of it
+was there. Now the block is refreshed, and the new backup is one that only you can read. (2) With a folder at
+`CLAUDE.md.perma-bak/CLAUDE.md`, each install left one more copy in that folder. Now it leaves none: you get the WARN
+that your file could not be backed up, and the block is not refreshed until you move that folder away.
+
+Some texts say what is true now; for one, `docs/UPGRADE.md` says that `git revert` does not undo what the installer set
+up outside your Permanence folder. Unless you see that WARN, there is nothing for you to do.
+
 ## [1.17.32] — two installs at once do no harm, and the documents say what is there
 
 **Fixed: two installs at the same moment do no harm.** When two sessions installed or upgraded at once, a
