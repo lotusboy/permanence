@@ -22,8 +22,15 @@ streams, never applied without your say-so (SPEC.md invariant 5).
 them in `/perma-consolidate`, which still only names a candidate and never rewrites history. The design pages on
 Cursor and on the project team say that both were removed.
 
-`docs/UPGRADE.md` now states an exception that was always there: an upgrade treats a stream folder with the name of a
-machinery path (`docs` or `design`, say) as machinery. If you have such a stream, give it another name.
+`docs/UPGRADE.md` now states two things that it left out. An upgrade treats everything under the top-level folders
+`runtime/`, `templates/`, `docs/` and `design/` as machinery, a stream there included. And it runs the installer again,
+which also writes outside `~/permanence` (`~/.claude`, for one).
+
+**Migration notes.**
+
+1. **A stream in `runtime/`, `templates/`, `docs/` or `design/`** (`design/website`, say; `home/docs` is not one): move
+   your own files to a folder with another name, leave the template's pages where they are, change the stream's row in
+   `_meta/REGISTRY.md`, and commit. If no stream of yours is there, there is nothing to do.
 
 ## [1.17.31] — the reminder to compact comes earlier, and the README says first what a new reader needs
 
