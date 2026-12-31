@@ -64,6 +64,7 @@
       {"files": "runtime/lib/install-skills.py", "tests": ["runtime/tests/test_antigravity_wire.py", "runtime/tests/test_skill_backup.py", "runtime/tests/test_wire_spaced_path.py"]},
       {"files": "runtime/lib/project-folder.sh", "tests": ["runtime/tests/test_project_folder_identity.py"]},
       {"files": "runtime/lib/role-file.sh", "tests": ["runtime/tests/test_role_file.py", "runtime/tests/test_update_file_modes.py"]},
+      {"files": "runtime/lib/safe_write.py", "tests": ["runtime/tests/test_two_installs.py"]},
       {"files": "runtime/list-streams.sh", "tests": ["runtime/tests/test_list_streams.py", "runtime/tests/test_registry_rows.py"]},
       {"files": "runtime/make-backup.sh", "tests": ["runtime/tests/test_make_backup.py"]},
       {"files": "runtime/nightly-consolidate.sh", "tests": ["runtime/tests/test_linux_paths.py", "runtime/tests/test_list_streams.py", "runtime/tests/test_nightly_no_role.py", "runtime/tests/test_timeline.py"]},
