@@ -101,6 +101,9 @@ A stream such as `home/docs` is not. If you have a stream in one of those four f
 folder with another name, leave the template's pages where they are, change the stream's row in
 `_meta/REGISTRY.md`, and commit.
 
+**It also runs the installer again** (`runtime/install.sh`), which sets up the commands, the hooks and the
+nightly job on this machine, outside this folder too (`~/.claude`, for one).
+
 Two things stop `--apply` before it changes anything. Each prints one plain line saying which:
 
 - **An uncommitted change to a machinery file.** Commit or stash it, then run the upgrade again. An
