@@ -220,6 +220,10 @@ class WholeFiles(Scratch):
                     self.assertEqual(self.merge(), "")
                     self.assertEqual(dst.read_text(), BLOCK + "\nmy own text\n")
                     self.assertEqual(dst.is_symlink(), link)
+            if tool == "readlink":   # and through a link whose file is not there yet
+                real.unlink()
+                self.merge()
+                self.assertEqual((real.read_text(), dst.is_symlink()), (BLOCK + "\n", True))
             (self.bin / tool).unlink()
 
     @unittest.skipUnless(sys.platform == "darwin", "the lock flag and this form of ACL are macOS's")
