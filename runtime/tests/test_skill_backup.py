@@ -18,9 +18,9 @@ NAMES = ("perma-one", "perma-two", "perma-zed")
 ROOT_USER = hasattr(os, "geteuid") and os.geteuid() == 0
 
 # Loaded by every python3 the wire starts, when a test names a fault: one file operation goes wrong, or
-# the owner saves an edit at a set moment. Only perma-one is touched.
+# the owner saves an edit at a set moment. Only perma-one is touched. Or the locale has another character set.
 FAULTS = '''
-import builtins, errno, os
+import builtins, errno, locale, os
 fault, real_open, real_rename = os.environ.get("SKILL_FAULT", ""), builtins.open, os.rename
 
 class Half:
@@ -54,6 +54,9 @@ def rename(src, dst, *a, **k):
     if fault == "rename" and "perma-one" in str(src): raise OSError(errno.EXDEV, "Cross-device link")
     return real_rename(src, dst, *a, **k)
 os.rename = rename
+
+if fault.startswith("locale:"):   # the locale has this character set
+    locale.getpreferredencoding = lambda *a: fault[7:]
 '''
 
 
@@ -540,6 +543,22 @@ class Skills:
         (self.cmds / "caf\u00e9.md").unlink()
         self.assertEqual(self.run_wire(LC_ALL=latin).returncode, 0)
         self.assertEqual([p.name for p in self.removed()], ["caf\u00e9"])
+
+    def test_a_removed_command_is_found_by_a_marker_that_only_the_locales_encoding_finds(self):
+        for fault, found in (("", []), ("locale:iso8859-7", ["caf\u03b9"])):   # the Greek letter iota
+            with self.subTest(fault):
+                self.fresh()
+                self.cafe("caf\u03b9", "caf\u03b9", "iso8859-7")
+                self.wire(fault)
+                self.assertEqual([p.name for p in self.removed()], found)
+
+    def test_a_locale_whose_character_set_python_does_not_know_does_not_stop_the_clean_up(self):
+        for encoding in ("utf-8", "latin-1"):
+            with self.subTest(encoding):
+                self.fresh()
+                self.cafe("caf\u00e9", "caf\u00e9", encoding)
+                self.run_wire("locale:no-such-set")   # it looks for a trace itself
+                self.assertEqual([p.name for p in self.removed()], ["caf\u00e9"])
 
     def test_a_command_limited_to_one_tool_goes_to_that_tool_only(self):
         for tool in ("devin", "antigravity"):

@@ -357,6 +357,35 @@ class WholeFiles(Scratch):
         self.assertEqual(os.listdir(bak), ["CLAUDE.md"])
         self.assertEqual((bak / "CLAUDE.md").read_text(), dst.read_text())
 
+    def test_a_folder_in_the_folder_at_the_backups_name_gets_no_copy(self):
+        for text in (OLD, "my own text\n"):
+            with self.subTest(text[:5]):
+                dst, _, bak = self.paths(text=text)
+                (bak / "CLAUDE.md").mkdir(parents=True, exist_ok=True)
+                for _ in range(2):
+                    self.assertIn("could not be backed up", self.merge(1))
+                self.assertEqual([p.name for p in bak.rglob("*")], ["CLAUDE.md"])
+                self.assertEqual(dst.read_text(), text)
+
+    def test_where_cp_cannot_keep_a_mode_each_merge_still_makes_a_whole_and_private_backup(self):
+        dst, _, bak = self.paths()
+        for name, fails in (("always, at once", '[ "$1" != -p ] || exit 1'),
+                            ("late, with a copy of the backup that others can read",
+                             f'[ "$1 $2" != "-p {bak}" ] || {{ {shutil.which("cp")} "$2" "$3"; chmod 644 "$3"; exit 1; }}')):
+            with self.subTest(name):
+                bak.unlink(missing_ok=True)
+                self.paths()   # the merge gives a plain file a new file's mode; back to 0600
+                self.tool("cp", before=fails)
+                for n in range(3):
+                    before = OLD + f"line {n}\n"
+                    dst.write_text(before)
+                    self.merge()
+                    self.assertEqual(dst.read_text(), BLOCK + f"\nmy own text\nline {n}\n")
+                    self.assertEqual((bak.read_text(), stat.S_IMODE(bak.stat().st_mode)), (before, 0o600))
+                dst.write_text(OLD + "x" * (1 << 20))   # over the file limit, which stands in for a full disk
+                self.assertIn("could not be backed up", self.merge(1))
+                self.assertEqual(bak.read_text(), before)
+
     def test_a_backup_that_cannot_be_made_stops_a_first_merge(self):
         dst, _, bak = self.paths(text="my own text\n")
         bak.symlink_to(self.root / "gone/backup")
