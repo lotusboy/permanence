@@ -14,7 +14,7 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
-## [Unreleased]
+## [1.17.33] — the consolidation review reaches your Permanence from any folder
 
 **Fixed: each command of `/perma-consolidate-review` reaches your Permanence.** When the review's merge met a conflict,
 the command that takes it back named no folder. Run from a project's folder, it missed your Permanence, and the
