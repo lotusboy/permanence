@@ -10,7 +10,7 @@ class CommandTable(unittest.TestCase):
 
     def test_one_row_for_each_shipped_command(self):
         text = (ROOT / "docs" / "TOOLS.md").read_text(encoding="utf-8")
-        self.assertIn("\n## Commands\n", text, "docs/TOOLS.md has no section '## Commands'")
+        self.assertTrue("\n## Commands\n" in text, "docs/TOOLS.md has no section '## Commands'")
         section = text.split("\n## Commands\n")[1].split("\n## ")[0]
         table = [line.split("|")[1].strip() for line in section.splitlines() if line.startswith("|")]
         shipped = sorted(f"`/{p.stem}`" for p in (ROOT / "runtime" / "commands").glob("*.md"))
