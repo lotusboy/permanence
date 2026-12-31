@@ -13,13 +13,17 @@ PERMA="${PERMA_DIR:-$HOME/permanence}"
 # file of their own.
 LOCK="$HOME/.perma-install.lock"
 take_lock() {  # 0: this install has it; 1: another install has it; anything else: no lock can be had here
-  # Linux has flock; macOS and Git for Windows have perl. Each runs as a direct child, not in a subshell: the
-  # lock belongs to the open file that it shares with this shell, so it outlives them.
-  flock -n 9 2>/dev/null
-  local rc=$?
-  [ "$rc" -le 1 ] && return "$rc"
+  # perl first: macOS, Git for Windows and most Linux systems have it, and it tells "held" from every other
+  # refusal. It runs as a direct child, not in a subshell: the lock belongs to the open file that it shares with
+  # this shell, so it outlives perl.
   perl -e 'use Fcntl ":flock"; use Errno "EWOULDBLOCK"; open(my $f, ">&=", 9) or exit 2;
     exit(flock($f, LOCK_EX | LOCK_NB) ? 0 : $! == EWOULDBLOCK ? 1 : 2)' 2>/dev/null
+  local rc=$? said
+  [ "$rc" -le 1 ] && return "$rc"
+  # flock of BusyBox ends with 1 for a held lock and for any error, but it has something to say only for an error.
+  said="$(flock -n 9 2>&1)"; rc=$?
+  [ "$rc" -eq 1 ] && [ -n "$said" ] && rc=2
+  return "$rc"
 }
 lock_rc=2
 # Only a plain file, or none yet. A named pipe at that name would hold the open for ever.
@@ -27,17 +31,23 @@ if [ -f "$LOCK" ] || [ ! -e "$LOCK" ]; then
   # For reading when it cannot be written, as after one install run by root.
   { exec 9>>"$LOCK" || exec 9<"$LOCK"; } 2>/dev/null && { take_lock; lock_rc=$?; }
 fi
-# PERMA_INSTALL_PARENT: the owner's personal script, near the end, started this install.sh. The install that runs
-# that script has the lock and waits for this one, so this one does not wait for it.
-if [ "$lock_rc" -eq 1 ] && [ -z "${PERMA_INSTALL_PARENT:-}" ]; then
-  echo "Permanence install: another install is running in this home folder. Waiting for it to end, for 5 minutes at most ..."
-  tries=300   # one a second
-  while [ "$lock_rc" -eq 1 ] && [ "$tries" -gt 0 ]; do
-    sleep 1; tries=$((tries - 1))
+# PERMA_INSTALL_PARENT: the process id of the install whose personal script (near the end) started this one. While
+# that install runs, it is the one that has the lock, and it waits for this one, so this one does not wait for it.
+# Known limit: when it is killed while this one runs, its lock is free, and a third install can run beside this one.
+# shortcut: a process id can be given out again after that install ended, upgrade when a personal script that leaves
+# a program running, which installs much later, turns up: look for the id among this process's own parents.
+if [ "$lock_rc" -eq 1 ] && ! kill -0 "${PERMA_INSTALL_PARENT:-none}" 2>/dev/null; then
+  # Under the 2 minutes after which an AI tool's shell can stop an upgrade that waits here.
+  WAIT=90
+  echo "Permanence install: another install is running in this home folder. Waiting for it to end, for $WAIT seconds at most ..."
+  # By the clock, so that slow tries do not add up; and by a count, so that a clock that is set back does not either.
+  tries=$WAIT; SECONDS=0
+  while [ "$lock_rc" -eq 1 ] && [ "$tries" -gt 0 ] && [ "$SECONDS" -lt "$WAIT" ]; do
+    sleep 1 2>/dev/null && tries=$((tries - 1))
     take_lock; lock_rc=$?
   done
   if [ "$lock_rc" -eq 1 ]; then
-    echo "Permanence install: FAILED — the other install did not end within 5 minutes, so this one stopped and changed nothing. When the other one has ended, or you have closed it, re-run install.sh."
+    echo "Permanence install: FAILED — the other install did not end within $WAIT seconds, so this one stopped and changed nothing. When the other one has ended, or you have closed it, re-run install.sh."
     exit 1
   fi
 fi
@@ -197,7 +207,7 @@ fi
 # keeps one. It lives in _personal/, which never travels with the template; this line only runs it.
 if [ -x "$PERMA/_personal/claude/install-personal.sh" ]; then
   # 9>&-: what this script starts and leaves running does not keep the lock.
-  PERMA_INSTALL_PARENT=1 bash "$PERMA/_personal/claude/install-personal.sh" 9>&-
+  PERMA_INSTALL_PARENT=$$ bash "$PERMA/_personal/claude/install-personal.sh" 9>&-
 fi
 
 if [ "$INSTALL_FAILED" -eq 0 ]; then
