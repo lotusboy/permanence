@@ -278,6 +278,140 @@ class WholeFiles(Scratch):
         self.assertEqual(dst.read_text(), BLOCK + "\nmy own text\na late line\n")
         self.assertEqual((self.home / "CLAUDE.md.perma-bak").read_text(), OLD + "a late line\n")
 
+    NOT_ROOT = unittest.skipIf(os.geteuid() == 0, "root can write everywhere")
+
+    def paths(self, link=False, text=OLD, mode=0o600):
+        """The block file, the file that holds its text and the backup's name; for a link, all three are new."""
+        dst, real = self.home / "CLAUDE.md", self.root / "dot/real.md"
+        real.parent.mkdir(exist_ok=True)
+        if link:
+            dst.symlink_to(real)
+        dst.write_text(text)
+        dst.chmod(mode)
+        return dst, real if link else dst, self.home / "CLAUDE.md.perma-bak"
+
+    def tool(self, name, before="", after=""):
+        """A stub that runs the real tool, with another program's work before or after it. $last: its last argument."""
+        self.stub(name, f'last="${{!#}}"\n{before}\n{shutil.which(name)} "$@"; rc=$?\n{after}\nexit $rc\n')
+
+    def test_a_text_cut_short_for_a_moment_never_reaches_the_good_backup(self):
+        for full in (OLD, "my own text\n"):
+            with self.subTest(full[:5]):
+                dst, _, bak = self.paths(text=full[:-6])
+                bak.write_text("a good backup\n")
+                once, log, whole = self.root / f"once{len(full)}", self.root / f"log{len(full)}", self.root / "whole"
+                whole.write_text(full)
+                self.tool("cp", after=f'[ -e "{once}" ] || {{ : > "{once}"; {shutil.which("cat")} "{whole}" > "{dst}"; }}')
+                self.tool("mv", after=f'[ "$last" != "{bak}" ] || {shutil.which("cat")} "{bak}" >> "{log}"')
+                self.merge()
+                self.assertEqual(log.read_text(), full, "a backup was made of a part")
+                self.assertEqual(dst.read_text(), BLOCK + "\nmy own text\n")
+
+    def test_a_file_that_appears_during_the_merge_is_kept(self):
+        dst = self.home / "CLAUDE.md"
+        self.tool("cat", after=f'[ -e "{dst}" ] || echo "my own text" > "{dst}"')
+        self.merge()
+        self.assertEqual(dst.read_text(), BLOCK + "\nmy own text\n")
+
+    def test_no_private_copy_can_be_read_by_others(self):
+        _, _, bak = self.paths(link=True)
+        bak.write_text("a good backup\n")
+        bak.chmod(0o600)
+        log = self.root / "log"
+        self.tool("cp", before=f'case "$last" in *.tmp.*) ls -ld "$last" | cut -c1-10 >> "{log}" ;; esac')
+        self.merge()
+        self.assertEqual(log.read_text().split(), ["-rw-------"] * 4)   # the old text, the backup twice, the new text
+
+    @NOT_ROOT
+    def test_a_write_protected_file_behind_a_link_stays(self):
+        dst, real, _ = self.paths(link=True, mode=0o444)
+        self.assertIn("is a link, and the file it points to could not be written", self.merge(1))
+        self.assertEqual((real.read_text(), stat.S_IMODE(real.stat().st_mode), dst.is_symlink()), (OLD, 0o444, True))
+
+    @NOT_ROOT
+    def test_a_write_protected_backup_stays_and_the_block_is_refreshed(self):
+        dst, _, bak = self.paths()
+        bak.write_text("a good backup\n")
+        bak.chmod(0o444)
+        self.merge()
+        self.assertEqual((dst.read_text(), bak.read_text()), (BLOCK + "\nmy own text\n", "a good backup\n"))
+
+    def test_a_first_backup_that_was_cut_short_does_not_stay(self):
+        dst, _, bak = self.paths(text=OLD + "x" * (1 << 20))   # over the file limit, which stands in for a full disk
+        self.assertIn("could not be backed up", self.merge(1))
+        self.assertFalse(bak.exists(), "a part of the text stands under the backup's name")
+        self.assertEqual(dst.stat().st_size, len(OLD) + (1 << 20))
+
+    def test_where_a_backup_cannot_be_renamed_it_is_written_in_place(self):
+        dst, _, bak = self.paths()
+        bak.write_text("a good backup\n")
+        self.tool("mv", before=f'[ "$last" != "{bak}" ] || exit 1')
+        self.merge()
+        self.assertEqual((dst.read_text(), bak.read_text()), (BLOCK + "\nmy own text\n", OLD))
+
+    def test_a_folder_at_the_backups_name_holds_one_copy(self):
+        dst, _, bak = self.paths()
+        bak.mkdir()
+        for _ in range(3):
+            self.merge()
+        self.assertEqual(os.listdir(bak), ["CLAUDE.md"])
+        self.assertEqual((bak / "CLAUDE.md").read_text(), dst.read_text())
+
+    def test_a_backup_that_cannot_be_made_stops_a_first_merge(self):
+        dst, _, bak = self.paths(text="my own text\n")
+        bak.symlink_to(self.root / "gone/backup")
+        self.assertIn("could not be backed up", self.merge(1))
+        self.assertEqual((dst.read_text(), bak.is_symlink()), ("my own text\n", True))
+
+    def test_a_new_text_that_was_cut_short_is_not_put_in_place(self):
+        for tool, full in (("awk", OLD), ("cat", "my own text\n")):
+            with self.subTest(tool):
+                dst, _, _ = self.paths(text=full)
+                self.stub(tool, "echo a part\nexit 2\n")
+                self.assertIn("WARN", self.merge(1))
+                self.assertEqual(dst.read_text(), full)
+
+    def test_a_folder_or_a_loop_of_links_at_the_name_is_left_alone(self):
+        dst = self.home / "CLAUDE.md"
+        dst.mkdir()
+        self.assertIn("WARN", self.merge(1))
+        self.assertEqual(os.listdir(dst), [])
+        dst.rmdir()
+        dst.symlink_to("CLAUDE.md")
+        self.assertIn("WARN", self.merge(1))
+        self.assertEqual(os.readlink(dst), "CLAUDE.md")
+
+    def test_where_the_mode_cannot_be_copied_the_file_behind_a_link_keeps_it(self):
+        _, real, _ = self.paths(link=True, mode=0o640)
+        self.tool("cp", before='case "$1 $2" in "-p "*.tmp.*) exit 1 ;; esac')
+        self.merge()
+        self.assertEqual((real.read_text(), stat.S_IMODE(real.stat().st_mode)), (BLOCK + "\nmy own text\n", 0o640))
+
+    def put(self, path, text, setup=""):
+        code = f"import os, sys\nsys.path.insert(0, sys.argv[1])\nimport safe_write\nos.umask(0o022)\n{setup}\n" \
+               f"safe_write.put(sys.argv[2], {text})\n"
+        p = self.start(sys.executable, "-B", "-c", code, RUNTIME / "lib", path)
+        return p.wait(30), self.said(p)
+
+    def test_the_settings_helper_keeps_the_text_private_and_the_file_whole(self):
+        folder = self.root / "set"
+        folder.mkdir()
+        f = folder / "f.json"
+        f.write_text("old")
+        f.chmod(0o600)
+        look = ("def look(tmp, *ids): print('mode', oct(os.stat(tmp).st_mode & 0o777))\nos.chown = look")
+        self.assertEqual(self.put(f, "'new'", look), (0, "mode 0o600\n"))
+        self.assertEqual(f.read_text(), "new")
+        rc, said = self.put(f, "'x' * (1 << 21)")   # over the file limit: a full disk
+        self.assertEqual((rc, f.read_text()), (1, "new"), said)
+        no = "def no(*names): raise OSError('refused')\nos.replace = no"
+        self.assertEqual(self.put(f, "'newer'", no), (0, ""))
+        self.assertEqual((f.read_text(), os.listdir(folder)), ("newer", ["f.json"]))
+        loop = self.root / "loop.json"
+        loop.symlink_to("loop.json")
+        self.assertEqual(self.put(loop, "'new'")[0], 1)
+        self.assertTrue(loop.is_symlink())
+
     def test_a_reader_of_a_linked_block_file_keeps_the_whole_old_text(self):
         (self.root / "dot").mkdir()
         real = self.root / "dot/real.md"
