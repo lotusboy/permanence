@@ -33,11 +33,11 @@ _perma_block_private() {  # _perma_block_private <file> <umask>
 }
 
 # The file that a link leads to in the end, or the name itself when it is no link. When that cannot be
-# worked out (a loop), the name as given: it is then written through the link, or refused, by the system.
+# worked out (a loop, no readlink), the name as given: it is then written through the link, or refused, by the system.
 _perma_block_real() {  # _perma_block_real <target-file>
   local f="$1" to n=0
   while [ -L "$f" ] && [ "$n" -lt 40 ]; do
-    to="$(readlink "$f")"
+    to="$(readlink "$f" 2>/dev/null)" || { f="$1"; break; }
     case "$to" in /*) f="$to" ;; *) f="$(dirname "$f")/$to" ;; esac
     n=$((n + 1))
   done
@@ -45,9 +45,11 @@ _perma_block_real() {  # _perma_block_real <target-file>
   printf '%s\n' "$f"
 }
 
-# True when the target is no longer what $was holds: another program wrote it since it was read.
+# True when the target is no longer what $was holds: another program wrote it since it was read. cksum comes with
+# the tools that the merge needs anyway; cmp does not, and a missing cmp read as a change. Where cksum cannot
+# answer, both answers are empty, and nothing is taken for a change.
 _perma_block_moved() {  # _perma_block_moved <target-file>
-  if [ -z "$was" ]; then [ -f "$1" ]; else [ "$was" != "$1" ] && ! cmp -s "$was" "$1"; fi
+  if [ -z "$was" ]; then [ -f "$1" ]; else [ "$was" != "$1" ] && [ "$(cksum < "$was")" != "$(cksum < "$1")" ]; fi 2>/dev/null
 }
 
 # Make $my, the private file for the new text: beside the real file, so that it can be renamed onto it, or
@@ -63,8 +65,33 @@ _perma_block_new() {  # _perma_block_new <target-file>; may set the caller's $re
   return 0
 }
 
+# Remove a private copy. cp -p gives it the file's ACL and, on macOS, its lock flag (Finder's "Locked"), so that
+# nobody else can read it; either can refuse the removal, so then they go first.
+_perma_block_drop() {  # _perma_block_drop <private file>
+  rm -f "$1" 2>/dev/null || { chflags 0 "$1"; chmod 600 "$1"; chmod -N "$1"; rm -f "$1"; } 2>/dev/null
+}
+
+# Copy $was to <target>.perma-bak. A backup that is there is replaced by one rename, once the new one is whole: a
+# full disk must not leave a part of it. It keeps its mode, as with a plain cp. Returns 1 when there is no new
+# backup, and 2 when the one that is there is write-protected and stays.
+_perma_block_backup() {  # _perma_block_backup <target-file>
+  local bak="$1.perma-bak" to new
+  if [ -f "$bak" ]; then
+    [ -w "$bak" ] || { cp "$was" "$bak" && return 0; return 2; }
+    to="$(_perma_block_real "$bak")"
+    if new="$(_perma_block_private "$to" 077)"; then
+      if ! { cp -p "$bak" "$new" && cp "$was" "$new"; } 2>/dev/null; then _perma_block_drop "$new"; return 1; fi
+      [ ! -L "$to" ] && mv -f "$new" "$to" 2>/dev/null && return 0
+      _perma_block_drop "$new"   # no rename here: written in place below, and there is room for it
+    fi
+    cp "$was" "$bak"
+  else
+    cp "$was" "$bak" || { [ -f "$bak" ] && [ ! -L "$bak" ] && rm -f "$bak"; return 1; }
+  fi
+}
+
 _perma_block_unwritten() {  # _perma_block_unwritten <target-file>
-  echo "  WARN — the new text of $1 could not be written (a folder that you cannot write to, or a full disk). Nothing was changed. Fix that, then re-run install.sh."
+  echo "  WARN — the new text of $1 could not be written (a folder that you cannot write to, or a full disk). $1 was left as it is. Fix that, then re-run install.sh."
 }
 
 # Put $my in place of the target, by one rename. Through a link the file that it points to is replaced, so
@@ -107,8 +134,8 @@ _perma_block_merge() {  # _perma_block_merge <target-file> <block-source-file>
   while [ "$tries" -lt 10 ]; do
     tries=$((tries + 1)) my="" was=""
     _perma_block_try "$dst" "$src"; rc=$?
-    [ -n "$my" ] && rm -f "$my"
-    [ -n "$was" ] && [ "$was" != "$dst" ] && rm -f "$was"
+    [ -n "$my" ] && _perma_block_drop "$my"
+    [ -n "$was" ] && [ "$was" != "$dst" ] && _perma_block_drop "$was"
     [ "$rc" -eq 3 ] || return "$rc"
   done
   echo "  WARN — $dst was changed by another program each time the block was being merged into it. Left as that program wrote it. Re-run install.sh when the other program is done."
@@ -124,7 +151,7 @@ _perma_block_try() {  # _perma_block_try <target-file> <block-source-file>
     # The owner's text is in this copy, so only the owner may read it until it has the file's own mode.
     was="$(_perma_block_private "$real" 077 || _perma_block_private "$dst" 077)"
     if [ -z "$was" ] || ! { cp -p "$dst" "$was" || cp "$dst" "$was"; } 2>/dev/null; then
-      [ -n "$was" ] && rm -f "$was"
+      [ -n "$was" ] && _perma_block_drop "$was"
       was="$dst"   # no copy can be made: the steps below then stop at what they cannot read or write
     fi
   fi
@@ -152,7 +179,8 @@ _perma_block_try() {  # _perma_block_try <target-file> <block-source-file>
       [ -n "${PERMA_ATTENTION_FILE:-}" ] && echo "$dst" >> "$PERMA_ATTENTION_FILE" 2>/dev/null
       return 1
     fi
-    if ! cp "$was" "$dst.perma-bak" && [ ! -e "$dst.perma-bak" ]; then
+    _perma_block_backup "$dst"
+    if [ $? -eq 1 ]; then
       echo "  WARN — $dst exists but could not be backed up before merging into it. Left COMPLETELY UNTOUCHED. Investigate the permission/read issue, then re-run install.sh."
       return 1
     fi
@@ -175,7 +203,7 @@ _perma_block_try() {  # _perma_block_try <target-file> <block-source-file>
     # review, 2026-09-14, Pass 2 CRITICAL finding.
     if [ -n "$was" ]; then
       _perma_block_moved "$dst" && return 3
-      if ! cp "$was" "$dst.perma-bak" 2>/dev/null; then
+      if ! _perma_block_backup "$dst" 2>/dev/null; then
         echo "  WARN — $dst exists but could not be backed up before merging into it. Left COMPLETELY UNTOUCHED. Investigate the permission/read issue, then re-run install.sh."
         return 1
       fi
