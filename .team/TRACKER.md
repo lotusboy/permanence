@@ -758,3 +758,5 @@ serves: an owner, or their AI tool, who follows a text of Permanence gets what i
 ground: "runtime/session-start.sh" "runtime/nightly-consolidate.sh" "runtime/schedule-task.sh" "runtime/update.sh" "runtime/commands/perma-consolidate-review.md" "docs/UPGRADE.md" "runtime/lib/install-skills.py" "runtime/lib/block-merge.sh" "runtime/tests/test_two_installs.py" "runtime/tests/test_skill_backup.py" "runtime/tests/test_consolidate_review_log_commit.py" "CHANGELOG.md" ".team/TRACKER.md"
 branch: fix/W25-installer-leftovers
 route: look-around (the door, 2026-12-31: 6 troubled work orders here in 14 days; an altitude trigger in W18, W16, W9 and W7)
+BASE: 639d581
+record folder: runs/2026-12-31-W25-step1-review, in the records worktree
