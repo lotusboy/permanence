@@ -785,3 +785,4 @@ result fix round 1 gates: unit exit 0, 15 of 15 files; the 3 new tests 10 of 10 
 found by the re-check, not fixed: RF1 (P3, older than W25): on a full disk the WARN that no backup could be made names permissions and the backup's place, not the disk (`runtime/lib/block-merge.sh:188` and 211). No text is lost; no known case.
 done: 2026-12-31. Review: 5 findings (1 P1, 2 P2, 2 P3), all fixed in fix round 1 and closed by its re-check, which found one more, logged above. The whole suite on c5a22c7: exit 0, 49 of 49 files. The Linux and Windows legs of `install-matrix` show their new checks on the pull request, the macOS leg on `main` after the merge.
 review: first, on 7438f66: F1 to F5 (findings.md). Re-check of fix round 1, on c5a22c7: F1 to F5 closed; 6 planted faults, 5 caught, 1 accepted with reach 0; new: RF1 (findings-fix1.md).
+pull request: https://github.com/lotusboy/permanence/pull/115
