@@ -4,6 +4,45 @@
 
 set -u
 PERMA="${PERMA_DIR:-$HOME/permanence}"
+
+# One install at a time in one home folder (W24): every step below writes files that another install writes too.
+# The system holds the lock, on file descriptor 9, which every program started below inherits. It frees the lock
+# when the last of them has ended, a wire that outlives a killed install.sh included. So there is no process id to
+# check, no age to judge and nothing to clean up. The lock is for the home folder, not for $PERMA: two Permanence
+# folders share one home. The file is empty and is never deleted: deleting it would let two installs each lock a
+# file of their own.
+LOCK="$HOME/.perma-install.lock"
+take_lock() {  # 0: this install has it; 1: another install has it; anything else: no lock can be had here
+  # Linux has flock; macOS and Git for Windows have perl. Each runs as a direct child, not in a subshell: the
+  # lock belongs to the open file that it shares with this shell, so it outlives them.
+  flock -n 9 2>/dev/null
+  local rc=$?
+  [ "$rc" -le 1 ] && return "$rc"
+  perl -e 'use Fcntl ":flock"; use Errno "EWOULDBLOCK"; open(my $f, ">&=", 9) or exit 2;
+    exit(flock($f, LOCK_EX | LOCK_NB) ? 0 : $! == EWOULDBLOCK ? 1 : 2)' 2>/dev/null
+}
+lock_rc=2
+# Only a plain file, or none yet. A named pipe at that name would hold the open for ever.
+if [ -f "$LOCK" ] || [ ! -e "$LOCK" ]; then
+  # For reading when it cannot be written, as after one install run by root.
+  { exec 9>>"$LOCK" || exec 9<"$LOCK"; } 2>/dev/null && { take_lock; lock_rc=$?; }
+fi
+# PERMA_INSTALL_PARENT: the owner's personal script, near the end, started this install.sh. The install that runs
+# that script has the lock and waits for this one, so this one does not wait for it.
+if [ "$lock_rc" -eq 1 ] && [ -z "${PERMA_INSTALL_PARENT:-}" ]; then
+  echo "Permanence install: another install is running in this home folder. Waiting for it to end, for 5 minutes at most ..."
+  tries=300   # one a second
+  while [ "$lock_rc" -eq 1 ] && [ "$tries" -gt 0 ]; do
+    sleep 1; tries=$((tries - 1))
+    take_lock; lock_rc=$?
+  done
+  if [ "$lock_rc" -eq 1 ]; then
+    echo "Permanence install: FAILED — the other install did not end within 5 minutes, so this one stopped and changed nothing. When the other one has ended, or you have closed it, re-run install.sh."
+    exit 1
+  fi
+fi
+[ "$lock_rc" -le 1 ] || echo "  install lock: none can be had here ($LOCK cannot be opened, or this system cannot lock it), so do not run two installs at the same moment. This one goes on."
+
 SHA=$(git -C "$PERMA" rev-parse --short HEAD 2>/dev/null || echo "unversioned")
 
 # Tracks whether a step that matters actually succeeded, so the final line can say so honestly.
@@ -157,7 +196,8 @@ fi
 # The owner's personal Claude config (skills, hooks, agents, a personal CLAUDE.md block), if this install
 # keeps one. It lives in _personal/, which never travels with the template; this line only runs it.
 if [ -x "$PERMA/_personal/claude/install-personal.sh" ]; then
-  bash "$PERMA/_personal/claude/install-personal.sh"
+  # 9>&-: what this script starts and leaves running does not keep the lock.
+  PERMA_INSTALL_PARENT=1 bash "$PERMA/_personal/claude/install-personal.sh" 9>&-
 fi
 
 if [ "$INSTALL_FAILED" -eq 0 ]; then
