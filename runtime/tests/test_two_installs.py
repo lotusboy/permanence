@@ -122,17 +122,57 @@ class OneAtATime(Scratch):
 
     def test_an_install_that_waited_long_enough_stops_and_says_what_to_do(self):
         self.stopped_install()
-        self.stub("sleep", "exit 0\n")   # 300 tries, with no second between them
+        self.stub("sleep", "exit 0\n")   # 90 tries, with no second between them
         b = self.install(stubs=True)
         self.assertEqual(b.wait(60), 1, self.said(b))
         last = self.said(b).splitlines()[-1]
         self.assertIn("FAILED", last)
         self.assertIn("re-run install.sh", last)
+        self.assertIn("for 90 seconds at most", self.said(b))
         self.assertFalse((self.home / ".claude").exists(), "it wrote something")
+
+    def test_the_wait_goes_by_the_clock_also_when_sleep_is_slow_or_missing(self):
+        script = self.perma / "runtime/install.sh"
+        text = script.read_text()
+        self.assertEqual(text.count("WAIT=90\n"), 1)
+        self.stopped_install()
+        script.write_text(text.replace("WAIT=90\n", "WAIT=3\n"))
+        for name, sleep in (("slow", f'echo >> "{self.root}/slow"; exec {shutil.which("sleep")} 2\n'),
+                            ("missing", "exit 127\n")):
+            with self.subTest(name):
+                self.stub("sleep", sleep)
+                begin = time.monotonic()
+                b = self.install(stubs=True)
+                self.assertEqual(b.wait(60), 1, self.said(b))
+                self.assertGreater(time.monotonic() - begin, 1.9)
+                self.assertLessEqual((self.root / "slow").read_text().count("\n"), 2)
+
+    def test_an_install_does_not_pass_the_lock_when_the_one_that_started_it_has_ended(self):
+        ended = subprocess.Popen(["true"])
+        ended.wait()
+        a = self.stopped_install()
+        b = self.install(PERMA_INSTALL_PARENT=str(ended.pid))
+        self.until(lambda: WAITS in self.said(b) or b.poll() is not None, "it neither waited nor ended")
+        self.assertIn(WAITS, self.said(b))
+        self.go()
+        self.assertEqual((a.wait(60), b.wait(60)), (0, 0), self.said(b))
+
+    def test_a_lock_file_that_can_only_be_read_still_keeps_a_second_install_waiting(self):
+        (self.home / ".perma-install.lock").touch(0o444)
+        a = self.stopped_install()
+        b = self.install()
+        self.until(lambda: WAITS in self.said(b) or b.poll() is not None, "it neither waited nor ended")
+        self.assertIn(WAITS, self.said(b))
+        self.go()
+        self.assertEqual((a.wait(60), b.wait(60)), (0, 0), self.said(b))
 
     def test_with_no_lock_to_be_had_one_line_says_so_and_the_install_goes_on(self):
         broken = "exit 69\n"
-        for name, make in (("a folder at its name", (self.home / ".perma-install.lock").mkdir),
+        lock = self.home / ".perma-install.lock"
+        self.stub("sleep", "exit 0\n")
+        for name, make in (("a folder at its name", lock.mkdir), ("a named pipe at its name", lambda: os.mkfifo(lock)),
+                           ("no perl, and a flock that ends with 1 for an error", lambda: (
+                               self.stub("perl", "exit 127\n"), self.stub("flock", "echo no locks here >&2\nexit 1\n"))),
                            ("tools that do not work", lambda: (self.stub("flock", broken), self.stub("perl", broken)))):
             with self.subTest(name):
                 make()
@@ -140,7 +180,7 @@ class OneAtATime(Scratch):
                 self.assertEqual(p.wait(60), 0, self.said(p))
                 self.assertEqual(self.said(p).count("install lock: none can be had here"), 1)
                 self.assertNotIn(WAITS, self.said(p))
-                shutil.rmtree(self.home / ".perma-install.lock", ignore_errors=True)
+                lock.rmdir() if lock.is_dir() else lock.unlink()
 
     def test_the_personal_script_may_install_and_what_it_leaves_running_holds_no_lock(self):
         script = self.perma / "_personal/claude/install-personal.sh"
@@ -156,13 +196,65 @@ class OneAtATime(Scratch):
 
 
 class WholeFiles(Scratch):
-    def merge(self):
+    def merge(self, rc=0):
         src = self.root / "block.md"
         src.write_text(BLOCK)
         p = self.start("bash", "-c", '. "$0" && _perma_block_merge "$1" "$2"', RUNTIME / "lib/block-merge.sh",
                        self.home / "CLAUDE.md", src, stubs=True)
-        self.assertEqual(p.wait(30), 0, self.said(p))
-        self.assertEqual([f for f in os.listdir(self.home) if ".tmp" in f], [], "a private copy was left")
+        self.assertEqual(p.wait(30), rc, self.said(p))
+        self.assertEqual([f for d in (self.home, self.root / "dot") if d.is_dir() for f in os.listdir(d) if ".tmp" in f],
+                         [], "a private copy was left")
+        return self.said(p)
+
+    def test_a_missing_small_tool_does_not_keep_the_block_out(self):
+        dst, real = self.home / "CLAUDE.md", self.root / "dot/real.md"
+        real.parent.mkdir()
+        for tool in ("cmp", "cksum", "readlink"):
+            for link in (False, True):
+                with self.subTest(tool, link=link):
+                    dst.unlink(missing_ok=True)
+                    if link:
+                        dst.symlink_to(real)
+                    dst.write_text("my own text\n")
+                    self.stub(tool, "echo not here >&2\nexit 127\n")
+                    self.assertEqual(self.merge(), "")
+                    self.assertEqual(dst.read_text(), BLOCK + "\nmy own text\n")
+                    self.assertEqual(dst.is_symlink(), link)
+            (self.bin / tool).unlink()
+
+    @unittest.skipUnless(sys.platform == "darwin", "the lock flag and this form of ACL are macOS's")
+    def test_a_locked_file_or_one_with_an_acl_leaves_no_private_copy(self):
+        dst, real = self.home / "CLAUDE.md", self.root / "dot/real.md"
+        real.parent.mkdir()
+        for link in (False, True):
+            for how, back, rc in ((["chflags", "uchg"], ["chflags", "nouchg"], 1),
+                                  (["chmod", "+a", "everyone deny delete"], ["chmod", "-N"], 0 if link else 1)):
+                with self.subTest(how[-1], link=link):
+                    f = real if link else dst
+                    f.write_text(OLD)
+                    if link:
+                        dst.symlink_to(real)
+                    subprocess.run(how + [str(f)], check=True)
+                    self.addCleanup(subprocess.run, back + [str(f)], stderr=subprocess.DEVNULL)
+                    said = self.merge(rc)
+                    self.assertEqual("WARN" in said, rc == 1, said)
+                    self.assertEqual(f.read_text(), OLD if rc else BLOCK + "\nmy own text\n")
+                    subprocess.run(back + [str(f)], check=True)
+                    dst.unlink()
+
+    def test_a_good_backup_is_not_replaced_by_a_part(self):
+        # The 1 MB limit on file size stands in for a full disk.
+        dst, bak = self.home / "CLAUDE.md", self.home / "CLAUDE.md.perma-bak"
+        dst.write_text(OLD + "x" * (1 << 20))
+        bak.write_text("a good backup\n")
+        said = self.merge(1)
+        self.assertIn("could not be backed up", said)
+        self.assertEqual(bak.read_text(), "a good backup\n")
+        self.assertEqual(dst.stat().st_size, len(OLD) + (1 << 20))
+        bak.chmod(0o640)
+        dst.write_text(OLD)
+        self.merge()
+        self.assertEqual((bak.read_text(), stat.S_IMODE(bak.stat().st_mode)), (OLD, 0o640))
 
     def test_a_second_merge_that_ends_inside_the_first_does_no_harm(self):
         dst = self.home / "CLAUDE.md"
