@@ -615,6 +615,38 @@ jobs:
           print("settings.json: hooks + permission OK, no team hook")
           PY
 
+      - name: Two installs at once - the second waits, a killed one frees the lock, both end right (W24)
+        # The unit tests run on Ubuntu only, so this is where the lock is shown to hold on Windows. The first
+        # install stands still in a personal script, which does not keep the lock when its install is killed.
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -e
+          ulimit -f 1024 || echo "no file-size limit on this system"
+          bad() { echo "FAILED: $1"; tail -n 20 "$RUNNER_TEMP"/two-*.out; exit 1; }
+          I="$PERMA_DIR/runtime/install.sh"; P="$PERMA_DIR/_personal/claude/install-personal.sh"; O="$RUNNER_TEMP/two"
+          echo "lock tool: $(command -v flock || command -v perl || echo none)"
+          mkdir -p "$(dirname "$P")"
+          printf '#!/bin/bash\n[ -e "%s-at" ] && exit 0\n: > "%s-at"\nexec sleep 120\n' "$O" "$O" > "$P"; chmod +x "$P"
+          bash "$I" > "$O-a.out" 2>&1 & A=$!
+          for _ in $(seq 60); do [ -e "$O-at" ] && break; sleep 1; done
+          [ -e "$O-at" ] || bad "the first install did not reach the personal script"
+          bash "$I" > "$O-b.out" 2>&1 & B=$!
+          for _ in $(seq 30); do grep -q "Waiting for it to end" "$O-b.out" && break; sleep 1; done
+          grep -q "Waiting for it to end" "$O-b.out" || bad "the second install did not wait: the lock does not hold here"
+          kill -9 "$A"; wait "$A" || true
+          wait "$B" || bad "the second install did not go on after the first was killed"
+          echo "a held lock kept the second install waiting, and was free after the first was killed: OK"
+          printf 'my own line\n' >> "$HOME/.claude/CLAUDE.md"
+          bash "$I" > "$O-c.out" 2>&1 & C=$!
+          bash "$I" > "$O-d.out" 2>&1 & D=$!
+          wait "$C" && wait "$D" || bad "one of two installs at once failed"
+          [ "$(grep -c 'perma:begin' "$HOME/.claude/CLAUDE.md")" = 1 ] && grep -qx "my own line" "$HOME/.claude/CLAUDE.md" || bad "CLAUDE.md"
+          python3 -c 'import json, sys; json.load(open(sys.argv[1]))["hooks"]' "$HOME/.claude/settings.json" || bad "settings.json"
+          [ ! -s "$HOME/.perma-install.lock" ] || bad "the lock file is not empty"
+          rm -rf "$PERMA_DIR/_personal/claude/install-personal.sh"
+          echo "two installs at once: both exit 0, one block, the owner's line kept: OK"
+
       - name: Verify Antigravity's detect correctly reports absent on a CI runner
         shell: bash
         run: |
