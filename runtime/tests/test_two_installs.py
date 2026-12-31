@@ -367,6 +367,31 @@ class WholeFiles(Scratch):
                 self.assertEqual([p.name for p in bak.rglob("*")], ["CLAUDE.md"])
                 self.assertEqual(dst.read_text(), text)
 
+    def test_a_link_to_a_folder_in_the_folder_at_the_backups_name_gets_no_copy(self):
+        for text in (OLD, "my own text\n"):
+            with self.subTest(text[:5]):
+                dst, _, bak = self.paths(text=text)
+                other = self.root / "dot/other"
+                if not bak.exists():
+                    other.mkdir()
+                    bak.mkdir()
+                    (bak / "CLAUDE.md").symlink_to(other)
+                for _ in range(2):
+                    said = self.merge(1)
+                    self.assertIn("could not be backed up", said)
+                    self.assertIn(f"{bak} (a folder there can be in the way)", said)
+                self.assertEqual((os.listdir(other), dst.read_text()), ([], text))
+
+    def test_where_cp_cannot_keep_a_mode_the_new_backup_is_private_before_the_text_is_in_it(self):
+        _, _, bak = self.paths()
+        bak.write_text("a good backup\n")
+        bak.chmod(0o600)
+        log = self.root / "log"
+        self.tool("cp", before=f'case "$1 $last" in "-p {bak}.tmp."*) chmod 644 "$last"; exit 1 ;; '
+                               f'*" {bak}.tmp."*) ls -ld "$last" | cut -c1-10 > "{log}" ;; esac')
+        self.merge()
+        self.assertEqual((log.read_text(), bak.read_text()), ("-rw-------\n", OLD))
+
     def test_where_cp_cannot_keep_a_mode_each_merge_still_makes_a_whole_and_private_backup(self):
         dst, _, bak = self.paths()
         for name, fails in (("always, at once", '[ "$1" != -p ] || exit 1'),

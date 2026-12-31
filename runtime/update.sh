@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # update.sh — the mechanical engine behind /perma-upgrade: tag-aware dry-run diff + conflict
 # detection, then (only with --apply) refresh Permanence's MACHINERY from the template repo.
-# Leaves your personal streams + registry + notes untouched, unless a stream's folder has the name of a
-# machinery path (see below).
+# Leaves your personal streams + registry + notes untouched, unless a stream is in one of the
+# machinery folders (see below).
 #
 # ONE-TIME SETUP: put your template git URL in ~/permanence/runtime/.update-source (already
 # pre-filled if you cloned the public template) — or export PERMA_UPDATE_SOURCE.

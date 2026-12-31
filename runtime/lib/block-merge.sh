@@ -185,7 +185,7 @@ _perma_block_try() {  # _perma_block_try <target-file> <block-source-file>
     fi
     _perma_block_backup "$dst"
     if [ $? -eq 1 ]; then
-      echo "  WARN — $dst exists but could not be backed up before merging into it. Left COMPLETELY UNTOUCHED. Investigate the permission/read issue, then re-run install.sh."
+      echo "  WARN — $dst exists but could not be backed up before merging into it. Left COMPLETELY UNTOUCHED. Investigate the permission/read issue, or what stands at $dst.perma-bak (a folder there can be in the way), then re-run install.sh."
       return 1
     fi
     # The block's path reaches awk through the environment, not `-v`: awk reads backslashes in a
@@ -208,7 +208,7 @@ _perma_block_try() {  # _perma_block_try <target-file> <block-source-file>
     if [ -n "$was" ]; then
       _perma_block_moved "$dst" && return 3
       if ! _perma_block_backup "$dst" 2>/dev/null; then
-        echo "  WARN — $dst exists but could not be backed up before merging into it. Left COMPLETELY UNTOUCHED. Investigate the permission/read issue, then re-run install.sh."
+        echo "  WARN — $dst exists but could not be backed up before merging into it. Left COMPLETELY UNTOUCHED. Investigate the permission/read issue, or what stands at $dst.perma-bak (a folder there can be in the way), then re-run install.sh."
         return 1
       fi
       if ! _perma_block_new "$dst" || ! { cat "$src"; echo; cat "$was"; } > "$my" 2>/dev/null; then
