@@ -838,6 +838,7 @@ result fix round 2 gates: unit exit 0, 17 of 17 files. The 3 test files 10 times
 result fix round 2 found, not fixed: G3, where the shared library was removed inside a merge commit, the installer names no command and says to copy the file from a new clone (no known install).
 done: 2027-01-01. Three reviews: 5 findings, then 4, then 2. Fixed and closed by a re-check: F1 to F5, G1, G2 and G4. Logged, not fixed: G3 (amendment 3 (d)), and H1 and H2 (W28). The whole suite on bba153b: exit 0, 49 of 49 files, on macOS. Linux and Windows show on the pull request.
 review: first, on 6f88a09: F1 to F5 (findings.md). Re-check of fix round 1, on aea1b60: F1 to F5 closed; new: G1 to G4 (findings-fix1.md). Re-check of fix round 2, on bba153b: G1, G2 and G4 closed; 3 planted faults, all caught; new: H1 and H2 (findings-fix2.md).
+pull request: https://github.com/lotusboy/permanence/pull/117
 
 ## W28: the upgrade script itself puts one file right, without losing a text
 
