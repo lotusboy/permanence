@@ -133,7 +133,19 @@ fi
 #    place that splices into someone else's file, so it carries the safety net there: refuse to
 #    touch a mismatched begin/end pair (writing through one would delete everything after it) and
 #    back up before any in-place replace.
-source "$PERMA/runtime/lib/block-merge.sh"
+if [ -f "$PERMA/runtime/lib/block-merge.sh" ]; then
+  source "$PERMA/runtime/lib/block-merge.sh"
+else
+  lib=runtime/lib/block-merge.sh
+  # Said once, here, for the wires of step 4 too: they load the same file, and go on to their later steps without it.
+  # The last commit that added or changed the file holds it, whether or not its removal is committed; HEAD may not.
+  at="$(git -C "$PERMA" -c log.showSignature=false log -1 --diff-filter=AM --format=%h -- "$lib" 2>/dev/null)"
+  if [ -n "$at" ]; then how="git -C \"$PERMA\" checkout $at -- $lib"
+  else how="copy it from a new clone of the Permanence template"; fi
+  echo "  standing instructions: FAILED — $PERMA/$lib is missing, so no AGENTS.md, CLAUDE.md or GEMINI.md got its Permanence block; none was touched. Get the file back ($how), then re-run install.sh."
+  INSTALL_FAILED=1
+  _perma_block_merge() { return 1; }
+fi
 AGENTS_BLOCK_SRC="$PERMA/runtime/agents-md-block.md"
 merge_agents_block() {  # merge_agents_block <target-file>
   local dst="$1"
