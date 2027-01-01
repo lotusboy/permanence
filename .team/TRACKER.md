@@ -836,4 +836,16 @@ result fix round 1 found, not fixed: the two heads in the dry run, "file(s) you 
 result fix round 2: G1, fb83fb3: the dry run's two ends print no command; one sentence says that there is nothing to do for the owner's own files and that `/perma-upgrade` can put right any other. The page has one rule for that, "Take the release's state for a file", named from phases 1, 3 and 5: open edits are committed first, other things in the way are moved, then the release's state. G2 went with the printed commands; the page quotes names. G4: the summary test holds two refused files. This replaces what fix round 1 says of the printed commands.
 result fix round 2 gates: unit exit 0, 17 of 17 files. The 3 test files 10 times each: 30 of 30. The page's own commands are run by two tests, for a file with an open edit, one that never arrived (a name with a quote, a space and a dollar sign) and one no longer shipped. Planted faults: 3, all caught, R10 among them. The 29 states again: no `--apply` differs from BASE. Suite: the PM's.
 result fix round 2 found, not fixed: G3, where the shared library was removed inside a merge commit, the installer names no command and says to copy the file from a new clone (no known install).
-done: 2027-01-01, built, with two fix rounds; the last re-check and the whole suite are still to come.
+done: 2027-01-01. Three reviews: 5 findings, then 4, then 2. Fixed and closed by a re-check: F1 to F5, G1, G2 and G4. Logged, not fixed: G3 (amendment 3 (d)), and H1 and H2 (W28). The whole suite on bba153b: exit 0, 49 of 49 files, on macOS. Linux and Windows show on the pull request.
+review: first, on 6f88a09: F1 to F5 (findings.md). Re-check of fix round 1, on aea1b60: F1 to F5 closed; new: G1 to G4 (findings-fix1.md). Re-check of fix round 2, on bba153b: G1, G2 and G4 closed; 3 planted faults, all caught; new: H1 and H2 (findings-fix2.md).
+
+## W28: the upgrade script itself puts one file right, without losing a text
+
+id: W28
+status: logged 2027-01-01 from the last re-check of W27, by the owner's decision of that day. Not started, and not yet a full work order: its fields are written when the owner takes it up.
+need: one listed file can be taken to the release's state without losing a text that git does not hold, and a tested script does it, not steps in a page that an AI tool follows by hand.
+evidence: on bba153b, in `runtime/commands/perma-upgrade.md`, "Take the release's state for a file". No known install for either.
+(a) H1 (P2), line 124, run twice, by the reviewer and by the PM: the release's file in a new folder never arrived, and a file of the owner's that git does not hold stands at that folder's name. `git status` on the file prints nothing on its normal output, so the page says to go on; `git checkout <release> -- <file>` then ends with exit 0 and the owner's file is gone. The page's older "Take theirs" step had the same gap.
+(b) H2 (P3), line 125, run by the reviewer: a text that was staged and then edited again. `git commit -- <file>` takes the file on disk, so the staged text is in no commit, and the owner is not told.
+(c) A remark, no finding: in phase 5, "One that is not never arrived or is an old text" is hard to read, and is not true for a file marked `D`, which the release no longer ships.
+layer: `runtime/update.sh`. It already finds what stands in the way of a file (`in_the_way`), and it uses that only for files that it writes itself. The page would call it, and lose its own steps.
