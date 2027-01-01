@@ -18,8 +18,9 @@ streams, never applied without your say-so (SPEC.md invariant 5).
 
 **Fixed: an upgrade check says when there is nothing left to do.** If you keep files of your own among the machinery
 (`runtime/.role`, say), or changed one of its files, the check always ended with "Re-run with --apply", also when you had
-the latest release. Now it lists your files and ends with "Already up to date". When only the recorded version is
-behind, it says that `--apply` records it.
+the latest release. Now it lists the files that differ and ends with "Already up to date". When only the recorded version
+is behind, it says that `--apply` records it. An upgrade from v1.3.0 or earlier can have left some of the release's files
+old or missing, and those are in that list too: the check now prints the commands that put such a file right.
 
 **Fixed: three rare cases in the installer.** (1) With a named pipe at `CLAUDE.md.perma-bak`, or as your `CLAUDE.md`
 (or `AGENTS.md`, `GEMINI.md`) itself, an install could wait for ever or replace the pipe; with a link to `/dev/null`
@@ -27,7 +28,8 @@ there, it went on with no backup or wrote nothing. Now it leaves your files as t
 that a file could not be backed up names a full disk too. (3) Without `runtime/lib/block-merge.sh`, the install says
 FAILED, names the way to get the file back, and ends with exit 1; it used to end as if all was well.
 
-Unless you see such a WARN or FAILED line, there is nothing for you to do.
+Unless you see such a WARN or FAILED line, or the check lists a file that is not your own doing, there is nothing for you
+to do.
 
 ## [1.17.33] — the consolidation review reaches your Permanence from any folder
 
