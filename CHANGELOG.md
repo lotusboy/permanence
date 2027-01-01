@@ -20,7 +20,7 @@ streams, never applied without your say-so (SPEC.md invariant 5).
 (`runtime/.role`, say), or changed one of its files, the check always ended with "Re-run with --apply", also when you had
 the latest release. Now it lists the files that differ and ends with "Already up to date". When only the recorded version
 is behind, it says that `--apply` records it. An upgrade from v1.3.0 or earlier can have left some of the release's files
-old or missing, and those are in that list too: the check now prints the commands that put such a file right.
+old or missing. Those are in that list too, and `/perma-upgrade` can now put such a file right.
 
 **Fixed: three rare cases in the installer.** (1) With a named pipe at `CLAUDE.md.perma-bak`, or as your `CLAUDE.md`
 (or `AGENTS.md`, `GEMINI.md`) itself, an install could wait for ever or replace the pipe; with a link to `/dev/null`
