@@ -4,6 +4,7 @@ S-18: the header said a dry run makes "no writes" and its last line said "nothin
 sets the _machinery remote and its push address, and fetches commits, the branch's ref and the tags. S-23:
 the header left docs/ and design/ out of the paths it touches. Standard library only; the fixture is shared
 with test_update_failures_reported."""
+import os
 import re
 import subprocess
 import unittest
@@ -69,7 +70,8 @@ class LastLineWithFilesOfTheOwners(UpgradeFixture):
     def assert_up_to_date(self, *listed):
         out, last = self.dry_run(*listed)
         self.assertTrue(last.startswith("Already up to date"), last)
-        self.assertIn("listed above are your own", last)
+        self.assertIn("leaves the files listed above as they are", last)
+        self.assertNotIn("your own", out)
         self.assertNotIn("Re-run", out)
         self.assertNotIn("CHANGELOG.md changed", out)
         self.assertNotIn("extra internal step", out)
@@ -138,6 +140,50 @@ class LastLineWithFilesOfTheOwners(UpgradeFixture):
         git(self.inst, "commit", "-qm", "owner: take theirs")
         out, last = self.dry_run(self.KEPT)
         self.assertIn("recorded version is v97.0.0. Re-run with --apply to record v97.0.1.", last)
+
+    OLD, NEVER_CAME, GONE = CUSTOMISED, "runtime/commands/new one.md", "runtime/commands/perma-help.md"
+
+    def left_behind(self):
+        """What an old update.sh could leave: the version says v97.0.1, and three files of it are not as it has them.
+        Nobody changed them here. The folder's name has a space."""
+        moved = self.inst.parent / "my install"
+        self.inst.rename(moved)
+        self.inst = moved
+        self.env["PERMA_DIR"] = str(moved)
+        (self.src / self.NEVER_CAME).write_text("new\n")
+        git(self.src, "rm", "-q", "--", self.GONE)
+        self.release("v97.0.1", self.OLD)
+        self.record("v97.0.1")
+
+    def put_right(self, out):
+        """Runs the commands that the dry run prints, for each listed file by its mark."""
+        remove, take = re.findall(r"git -C .*<file>.*", out)
+        self.assertIn(" rm ", remove)
+        self.assertIn("marked D", next(line for line in out.splitlines() if remove in line))
+        marks = re.findall(r"^  ([A-Z])\t(.*)$", out, re.M)
+        self.assertEqual(sorted(marks), sorted([("M", self.OLD), ("A", self.NEVER_CAME), ("D", self.GONE)]))
+        for mark, rel in marks:
+            command = (remove if mark == "D" else take).replace("<file>", rel)
+            subprocess.run(["bash", "-c", command], check=True, capture_output=True, env=dict(os.environ, **self.env))
+        git(self.inst, "commit", "-qm", "owner: as the release has it")
+        self.assertEqual(git(self.inst, "diff", "HEAD", "_machinery/main", "--", "runtime"), "")
+
+    def test_files_that_an_old_upgrade_left_behind_are_not_called_the_owners(self):
+        self.left_behind()
+        self.assert_up_to_date()
+        self.put_right(self.dry_run()[0])
+        self.assertEqual(self.dry_run()[1], "Already up to date.")
+
+    def test_the_same_with_the_version_behind(self):
+        self.left_behind()
+        self.release("v97.0.2")
+        out, last = self.dry_run()
+        self.assertIn("recorded version is v97.0.1. Re-run with --apply to record v97.0.2.", last)
+        self.assertNotIn("your own", out)
+        self.put_right(out)
+        code, said = self.apply()
+        self.assertEqual((code, self.recorded()), (0, "v97.0.2"), said)
+        self.assertEqual(self.dry_run()[1], "Already up to date.")
 
     # What stays: each of these passes at v1.17.33 too.
 

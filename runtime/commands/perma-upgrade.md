@@ -24,8 +24,11 @@ which files you added yourself (kept, never deleted), and whether `CHANGELOG.md`
 
 If it says "No update source set", tell the owner and point at `runtime/.update-source` (pre-filled on a
 fresh clone of the public template; only needs setting by hand on a private fork). If it says "Already up
-to date", say so plainly and stop — nothing else to do. The last line decides, even when files of the
-owner's own are listed above it.
+to date", say so plainly and stop — nothing else to do. The last line decides whether `--apply` is done,
+even when files are listed above it. But it does not say who made those files differ: show the owner the
+list, and ask whether each is their own addition, change or removal. One that they do not know as their own
+can have been left behind by an earlier upgrade: offer the release's state for it, with the commands that the dry run
+prints above its last line.
 
 ## Phase 2 — Orient
 
@@ -91,9 +94,9 @@ On go-ahead:
 1. Run `~/permanence/runtime/update.sh --apply` — it checks out the non-conflicted machinery paths,
    re-runs `install.sh`, commits the change, and writes `_meta/VERSION`.
 2. **Verify it actually finished — don't trust the printed "✅" alone.** Run
-   `~/permanence/runtime/update.sh` again (plain dry-run). If it says "Already up to date," the apply
-   genuinely completed: here too the last line decides, even when files of the owner's own are listed
-   above it. This closes a real gap: a release that adds a whole new tracked path can, on an
+   `~/permanence/runtime/update.sh` again (plain dry-run). If its last line says "Already up to
+   date," `--apply` is done. Files can still be listed above that line: put them to the owner as in
+   Phase 1, because one that they do not know as their own can be a file that never arrived, or an old text. This closes a real gap: a release that adds a whole new tracked path can, on an
    install whose currently-running `update.sh` predates that fix, report success while quietly leaving
    that new path undelivered, because the script decided "am I done?" using its own file list from
    *before* it updated itself — treat this verification as a standing step, not a one-time check.
