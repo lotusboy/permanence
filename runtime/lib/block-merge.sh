@@ -142,6 +142,7 @@ _perma_block_merge() {  # _perma_block_merge <target-file> <block-source-file>
   # keeps nothing. -e follows a link, so a link to a file that is not there yet goes on (W27).
   if [ -e "$dst" ] && [ ! -f "$dst" ] && [ ! -d "$dst" ]; then
     echo "  WARN — $dst is neither a file nor a folder (a named pipe or a device, say, or a link to one), so the Permanence block cannot go into it. It was left as it is. Replace it with a plain file, or remove it, then re-run install.sh."
+    [ -n "${PERMA_ATTENTION_FILE:-}" ] && echo "$dst" >> "$PERMA_ATTENTION_FILE" 2>/dev/null   # no block at all here
     return 1
   fi
   mkdir -p "$(dirname "$dst")"

@@ -3,6 +3,7 @@
 install run wrote an empty block and dropped both markers. A folder name with backslashes stands in
 for the Windows path here. Standard library only; a scratch folder."""
 import os
+import shutil
 import signal
 import socket
 import subprocess
@@ -178,11 +179,11 @@ class NoFileAtTheName(unittest.TestCase):
         (root / "home").mkdir()
         return root, root / "home" / "CLAUDE.md", root / "home" / "CLAUDE.md.perma-bak"
 
-    def merge(self, root, dst):
+    def merge(self, root, dst, env=None):
         """With a limit on time and on a file's size, for the whole process group: a pipe holds the cp, not bash."""
         p = subprocess.Popen(["bash", "-c", f'ulimit -f 1024; . "{LIB}" && _perma_block_merge "$1" "$2"', "_", str(dst),
                               str(root / "block.md")], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                             stderr=subprocess.STDOUT, text=True, start_new_session=True)
+                             stderr=subprocess.STDOUT, text=True, start_new_session=True, env=env)
         try:
             out = p.communicate(timeout=10)[0]
             return out, p.returncode
@@ -259,14 +260,29 @@ class NoFileAtTheName(unittest.TestCase):
         self.refused_backup(("link into no folder", "link to itself", "socket"))
 
     def test_a_link_to_a_file_that_is_not_there_yet_still_holds_the_backup(self):
-        """Holds what stays; it passes at v1.17.33 too."""
-        for text in (self.FIRST, self.AGAIN):
-            with self.subTest(text[:5]):
+        """Or the merge is refused: the system's cp decides, at v1.17.33 too. macOS's cp writes through such a link, and
+        GNU cp does not. The stand-in refuses as GNU cp does, so the refusal is run on every system."""
+        for text, cp_refuses in ((t, r) for t in (self.FIRST, self.AGAIN) for r in (False, True)):
+            with self.subTest(text[:5], cp_refuses=cp_refuses):
                 root, dst, bak = self.scratch()
                 dst.write_text(text)
                 self.at("link to no file yet", bak, root)
-                out, rc = self.merge(root, dst)
-                self.assertEqual((rc, out), (0, ""))
+                env = dict(os.environ)
+                if cp_refuses:
+                    (root / "bin").mkdir()
+                    (root / "bin" / "cp").write_text('#!/bin/bash\nfor last; do :; done\nif [ -L "$last" ] && [ ! -e "$last" ]; '
+                                                     'then echo "cp: not writing through dangling symlink" >&2; exit 1; fi\n'
+                                                     f'exec {shutil.which("cp")} "$@"\n')
+                    (root / "bin" / "cp").chmod(0o755)
+                    env["PATH"] = f"{root / 'bin'}{os.pathsep}{env['PATH']}"
+                before = self.things(root)
+                out, rc = self.merge(root, dst, env)
+                if cp_refuses or rc:
+                    self.assertEqual((rc, dst.read_text()), (1, text), out)
+                    self.assertIn("could not be backed up", out)
+                    self.assertEqual(self.things(root), before)
+                    continue
+                self.assertEqual(out, "")
                 self.assertEqual(dst.read_text(), BLOCK + "\nmy own text\n")
                 self.assertEqual(((root / "later").read_text(), bak.is_symlink()), (text, True))
 
