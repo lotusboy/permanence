@@ -23,8 +23,11 @@ which you customised but the template left alone (reported and kept as they are 
 which files you added yourself (kept, never deleted), and whether `CHANGELOG.md` changed in the range.
 
 If it says "No update source set", tell the owner and point at `runtime/.update-source` (pre-filled on a
-fresh clone of the public template; only needs setting by hand on a private fork). If it says "Already up
-to date", say so plainly and stop — nothing else to do.
+fresh clone of the public template; only needs setting by hand on a private fork). If its last line
+says "Already up to date", say so plainly and stop — nothing else to do. Files can still be listed above
+that line: show the list, and do not ask about each file. Where the owner names one that is not their own
+doing (an old `update.sh` can have left it behind), put it right as in "Take the release's state for a
+file", below.
 
 ## Phase 2 — Orient
 
@@ -38,7 +41,8 @@ For each file `update.sh` flagged as needing review (you and the template both c
 your recorded `_meta/VERSION` tag), what you have now (your customized version), and what the template
 wants it to become (the file at the latest tag). Ask, per file:
 
-- **Take theirs** — discard your customization, adopt the template's version.
+- **Take theirs** — discard your customization, adopt the template's version, as in "Take the release's state
+  for a file", below.
 - **Keep mine** — leave your version exactly as it is; skip this file this upgrade.
 - **I'll merge by hand** — you want both changes; don't touch the file, note it in the summary as needing
   manual reconciliation after the upgrade.
@@ -90,24 +94,40 @@ On go-ahead:
 1. Run `~/permanence/runtime/update.sh --apply` — it checks out the non-conflicted machinery paths,
    re-runs `install.sh`, commits the change, and writes `_meta/VERSION`.
 2. **Verify it actually finished — don't trust the printed "✅" alone.** Run
-   `~/permanence/runtime/update.sh` again (plain dry-run). If it says "Already up to date," the apply
-   genuinely completed. This closes a real gap: a release that adds a whole new tracked path can, on an
-   install whose currently-running `update.sh` predates that fix, report success while quietly leaving
-   that new path undelivered, because the script decided "am I done?" using its own file list from
-   *before* it updated itself — treat this verification as a standing step, not a one-time check.
+   `~/permanence/runtime/update.sh` again (plain dry-run). If its last line says "Already up to
+   date," `--apply` is done. Ask the owner whether each file listed above that line is their own doing. One
+   that is not never arrived or is an old text: put it right as in "Take the release's state for a file",
+   below. This closes a real gap: a release that adds a whole new tracked path can, on an install whose
+   currently-running `update.sh` predates that fix, report success while quietly leaving that new path
+   undelivered, because the script decided "am I done?" using its own file list from *before* it updated
+   itself — treat this verification as a standing step, not a one-time check.
    If the dry-run instead reports more changed files, one of two things is true, and the dry-run's own
    output tells you which: if it lists them as plain changes with no "⚠️ file(s) need review," run
    `--apply` once more — that finishes it. If it flags them as needing review instead, treat them exactly
    like any Phase 3 conflict (a brand-new file the owner never touched reads the same to `update.sh` as
    one they deliberately removed, so it asks rather than guessing): they were never applied on your
    original install, so "take theirs" is almost always the right call — negotiate quickly, then apply.
-3. For each "take theirs" conflict: check out that specific path from the latest tag and add it to the
+3. For each "take theirs" conflict: take the release's state for that file, as below, and add it to the
    same commit (or a clearly-labeled follow-up commit — never silently folded in with no trace).
 4. For each accepted migration-note edit: apply it to the relevant stream file(s), in a separate commit
    from the machinery update (a stream edit and a machinery refresh are different kinds of change and
    should be revertable independently).
 5. Anything the owner chose "keep mine" or "I'll merge by hand" on: leave untouched, and say so plainly in
    the close-out so it isn't forgotten.
+
+## Take the release's state for a file
+
+For a "take theirs" and for a listed file that is not the owner's doing. Never lose a text that git does not
+hold. Write the file's name in single quotes (a `'` inside it as `'\''`). `<release>` is what the dry run
+shows after `HEAD..`.
+
+1. Run `git -C ~/permanence status --short --ignored -- '<file>'`. If it prints nothing, go on. For an open edit
+   of a file that git holds, run `git -C ~/permanence commit -m 'my open edits' -- '<file>'`, and give the
+   owner the commit's id. Anything else of theirs at that name, or in its way (Phase 3), is moved first to a
+   place they choose: say where it went.
+2. For a file that the release holds: `git -C ~/permanence checkout <release> -- '<file>'`. For one that it no
+   longer ships (marked `D` in the dry run's list): `git -C ~/permanence rm -- '<file>'`.
+3. Commit it, then run `~/permanence/runtime/install.sh`, so that what is installed follows.
 
 ## Guardrails
 

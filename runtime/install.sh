@@ -65,8 +65,8 @@ SHA=$(git -C "$PERMA" rev-parse --short HEAD 2>/dev/null || echo "unversioned")
 INSTALL_FAILED=0
 
 # Collects standing-instruction files block-merge.sh refused to touch (a mismatched perma:begin/end
-# marker) — a deliberate soft warning, never a wire failure, but easy to miss scrolling past a long
-# install log otherwise. Exported so every binding's wire subprocess (a separate process) can
+# marker, or something that is neither a file nor a folder) — a deliberate soft warning, never a wire
+# failure, but easy to miss in a long install log otherwise. Exported so every binding's wire subprocess (a separate process) can
 # append to the same file as install.sh's own direct block-merge.sh calls (step 3 below).
 PERMA_ATTENTION_FILE="$(mktemp 2>/dev/null || echo "/tmp/.perma-attention-$$")"
 export PERMA_ATTENTION_FILE
@@ -133,7 +133,20 @@ fi
 #    place that splices into someone else's file, so it carries the safety net there: refuse to
 #    touch a mismatched begin/end pair (writing through one would delete everything after it) and
 #    back up before any in-place replace.
-source "$PERMA/runtime/lib/block-merge.sh"
+if [ -f "$PERMA/runtime/lib/block-merge.sh" ]; then
+  source "$PERMA/runtime/lib/block-merge.sh"
+else
+  lib=runtime/lib/block-merge.sh
+  # Said once, here, for the wires of step 4 too: they load the same file, and go on to their later steps without it.
+  # HEAD while it still holds the file; once the removal is committed, the parent of the commit that removed it.
+  at=HEAD; git -C "$PERMA" cat-file -e "HEAD:./$lib" 2>/dev/null \
+    || at="$(git -C "$PERMA" -c log.showSignature=false log -1 --diff-filter=D --format=%p -- "$lib" 2>/dev/null)"
+  if [ -n "$at" ]; then how="git -C \"$PERMA\" checkout $at -- $lib"
+  else how="copy it from a new clone of the Permanence template"; fi
+  echo "  standing instructions: FAILED — $PERMA/$lib is missing, so no AGENTS.md, CLAUDE.md or GEMINI.md got its Permanence block; none was touched. Get the file back ($how), then re-run install.sh."
+  INSTALL_FAILED=1
+  _perma_block_merge() { return 1; }
+fi
 AGENTS_BLOCK_SRC="$PERMA/runtime/agents-md-block.md"
 merge_agents_block() {  # merge_agents_block <target-file>
   local dst="$1"
@@ -186,7 +199,7 @@ echo "      $PERMA/runtime/shutdown-nudge.sh --install 17:00   (change the time,
 
 if [ -s "$PERMA_ATTENTION_FILE" ]; then
   n=$(wc -l < "$PERMA_ATTENTION_FILE" | tr -d ' ')
-  echo "  NEEDS ATTENTION: $n standing-instruction file(s) did not get the current Permanence block (a malformed perma:begin/end marker, or a link whose file could not be written) — see the WARN line(s) above for which file(s) and how to fix."
+  echo "  NEEDS ATTENTION: $n standing-instruction file(s) did not get the current Permanence block (a malformed perma:begin/end marker, a link whose file could not be written, or something at its name that is neither a file nor a folder) — see the WARN line(s) above for which file(s) and how to fix."
 fi
 
 case "$SCHEDULE_RC" in

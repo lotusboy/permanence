@@ -6,6 +6,7 @@ at a known point. Every process has a 1 MB limit on file size and a time limit, 
 them the old fault fills the disk. Standard library only; scratch folders."""
 import json
 import os
+import re
 import resource
 import shutil
 import signal
@@ -591,6 +592,79 @@ class WholeFiles(Scratch):
                 self.assertEqual(rc, 1, said)
                 self.assertRegex(said, r"FAILED — .*/safe_write\.py is missing")
                 self.assertFalse((self.home / name).exists())
+
+    def test_an_install_without_the_merge_library_says_so_once_and_still_does_every_other_step(self):
+        """W27: it was skipped with the shell's own message, and the install ended with exit 0."""
+        name = "runtime/lib/block-merge.sh"
+        self.perma = self.perma.rename(self.root / "my permanence")
+        lib, mine = self.perma / name, self.home / ".claude/CLAUDE.md"
+        for tool in (".local/bin/devin", ".gemini/antigravity-cli"):      # so that each of the three wires runs
+            (self.home / tool).parent.mkdir(parents=True)
+            (self.home / tool).touch(0o755)
+        mine.parent.mkdir()
+        mine.write_text("my own text\n")
+        whole = lib.read_text()
+        git = ["git", "-C", str(self.perma), "-c", "user.email=ci@example.com", "-c", "user.name=CI"]
+
+        def install_without_it():
+            for made in (*SETTINGS.values(), ".config/devin/skills", ".gemini/config/skills"):
+                shutil.rmtree(self.home / made) if (self.home / made).is_dir() else (self.home / made).unlink(missing_ok=True)
+            p = self.install()
+            rc, said = p.wait(60), self.said(p)
+            failed = [line for line in said.splitlines() if "FAILED" in line]
+            self.assertEqual((rc, len(failed)), (1, 2), said)             # this line, and the summary at the end
+            self.assertIn(f"FAILED — {lib} is missing", failed[0])
+            for block in ("AGENTS.md", "CLAUDE.md", "GEMINI.md"):
+                self.assertIn(block, failed[0])
+            self.assertTrue(said.splitlines()[-1].startswith("done, WITH FAILURES"), said)
+            self.assertNotRegex(said, r"/install\.sh: line \d+:")          # no message of the shell's from here
+            self.assertNotIn("block refreshed", said)
+            self.assertEqual(mine.read_text(), "my own text\n")
+            self.assertFalse((self.home / ".config/agents/AGENTS.md").exists())
+            for made in (*SETTINGS.values(), ".config/devin/skills", ".gemini/config/skills"):
+                self.assertTrue((self.home / made).exists(), f"a later step did not run: {made}\n{said}")
+            return failed[0]
+
+        lib.unlink()
+        self.assertIn("copy it from a new clone", install_without_it())   # no history here, so no command to name
+        lib.write_text(whole)
+        subprocess.run(["git", "init", "-q", str(self.perma)], check=True)
+        # Signed commits, and an owner whose git shows signatures in a log: those lines are no commit's name.
+        self.stub("gpg-stub", 'echo "[GNUPG:] SIG_CREATED D 1 8 00 0 0" >&2\ncase "$*" in *--verify*) echo "gpg: shown" >&2; '
+                              'echo "[GNUPG:] GOODSIG 0 CI" ;; *) cat > /dev/null; echo "-----BEGIN PGP SIGNATURE-----"; '
+                              'echo; echo "-----END PGP SIGNATURE-----" ;; esac\n')
+        lib.write_text("# the library as it was added\n")
+        subprocess.run(git + ["add", "-f", "runtime"], check=True)
+        for key, value in (("gpg.program", str(self.bin / "gpg-stub")), ("commit.gpgsign", "true"), ("log.showSignature", "true")):
+            subprocess.run(git + ["config", key, value], check=True)
+        subprocess.run(git + ["commit", "-qm", "first"], check=True)
+        lib.write_text(whole)
+        subprocess.run(git + ["commit", "-qam", "changed"], check=True)
+        for committed in (False, True):
+            with self.subTest(committed=committed):
+                lib.unlink()
+                if committed:
+                    subprocess.run(git + ["commit", "-qam", "gone"], check=True)
+                command = re.search(r"Get the file back \((git .*)\), then", install_without_it())[1]
+                self.assertEqual(" HEAD " in command, not committed, command)
+                subprocess.run(["bash", "-c", command], check=True)
+                self.assertEqual(lib.read_text(), whole)
+        p = self.install()
+        self.assertEqual(p.wait(60), 0, self.said(p))
+        self.assertTrue(mine.read_text().startswith("<!-- perma:begin"))
+
+    def test_the_summary_names_a_target_that_is_neither_a_file_nor_a_folder(self):
+        target = self.home / ".claude/CLAUDE.md"
+        other = self.home / ".config/agents/AGENTS.md"
+        for path in (other, target):                           # one met by install.sh, one by a wire
+            path.parent.mkdir(parents=True)
+            os.mkfifo(path)
+        p = self.install()
+        self.assertEqual(p.wait(60), 0, self.said(p))
+        summary = next((line for line in self.said(p).splitlines() if "NEEDS ATTENTION" in line), "")
+        self.assertIn("NEEDS ATTENTION: 2 standing-instruction file(s)", summary)
+        self.assertIn("neither a file nor a folder", summary)
+        self.assertTrue(target.is_fifo())
 
     @unittest.skipIf(os.geteuid() == 0, "root can write everywhere")
     def test_where_no_rename_can_be_made_the_file_is_written_or_refused_as_before(self):
