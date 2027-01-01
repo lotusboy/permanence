@@ -24,7 +24,8 @@ which files you added yourself (kept, never deleted), and whether `CHANGELOG.md`
 
 If it says "No update source set", tell the owner and point at `runtime/.update-source` (pre-filled on a
 fresh clone of the public template; only needs setting by hand on a private fork). If it says "Already up
-to date", say so plainly and stop — nothing else to do.
+to date", say so plainly and stop — nothing else to do. The last line decides, even when files of the
+owner's own are listed above it.
 
 ## Phase 2 — Orient
 
@@ -91,7 +92,8 @@ On go-ahead:
    re-runs `install.sh`, commits the change, and writes `_meta/VERSION`.
 2. **Verify it actually finished — don't trust the printed "✅" alone.** Run
    `~/permanence/runtime/update.sh` again (plain dry-run). If it says "Already up to date," the apply
-   genuinely completed. This closes a real gap: a release that adds a whole new tracked path can, on an
+   genuinely completed: here too the last line decides, even when files of the owner's own are listed
+   above it. This closes a real gap: a release that adds a whole new tracked path can, on an
    install whose currently-running `update.sh` predates that fix, report success while quietly leaving
    that new path undelivered, because the script decided "am I done?" using its own file list from
    *before* it updated itself — treat this verification as a standing step, not a one-time check.

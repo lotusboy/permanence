@@ -615,6 +615,32 @@ if [ "${#CONFLICTS[@]}" -gt 0 ]; then
   printf '  %s\n' "${CONFLICTS[@]}"
 fi
 
+# --- apply: only files the template changed and you did not; conflicts wait for /perma-upgrade, YOURS stay put ---
+APPLY_FILES=()
+for f in "${CHANGED_FILES[@]:-}"; do
+  [ -n "$f" ] || continue
+  conflicted=false
+  for c in "${CONFLICTS[@]:-}" "${YOURS_FILES[@]:-}"; do
+    [ -n "$c" ] && [ "$c" = "$f" ] && { conflicted=true; break; }
+  done
+  $conflicted || APPLY_FILES+=("$f")
+done
+
+# A dry run that found files of yours only: nothing to apply, to remove or to review. So --apply has at most the version
+# left to record, and that is what the last line says (W27). It stands before the two notes below: in these states the
+# release changes neither CHANGELOG.md nor this script. A full commit id passes as a known ref in the check further up
+# although this clone does not have the commit, so is_version asks again.
+if [ "$MODE" = "dry-run" ] && is_version "$CURRENT" \
+   && [ $((${#APPLY_FILES[@]} + ${#DELETED_FILES[@]} + ${#CONFLICTS[@]})) -eq 0 ]; then
+  echo ""
+  if [ "$CURRENT" = "${LATEST_TAG:-$TARGET}" ]; then
+    echo "Already up to date — the files listed above are your own, and --apply leaves them as they are."
+  else
+    echo "No file is left to bring in — the files listed above are your own — but the recorded version is $CURRENT. Re-run with --apply to record ${LATEST_TAG:-$TARGET}."
+  fi
+  exit 0
+fi
+
 if git -C "$PERMA" diff --name-only HEAD "$TARGET" -- CHANGELOG.md 2>/dev/null | grep -q .; then
   echo ""
   echo "📋 CHANGELOG.md changed in this range — check it for a Migration notes section before applying."
@@ -652,17 +678,6 @@ chmod_applied_scripts() {  # chmod_applied_scripts <path>...
     fi
   done
 }
-
-# --- apply: only files the template changed and you did not; conflicts wait for /perma-upgrade, YOURS stay put ---
-APPLY_FILES=()
-for f in "${CHANGED_FILES[@]:-}"; do
-  [ -n "$f" ] || continue
-  conflicted=false
-  for c in "${CONFLICTS[@]:-}" "${YOURS_FILES[@]:-}"; do
-    [ -n "$c" ] && [ "$c" = "$f" ] && { conflicted=true; break; }
-  done
-  $conflicted || APPLY_FILES+=("$f")
-done
 
 # Guard the expansion itself, not just its contents: bash 3.2 (still macOS's /bin/bash) raises
 # "unbound variable" under set -u on "${arr[@]}" when arr is a DECLARED-BUT-EMPTY array — not a
