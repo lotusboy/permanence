@@ -3,6 +3,8 @@
 install run wrote an empty block and dropped both markers. A folder name with backslashes stands in
 for the Windows path here. Standard library only; a scratch folder."""
 import os
+import signal
+import socket
 import subprocess
 import tempfile
 import unittest
@@ -160,6 +162,113 @@ class StrayEndMarker(unittest.TestCase):
             self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
             self.assertEqual(self.dst.read_text(), BLOCK + "\nmy own text\n")
             self.assertEqual(self.attention.read_text(), "")
+
+
+@unittest.skipUnless(hasattr(os, "mkfifo"), "no named pipe here")
+class NoFileAtTheName(unittest.TestCase):
+    """W27: a named pipe or a device at the backup's name, or as the target itself. A pipe held the merge for ever,
+    /dev/null took the backup and kept nothing, and a pipe as the target was replaced without a word."""
+    FIRST, AGAIN = "my own text\n", "<!-- perma:begin -->\nold\n<!-- perma:end -->\n\nmy own text\n"
+
+    def scratch(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(os.path.realpath(tmp.name))
+        (root / "block.md").write_text(BLOCK)
+        (root / "home").mkdir()
+        return root, root / "home" / "CLAUDE.md", root / "home" / "CLAUDE.md.perma-bak"
+
+    def merge(self, root, dst):
+        """With a limit on time and on a file's size, for the whole process group: a pipe holds the cp, not bash."""
+        p = subprocess.Popen(["bash", "-c", f'ulimit -f 1024; . "{LIB}" && _perma_block_merge "$1" "$2"', "_", str(dst),
+                              str(root / "block.md")], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, text=True, start_new_session=True)
+        try:
+            out = p.communicate(timeout=10)[0]
+            return out, p.returncode
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, signal.SIGKILL)
+            p.communicate()
+            self.fail("the merge did not end")
+
+    def at(self, kind, path, root):
+        """Put something at the path."""
+        if kind == "pipe":
+            os.mkfifo(path)
+        elif kind == "link to a pipe":
+            os.mkfifo(root / "pipe")
+            path.symlink_to(root / "pipe")
+        elif kind == "link to /dev/null":
+            path.symlink_to("/dev/null")
+        elif kind == "pipe in a folder":
+            path.mkdir()
+            os.mkfifo(path / "CLAUDE.md")
+        elif kind == "socket":
+            here = os.getcwd()
+            os.chdir(path.parent)                              # a socket's whole path may not be long
+            try:
+                with socket.socket(socket.AF_UNIX) as s:
+                    s.bind(path.name)
+            finally:
+                os.chdir(here)
+        elif kind == "link to no file yet":
+            path.symlink_to(root / "later")
+        elif kind == "link into no folder":
+            path.symlink_to(root / "gone" / "later")
+        elif kind == "link to itself":
+            path.symlink_to(path.name)
+
+    def things(self, root):
+        """Every name under the folder, with its kind, its number and what a link holds."""
+        return sorted((str(p), p.lstat().st_mode, p.lstat().st_ino, os.readlink(p) if p.is_symlink() else "")
+                      for p in root.rglob("*"))
+
+    def refused_backup(self, kinds):
+        for kind in kinds:
+            said = set()
+            for text in (self.FIRST, self.AGAIN):
+                with self.subTest(kind, text=text[:5]):
+                    root, dst, bak = self.scratch()
+                    dst.write_text(text)
+                    self.at(kind, bak, root)
+                    before = self.things(root)
+                    out, rc = self.merge(root, dst)
+                    self.assertEqual((rc, dst.read_text()), (1, text), out)
+                    self.assertEqual(self.things(root), before)            # no private copy, and the same things
+                    for words in ("WARN", "could not be backed up", "permission", "full disk", f"what stands at {bak} "):
+                        self.assertIn(words, out)
+                    said.add(out[out.index("WARN"):].replace(str(root), ""))
+            self.assertEqual(len(said), 1, said)                           # one text, with a block and without
+
+    def test_what_cannot_hold_a_backup_is_refused_at_once(self):
+        self.refused_backup(("pipe", "link to a pipe", "pipe in a folder", "link to /dev/null"))
+
+    def test_a_target_that_cannot_hold_a_text_is_left_as_it_is(self):
+        for kind in ("pipe", "link to a pipe", "link to /dev/null", "socket"):
+            with self.subTest(kind):
+                root, dst, _ = self.scratch()
+                self.at(kind, dst, root)
+                before = self.things(root)
+                out, rc = self.merge(root, dst)
+                self.assertEqual(rc, 1, out)
+                self.assertRegex(out, r"WARN — .*/CLAUDE\.md is neither a file nor a folder")
+                self.assertEqual(self.things(root), before)
+
+    def test_what_was_refused_before_still_is(self):
+        """Passes at v1.17.33 too, but for the words on a full disk."""
+        self.refused_backup(("link into no folder", "link to itself", "socket"))
+
+    def test_a_link_to_a_file_that_is_not_there_yet_still_holds_the_backup(self):
+        """Holds what stays; it passes at v1.17.33 too."""
+        for text in (self.FIRST, self.AGAIN):
+            with self.subTest(text[:5]):
+                root, dst, bak = self.scratch()
+                dst.write_text(text)
+                self.at("link to no file yet", bak, root)
+                out, rc = self.merge(root, dst)
+                self.assertEqual((rc, out), (0, ""))
+                self.assertEqual(dst.read_text(), BLOCK + "\nmy own text\n")
+                self.assertEqual(((root / "later").read_text(), bak.is_symlink()), (text, True))
 
 
 if __name__ == "__main__":

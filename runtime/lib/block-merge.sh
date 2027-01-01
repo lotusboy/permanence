@@ -78,7 +78,9 @@ _perma_block_drop() {  # _perma_block_drop <private file>
 _perma_block_backup() {  # _perma_block_backup <target-file>
   local bak="$1.perma-bak" to new
   [ -d "$bak" ] && bak="$bak/${1##*/}"   # a folder there: one copy inside it, under the file's own name
-  [ -d "$bak" ] && return 1              # a folder in that folder too: no place for a backup (W25)
+  # A folder in that folder too (W25), or a named pipe, a device or a socket (W27): no place for a backup. A pipe
+  # holds the copy for ever, and /dev/null takes it and keeps nothing. A link to a file that is not there yet passes.
+  [ -e "$bak" ] && [ ! -f "$bak" ] && return 1
   if [ -f "$bak" ]; then
     [ -w "$bak" ] || { cp "$was" "$bak" && return 0; return 2; }
     to="$(_perma_block_real "$bak")"
@@ -92,6 +94,10 @@ _perma_block_backup() {  # _perma_block_backup <target-file>
   else
     cp "$was" "$bak" || { [ -f "$bak" ] && [ ! -L "$bak" ] && rm -f "$bak"; return 1; }
   fi
+}
+
+_perma_block_unsaved() {  # _perma_block_unsaved <target-file>
+  echo "  WARN — $1 exists but could not be backed up before merging into it. Left COMPLETELY UNTOUCHED. Investigate the permission/read issue, a full disk, or what stands at $1.perma-bak (a folder there can be in the way), then re-run install.sh."
 }
 
 _perma_block_unwritten() {  # _perma_block_unwritten <target-file>
@@ -130,6 +136,12 @@ _perma_block_merge() {  # _perma_block_merge <target-file> <block-source-file>
   local dst="$1" src="$2" my was tries=0 rc
   if [ ! -f "$src" ]; then
     echo "  WARN — block source file $src is missing; $dst was NOT touched. This usually means a stale/partial Permanence checkout — re-run runtime/update.sh or re-clone."
+    return 1
+  fi
+  # Before anything opens it: a named pipe holds every reader and writer for ever, and /dev/null takes the text and
+  # keeps nothing. -e follows a link, so a link to a file that is not there yet goes on (W27).
+  if [ -e "$dst" ] && [ ! -f "$dst" ] && [ ! -d "$dst" ]; then
+    echo "  WARN — $dst is neither a file nor a folder (a named pipe or a device, say, or a link to one), so the Permanence block cannot go into it. It was left as it is. Replace it with a plain file, or remove it, then re-run install.sh."
     return 1
   fi
   mkdir -p "$(dirname "$dst")"
@@ -185,7 +197,7 @@ _perma_block_try() {  # _perma_block_try <target-file> <block-source-file>
     fi
     _perma_block_backup "$dst"
     if [ $? -eq 1 ]; then
-      echo "  WARN — $dst exists but could not be backed up before merging into it. Left COMPLETELY UNTOUCHED. Investigate the permission/read issue, or what stands at $dst.perma-bak (a folder there can be in the way), then re-run install.sh."
+      _perma_block_unsaved "$dst"
       return 1
     fi
     # The block's path reaches awk through the environment, not `-v`: awk reads backslashes in a
@@ -208,7 +220,7 @@ _perma_block_try() {  # _perma_block_try <target-file> <block-source-file>
     if [ -n "$was" ]; then
       _perma_block_moved "$dst" && return 3
       if ! _perma_block_backup "$dst" 2>/dev/null; then
-        echo "  WARN — $dst exists but could not be backed up before merging into it. Left COMPLETELY UNTOUCHED. Investigate the permission/read issue, or what stands at $dst.perma-bak (a folder there can be in the way), then re-run install.sh."
+        _perma_block_unsaved "$dst"
         return 1
       fi
       if ! _perma_block_new "$dst" || ! { cat "$src"; echo; cat "$was"; } > "$my" 2>/dev/null; then
