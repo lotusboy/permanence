@@ -14,7 +14,7 @@ expected shape). No section = nothing for your streams to do; `/perma-upgrade` j
 refreshes machinery as usual. Migration notes are read and *proposed* against your
 streams, never applied without your say-so (SPEC.md invariant 5).
 
-## [Unreleased]
+## [1.17.34] — an upgrade check says when there is nothing left to do
 
 **Fixed: an upgrade check says when there is nothing left to do.** If you keep files of your own among the machinery
 (`runtime/.role`, say), or changed one of its files, the check always ended with "Re-run with --apply", also when you had
