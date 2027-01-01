@@ -626,24 +626,19 @@ for f in "${CHANGED_FILES[@]:-}"; do
   $conflicted || APPLY_FILES+=("$f")
 done
 
-# A dry run with files listed, but none to apply, to remove or to review. So --apply has at most the version left to
-# record, and that is what the last line says (W27). Who made the listed files differ is not known here: you, or an
-# upgrade by an old update.sh that left a file of the release behind, old or missing. So the lines above the last one
-# say how to get to the release's state for one that is not your doing. It stands before the two notes below: in these states the
-# release changes neither CHANGELOG.md nor this script. A full commit id passes as a known ref in the check further up
-# although this clone does not have the commit, so is_version asks again.
+# A dry run with files listed, but none to apply, to remove or to review: --apply has at most the version left to
+# record, and the last line says so (W27). Who made the files differ is not known here: you, or an old update.sh that
+# left a file of the release behind. Putting such a file right is /perma-upgrade's job. This stands before the two
+# notes below: here the release changes neither CHANGELOG.md nor this script. A full commit id passes as a known ref
+# further up although this clone does not have the commit, so is_version asks again.
 if [ "$MODE" = "dry-run" ] && is_version "$CURRENT" \
    && [ $((${#APPLY_FILES[@]} + ${#DELETED_FILES[@]} + ${#CONFLICTS[@]})) -eq 0 ]; then
   echo ""
-  echo "If you did not add, change or remove one of these files yourself, an earlier upgrade can have left it behind, old or missing. To have it as the release has it:"
-  echo "  marked D (the release does not hold it):  git -C \"$PERMA\" rm -- \"<file>\""
-  echo "  any other mark:  git -C \"$PERMA\" checkout ${LATEST_TAG:-$TARGET} -- \"<file>\""
-  echo "Then commit it, and run \"$PERMA/runtime/install.sh\"."
-  echo ""
+  stay="The files listed above stay as they are: for your own there is nothing to do, and /perma-upgrade can put right any that is not your doing."
   if [ "$CURRENT" = "${LATEST_TAG:-$TARGET}" ]; then
-    echo "Already up to date — --apply has no file left to bring in, and leaves the files listed above as they are."
+    echo "Already up to date. $stay"
   else
-    echo "--apply has no file left to bring in, and leaves the files listed above as they are, but the recorded version is $CURRENT. Re-run with --apply to record ${LATEST_TAG:-$TARGET}."
+    echo "No file is left to bring in. $stay But the recorded version is $CURRENT. Re-run with --apply to record ${LATEST_TAG:-$TARGET}."
   fi
   exit 0
 fi

@@ -6,6 +6,7 @@ the header left docs/ and design/ out of the paths it touches. Standard library 
 with test_update_failures_reported."""
 import os
 import re
+import shlex
 import subprocess
 import unittest
 
@@ -67,11 +68,15 @@ class LastLineWithFilesOfTheOwners(UpgradeFixture):
             self.assertIn(f"\n  {rel}\n", p.stdout)
         return p.stdout, p.stdout.splitlines()[-1]
 
+    def assert_true_whoever_did_it(self, out, last):
+        """It calls no file the owner's as a fact, names /perma-upgrade, and prints no command that changes a file."""
+        self.assertIn("for your own there is nothing to do, and /perma-upgrade can put right any that is not your doing", last)
+        self.assertNotRegex(out, r"are your own|\bgit (-C|checkout|rm|restore)\b")
+
     def assert_up_to_date(self, *listed):
         out, last = self.dry_run(*listed)
         self.assertTrue(last.startswith("Already up to date"), last)
-        self.assertIn("leaves the files listed above as they are", last)
-        self.assertNotIn("your own", out)
+        self.assert_true_whoever_did_it(out, last)
         self.assertNotIn("Re-run", out)
         self.assertNotIn("CHANGELOG.md changed", out)
         self.assertNotIn("extra internal step", out)
@@ -141,7 +146,7 @@ class LastLineWithFilesOfTheOwners(UpgradeFixture):
         out, last = self.dry_run(self.KEPT)
         self.assertIn("recorded version is v97.0.0. Re-run with --apply to record v97.0.1.", last)
 
-    OLD, NEVER_CAME, GONE = CUSTOMISED, "runtime/commands/new one.md", "runtime/commands/perma-help.md"
+    OLD, NEVER_CAME, GONE = CUSTOMISED, "runtime/commands/it's a $new one.md", "runtime/commands/perma-help.md"
 
     def left_behind(self):
         """What an old update.sh could leave: the version says v97.0.1, and three files of it are not as it has them.
@@ -156,15 +161,25 @@ class LastLineWithFilesOfTheOwners(UpgradeFixture):
         self.record("v97.0.1")
 
     def put_right(self, out):
-        """Runs the commands that the dry run prints, for each listed file by its mark."""
-        remove, take = re.findall(r"git -C .*<file>.*", out)
-        self.assertIn(" rm ", remove)
-        self.assertIn("marked D", next(line for line in out.splitlines() if remove in line))
+        """Runs the page's own commands for each listed file. One of the files has an open edit: git keeps its text."""
+        page = (ROOT / "runtime/commands/perma-upgrade.md").read_text().split("## Take the release's state for a file")[1]
+        commands = re.findall(r"`(git -C ~/permanence [^`]*'<file>')`", page)
+        self.assertEqual([c.split()[3] for c in commands], ["status", "commit", "checkout", "rm"])
         marks = re.findall(r"^  ([A-Z])\t(.*)$", out, re.M)
         self.assertEqual(sorted(marks), sorted([("M", self.OLD), ("A", self.NEVER_CAME), ("D", self.GONE)]))
+        release = re.search(r"\(HEAD\.\.(.*)\):", out)[1]
+
+        def run(command, rel):
+            command = command.replace("~/permanence", shlex.quote(str(self.inst))).replace("<release>", release)
+            return subprocess.run(["bash", "-c", command.replace("'<file>'", shlex.quote(rel))], check=True,
+                                  capture_output=True, text=True, env=dict(os.environ, **self.env)).stdout
+        (self.inst / self.OLD).write_text("an open edit\n")
         for mark, rel in marks:
-            command = (remove if mark == "D" else take).replace("<file>", rel)
-            subprocess.run(["bash", "-c", command], check=True, capture_output=True, env=dict(os.environ, **self.env))
+            self.assertEqual(run(commands[0], rel) != "", rel == self.OLD)
+            if rel == self.OLD:
+                run(commands[1], rel)
+                self.assertEqual(git(self.inst, "show", f"HEAD:{rel}"), "an open edit\n")
+            run(commands[3 if mark == "D" else 2], rel)
         git(self.inst, "commit", "-qm", "owner: as the release has it")
         self.assertEqual(git(self.inst, "diff", "HEAD", "_machinery/main", "--", "runtime"), "")
 
@@ -179,7 +194,7 @@ class LastLineWithFilesOfTheOwners(UpgradeFixture):
         self.release("v97.0.2")
         out, last = self.dry_run()
         self.assertIn("recorded version is v97.0.1. Re-run with --apply to record v97.0.2.", last)
-        self.assertNotIn("your own", out)
+        self.assert_true_whoever_did_it(out, last)
         self.put_right(out)
         code, said = self.apply()
         self.assertEqual((code, self.recorded()), (0, "v97.0.2"), said)

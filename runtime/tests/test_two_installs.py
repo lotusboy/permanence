@@ -655,12 +655,14 @@ class WholeFiles(Scratch):
 
     def test_the_summary_names_a_target_that_is_neither_a_file_nor_a_folder(self):
         target = self.home / ".claude/CLAUDE.md"
-        target.parent.mkdir()
-        os.mkfifo(target)
+        other = self.home / ".config/agents/AGENTS.md"
+        for path in (other, target):                           # one met by install.sh, one by a wire
+            path.parent.mkdir(parents=True)
+            os.mkfifo(path)
         p = self.install()
         self.assertEqual(p.wait(60), 0, self.said(p))
         summary = next((line for line in self.said(p).splitlines() if "NEEDS ATTENTION" in line), "")
-        self.assertIn("NEEDS ATTENTION: 1 standing-instruction file(s)", summary)
+        self.assertIn("NEEDS ATTENTION: 2 standing-instruction file(s)", summary)
         self.assertIn("neither a file nor a folder", summary)
         self.assertTrue(target.is_fifo())
 

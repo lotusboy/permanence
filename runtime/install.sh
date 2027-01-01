@@ -66,7 +66,7 @@ INSTALL_FAILED=0
 
 # Collects standing-instruction files block-merge.sh refused to touch (a mismatched perma:begin/end
 # marker, or something that is neither a file nor a folder) — a deliberate soft warning, never a wire
-# failure, but easy to miss scrolling past a long install log otherwise. Exported so every binding's wire subprocess (a separate process) can
+# failure, but easy to miss in a long install log otherwise. Exported so every binding's wire subprocess (a separate process) can
 # append to the same file as install.sh's own direct block-merge.sh calls (step 3 below).
 PERMA_ATTENTION_FILE="$(mktemp 2>/dev/null || echo "/tmp/.perma-attention-$$")"
 export PERMA_ATTENTION_FILE
